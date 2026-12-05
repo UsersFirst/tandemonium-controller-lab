@@ -24,6 +24,7 @@ const REPO_URL = 'https://github.com/UsersFirst/tandemonium-controller-lab';
 const PUBLISHED = [
   ['web/index.html', 'index.html'],                 // landing page
   ['web/brand', 'brand'],                           // icon and favicons
+  ['web/js', 'js'],                                 // House Tandem analytics loader + pinned PostHog SDK
   [OVERLAY_SRC, 'overlay'],                         // the overlay app
   ['packages/ui/gallery.html', 'ui/gallery.html'],  // UI kit gallery; it imports ./src/
   ['packages/ui/src', 'ui/src'],

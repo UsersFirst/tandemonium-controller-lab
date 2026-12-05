@@ -1,20 +1,36 @@
 ## Part Two
 
-The oven rumbles, glows orange, and then a ticket printer on its side clatters and
-spits out a strip of paper:
+The oven rumbles and glows orange. Then a little printer on its side clatters and
+spits out a paper ticket:
 
 ```
 (()(()))
 ```
 
-Oma Krümel squints at it. "The dough lift. It wants its own knock." She flips to the
-back of the manual:
+"The dough lift," says Oma Krümel. "It won't move until you knock this ticket back to
+it." The back of the manual explains how to read one:
 
 ```
-DOUGH LIFT: read the ticket left to right.
-    (  = bd        ) = sd
-Play every symbol as one step, all of them in a single cycle.
+DOUGH LIFT TICKETS
+
+Each mark on the ticket is one knock.
+    (   means a THUMP  (bd)
+    )   means a CRACK  (sd)
+Knock them in order, left to right, all inside one cycle.
 ```
 
-Write the dough lift's pattern. Notice what happens to the speed when more steps share
-the same cycle.
+The brackets aren't code here, just marks on paper. You turn each one into a sound
+name.
+
+## Example
+
+A shorter ticket, `(()`, has three marks: `(`, `(`, `)`. That's THUMP, THUMP, CRACK,
+so the dough lift wants:
+
+```js
+s("bd bd sd")
+```
+
+Your ticket has eight marks, so your pattern has eight sounds. Write it out, then play
+it next to your Part One answer. Eight steps in one cycle play twice as fast as four:
+the more steps share a cycle, the shorter each one gets.

@@ -15,12 +15,23 @@ const el = (tag, props = {}, ...kids) => {
 // ---- Saved state: stars and code, in this browser only ----
 const STORE = 'advent-of-strudel:v1';
 const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) ?? {}; } catch { return {}; } };
-const state = Object.assign({ stars: {}, code: {} }, load());
+const state = Object.assign({ stars: {}, code: {}, stats: {} }, load());
 const persist = () => localStorage.setItem(STORE, JSON.stringify(state));
 const starsFor = (d) => state.stars[pad(d)] ?? [];
 const hasStar = (d, p) => starsFor(d).includes(String(p));
 const totalStars = () => Object.values(state.stars).reduce((n, s) => n + s.length, 0);
 const showStarCount = () => { $('star-count').textContent = totalStars(); };
+
+// ---- Analytics: House Tandem's cookieless PostHog (../js/ht-analytics.js). Counts and ids
+// only; the player's code is never sent. No-op when the loader is missing or opted out.
+const track = (name, props = {}) => window.HT?.track(`strudel_${name}`, props);
+const daysStarted = () => Object.keys(state.stats).map((k) => k.slice(0, 2)).filter((d, i, a) => a.indexOf(d) === i).length;
+// Per-part tallies kept with the save, so a star can report how it was earned.
+function stats() {
+  const k = codeKey();
+  return (state.stats[k] ??= { attempts: 0, listens: 0, plays: 0, opened: Date.now() });
+}
+const where = () => ({ day: dayNum, part: Number(part) });
 
 const fetchText = (path) => fetch(path).then((r) => (r.ok ? r.text() : null));
 const fetchJson = (path) => fetch(path).then((r) => (r.ok ? r.json() : null));
@@ -45,10 +56,31 @@ async function showCalendar() {
   }
   $('grid').replaceChildren(...tiles);
   $('calendar').hidden = false;
+  wireOptOut();
+  track('calendar_view', { stars_total: totalStars(), days_started: daysStarted(), days_written: index.length });
+}
+
+// The lab's own analytics switch (opt-out is per site, so housetandem.com's button can't reach here).
+function wireOptOut() {
+  const btn = $('ht-optout');
+  if (!window.HT || !btn) return;
+  if (navigator.globalPrivacyControl === true) {
+    $('ht-optout-status').textContent = "Your browser's Global Privacy Control signal keeps analytics off.";
+    return;
+  }
+  const show = () => {
+    const off = window.HT.isOptedOut();
+    btn.textContent = off ? 'Turn analytics back on' : 'Turn off analytics';
+    $('ht-optout-status').textContent = off ? 'Analytics are off in this browser.' : '';
+  };
+  btn.hidden = false;
+  btn.onclick = () => { if (window.HT.isOptedOut()) window.HT.optIn(); else window.HT.optOut(); show(); };
+  show();
 }
 
 // ---- Day ----
 let day, dayNum, part = '1', repl, lastEvalError;
+let loadedKey = null; // the day-part whose code is in the editor; nothing is saved until one is
 
 const codeKey = () => `${pad(dayNum)}-${part}`;
 
@@ -59,7 +91,7 @@ async function showDay(n) {
     fetchJson(base + 'day.json'), fetchJson(base + 'targets.json'),
     fetchText(base + 'README.md'), fetchText(base + 'part2.md'),
   ]);
-  if (!info || !targets || !intro) { location.search = ''; return; }
+  if (!info || !targets || !intro) { track('day_missing', { day: n }); location.search = ''; return; }
   day = { info, targets, intro, partTwo, starters: {} };
   for (const p of Object.keys(info.parts)) day.starters[p] = (await fetchText(base + `part${p}.strudel`)) ?? '';
   document.title = `Day ${n}: ${info.title} · Advent of Strudel`;
@@ -67,6 +99,7 @@ async function showDay(n) {
   mountEditor();
   const want = new URLSearchParams(location.search).get('part');
   selectPart(want === '2' && hasStar(n, 1) ? '2' : '1');
+  track('day_open', { day: n, stars_day: starsFor(n).length, stars_total: totalStars(), returning: Boolean(state.stats[`${pad(n)}-1`]) });
 }
 
 function renderPuzzle() {
@@ -84,12 +117,44 @@ function mountEditor() {
   repl = document.createElement('strudel-editor');
   repl.addEventListener('update', (e) => { lastEvalError = e.detail?.evalError; });
   host.append(repl); // the element adds its editor right after itself, inside host
+  // ctrl/cmd+enter in the editor plays too; count it like the button.
+  host.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { stats().plays++; track('play', { ...where(), via: 'keyboard' }); }
+  });
+  sizeEditor();
+  addEventListener('resize', sizeEditor);
 }
 
 const editorCode = () => repl?.editor?.code ?? '';
 
+// The editor finishes starting up asynchronously and resets its text when it does, so
+// code set too early is lost. Set it now, then re-apply until it sticks (up to ~5 s),
+// unless the player has started typing.
+let pendingCode = null;
+function setEditorCode(code) {
+  pendingCode = code;
+  repl.setAttribute('code', code);
+  repl.editor?.setCode(code);
+  let tries = 25;
+  const settle = () => {
+    if (pendingCode !== code) return;
+    const now = editorCode();
+    if (now === code) { pendingCode = null; return; }
+    repl.editor?.setCode(code);
+    if (--tries > 0) setTimeout(settle, 200); else pendingCode = null;
+  };
+  setTimeout(settle, 200);
+}
+
+// Match the editor's text to the page's (the lab's sizes grow with the screen).
+function sizeEditor() {
+  const px = Math.round(parseFloat(getComputedStyle(document.body).fontSize));
+  if (repl?.editor && px) repl.editor.updateSettings({ ...repl.settings, fontSize: px });
+}
+
 function saveCode() {
-  if (!repl?.editor || !day) return;
+  // Never save a half-loaded editor, or one holding another part's code.
+  if (!repl?.editor || !day || pendingCode !== null || loadedKey !== codeKey()) return;
   state.code[codeKey()] = editorCode();
   persist();
 }
@@ -110,7 +175,9 @@ function selectPart(p) {
   part = p;
   refreshChrome();
   $('result').hidden = true;
-  repl.editor.setCode(state.code[codeKey()] ?? day.starters[p]);
+  setEditorCode(state.code[codeKey()] || day.starters[p]);
+  loadedKey = codeKey();
+  stats();
   history.replaceState(null, '', `?day=${dayNum}${p === '2' ? '&part=2' : ''}`);
 }
 
@@ -144,10 +211,23 @@ async function check() {
   try {
     actual = events(await evaluateQuietly(editorCode()), { cycles: target.cycles, keys: spec.keys });
   } catch (err) {
+    stats().attempts++;
+    persist();
+    track('check', { ...where(), ok: false, error: true, attempt: stats().attempts });
     showResult('bad', "Your code didn't run", el('p', { textContent: err.message }));
     return;
   }
   const { ok, missing, extra } = compare(target.events, actual);
+  const st = stats();
+  st.attempts++;
+  const firstStar = ok && !hasStar(dayNum, part);
+  track('check', { ...where(), ok, error: false, attempt: st.attempts, missing: missing.length, extra: extra.length,
+    events_mine: actual.length, events_target: target.events.length });
+  if (firstStar) {
+    track('star', { ...where(), attempts: st.attempts, listens: st.listens, plays: st.plays,
+      minutes: Math.round((Date.now() - st.opened) / 6000) / 10, stars_total: totalStars() + 1 });
+  }
+  persist();
   if (!ok) {
     showResult('bad', 'Not quite',
       el('p', { textContent: `Checked ${target.cycles} cycle(s) of ${spec.keys.join(', ')}. Your pattern made ${actual.length} event(s); the target has ${target.events.length}.` }),
@@ -162,25 +242,42 @@ async function check() {
     ? el('button', { className: 'btn', type: 'button', textContent: 'On to Part Two →', onclick: () => selectPart('2') })
     : el('a', { className: 'btn', href: './', textContent: 'Back to the calendar' });
   showResult('ok', `★ That's the right sound! Part ${part === '1' ? 'One' : 'Two'} done.`,
-    el('p', {}, 'Share it: ', el('a', { href: strudelLink(editorCode()), target: '_blank', rel: 'noopener', textContent: 'open your pattern in strudel.cc' })),
+    el('p', {}, 'Share it: ', el('a', { href: strudelLink(editorCode()), target: '_blank', rel: 'noopener', textContent: 'open your pattern in strudel.cc',
+      onclick: () => track('share_click', where()) })),
     next);
   refreshChrome();
 }
 
 async function hearTarget() {
+  wakeAudio();
   const target = day.targets[part];
+  stats().listens++;
+  persist();
+  track('listen_target', { ...where(), listens: stats().listens });
   await repl.editor.repl.evaluate(playbackCode(target.events, target.cycles, day.info.parts[part].playback), true);
 }
 
+// Phones suspend audio (screen lock, switching apps, a call) and Strudel only unlocks it
+// on the very first mousedown, so resume it on every tap. Safari's audio session set to
+// "playback" also lets it sound with the ringer switch on silent.
+function wakeAudio() {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    const ctx = window.getAudioContext?.();
+    if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+  } catch { /* Strudel not loaded yet */ }
+}
+
 function wire() {
+  for (const type of ['pointerdown', 'touchend', 'keydown']) document.addEventListener(type, wakeAudio, true);
   $('tab-1').onclick = () => selectPart('1');
-  $('tab-2').onclick = () => selectPart('2');
-  $('play').onclick = () => { saveCode(); repl.editor.evaluate(); };
-  $('stop').onclick = () => repl.editor.stop();
+  $('tab-2').onclick = () => { selectPart('2'); track('part_select', where()); };
+  $('play').onclick = () => { wakeAudio(); saveCode(); stats().plays++; track('play', { ...where(), via: 'button' }); repl.editor.evaluate(); };
+  $('stop').onclick = () => { track('stop', where()); repl.editor.stop(); };
   $('target').onclick = hearTarget;
   $('check').onclick = check;
-  $('reset').onclick = () => { repl.editor.setCode(day.starters[part]); saveCode(); };
-  $('open').onclick = (e) => { e.currentTarget.href = strudelLink(editorCode()); };
+  $('reset').onclick = () => { track('reset', where()); setEditorCode(day.starters[part]); saveCode(); };
+  $('open').onclick = (e) => { track('open_in_strudel', where()); e.currentTarget.href = strudelLink(editorCode()); };
   setInterval(saveCode, 2000);
   addEventListener('pagehide', saveCode);
 }

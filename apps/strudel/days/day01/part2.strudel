@@ -1,3 +1,4 @@
-// Day 1, Part Two: the dough lift reads the ticket  (()(()))
-//   ( = bd   ) = sd
+// Day 1, Part Two: knock the ticket back.   ( ( ) ( ( ) ) )
+//   ( = bd    ) = sd     Eight marks, eight sounds, one cycle.
+// The example ticket (() would be:  s("bd bd sd")
 s("bd")

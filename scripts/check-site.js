@@ -9,7 +9,8 @@ const OK = ['/', '/overlay/', '/overlay/multi', '/overlay/lobby', '/overlay/js/a
   '/overlay/lib/controller-core/index.js', '/overlay/lib/controller-visualizer/index.js', '/overlay/lib/ui/index.js',
   '/ui/gallery', '/ui/src/index.js', '/ui/src/tokens.css', '/design-system/', '/design-system/inventory.json',
   '/brand/favicon.svg', '/strudel/', '/strudel/app.js', '/strudel/lib/check.mjs', '/strudel/days/index.json',
-  '/strudel/days/day01/targets.json'];
+  '/strudel/days/day01/targets.json',
+  '/js/ht-analytics.js', '/js/vendor/posthog-array.js'];
 const GONE = ['/package.json', '/README.md', '/wrangler.jsonc', '/CNAME', '/ui/package.json', '/ui/test/uf-element.test.js', '/scripts/build-site.js',
   '/strudel/reference/day01/part1.strudel', '/strudel/lib/node.mjs', '/strudel/package.json'];
 const HEADERS = ['x-content-type-options', 'x-frame-options', 'referrer-policy', 'strict-transport-security', 'access-control-allow-origin'];
