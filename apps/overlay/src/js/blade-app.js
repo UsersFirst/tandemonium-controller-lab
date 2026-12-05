@@ -26,6 +26,7 @@
 //   R2                   light the blade (pads without a touchpad)
 //   D-pad left/right · V view          D-pad up/down · M   mode
 //   □ · P picture-in-picture           △ · H   debug readout
+//   L1 · I  hilt shown / blade only (first person; saved)
 //   hold Options · R  recenter         Create · C   calibrate again
 //   ✕ / Enter  confirm                 T  record a 10 s IMU trace (JSON)
 // ============================================================
@@ -79,7 +80,7 @@ const ui = {
   view: $('chip-view'), mode: $('chip-mode'), input: $('chip-input'), color: $('chip-color'),
   score: $('score'), combo: $('combo'), timer: $('timer'), best: $('best'),
   hint: $('hint'), debug: $('debug'), flash: $('flash'), pipFrame: $('pip-frame'), countdown: $('countdown'),
-  connect: $('btn-connect'), sound: $('btn-sound'), quit: $('btn-quit'),
+  connect: $('btn-connect'), sound: $('btn-sound'), hilt: $('btn-hilt'), quit: $('btn-quit'),
   card: $('card'),
 };
 const card = {
@@ -105,6 +106,9 @@ const swipe = new SwipeDetector({ distance: 520 });
 const S = {
   view: 0,
   pip: false,
+  // Setting: show the hilt in first person. Off = "blade only". The other views
+  // always show it, because the figure is holding it.
+  showHilt: localStorage.getItem('blade.showHilt') !== '0',
   debug: false,
   modeIdx: 0,
   colorIdx: 0,
@@ -234,6 +238,9 @@ function placeLimb(mesh, a, b) {
 }
 
 // Hilt + blade. The group's origin is the wrist pivot; the hilt runs along -Z.
+// The hilt's own meshes sit on HILT_LAYER so first person can hide them
+// ("blade only") while the blade, a child group on layer 0, stays visible.
+const HILT_LAYER = 2;
 const hilt = new THREE.Group();
 scene.add(hilt);
 {
@@ -244,6 +251,7 @@ scene.add(hilt);
     geo.rotateX(-Math.PI / 2);
     const m = new THREE.Mesh(geo, mat);
     m.position.z = -(z0 + z1) / 2;
+    m.layers.set(HILT_LAYER);
     hilt.add(m);
     return m;
   };
@@ -335,17 +343,21 @@ function updateSparks(dt) {
 
 // Cameras
 const fpCam = new THREE.PerspectiveCamera(68, 1, 0.02, 60);
-fpCam.position.set(0.06, 1.52, 0.32);
-fpCam.lookAt(0.02, 1.2, -6);
+// Chest height, looking a little down: the hilt sits low and right of centre and
+// the whole blade runs into the frame. (Eye height puts the hand off-screen.)
+fpCam.position.set(0.04, 1.4, 0.3);
+fpCam.lookAt(0.08, 0.95, -4);
 const rearCam = new THREE.PerspectiveCamera(48, 1, 0.05, 80);
 rearCam.position.set(1.7, 2.45, 2.5);
 rearCam.lookAt(-0.1, 1.15, -1.8);
 rearCam.layers.enable(MANNEQUIN_LAYER);
+rearCam.layers.enable(HILT_LAYER);
 const SIDE_HEIGHT = 3.2;
 const sideCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 40);
 sideCam.position.set(9, 1.3, -1.5);
 sideCam.lookAt(0, 1.3, -1.5);
 sideCam.layers.enable(MANNEQUIN_LAYER);
+sideCam.layers.enable(HILT_LAYER);
 const CAMS = [fpCam, rearCam, sideCam];
 
 function sizeCam(cam, w, h) {
@@ -920,6 +932,7 @@ function readButtons(now) {
   if (edge(0)) confirmAction();
   if (edge(1)) backAction();
   if (edge(2)) togglePip();
+  if (edge(4)) setShowHilt(!S.showHilt);
   if (edge(3)) toggleDebug();
   if (edge(8)) beginFlowFromMenu();
   if (S.flow === 'play' || S.flow === 'results') {
@@ -948,6 +961,12 @@ function beginFlowFromMenu() {
   beginBias();
 }
 function togglePip() { S.pip = !S.pip; setView(S.view); }
+function setShowHilt(on) {
+  S.showHilt = !!on;
+  try { localStorage.setItem('blade.showHilt', S.showHilt ? '1' : '0'); } catch {}
+  if (S.showHilt) fpCam.layers.enable(HILT_LAYER); else fpCam.layers.disable(HILT_LAYER);
+  ui.hilt.textContent = S.showHilt ? 'Hilt: shown' : 'Hilt: hidden (blade only)';
+}
 function toggleDebug() { S.debug = !S.debug; ui.debug.hidden = !S.debug; }
 
 window.addEventListener('keydown', (e) => {
@@ -957,6 +976,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'v') setView(S.view + 1);
   else if (k === 'm') setMode(S.modeIdx + 1);
   else if (k === 'p') togglePip();
+  else if (k === 'i') setShowHilt(!S.showHilt);
   else if (k === 'h') toggleDebug();
   else if (k === 'r') recenterNow();
   else if (k === 'c') beginFlowFromMenu();
@@ -1175,9 +1195,9 @@ function renderHud(now) {
   if (mouseMode() && manager.presentablePoolEntries().length) {
     h = 'Controller found: press ✕ on it to start';
   } else if (mouseMode()) {
-    h = 'No controller: move the mouse to aim, hold the button or press Space to light the blade · Connect a DualSense for the real thing · V view · M mode · P inset · H readout';
+    h = 'No controller: move the mouse to aim, hold the button or press Space to light the blade · Connect a DualSense for the real thing · V view · M mode · P inset · I hilt · H readout';
   } else if (S.flow === 'play') {
-    h = 'Touch the touchpad to light · swipe for colour · D-pad ←→ view, ↑↓ mode · hold Options: recenter · □ inset · △ readout · Create: calibrate';
+    h = 'Touch the touchpad to light · swipe for colour · D-pad ←→ view, ↑↓ mode · hold Options: recenter · □ inset · L1 hilt · △ readout · Create: calibrate';
   } else {
     h = 'Calibrating';
   }
@@ -1217,6 +1237,8 @@ function draw() {
 async function boot() {
   setView(0);
   setColor(0);
+  setShowHilt(S.showHilt);
+  ui.hilt.addEventListener('click', () => setShowHilt(!S.showHilt));
   ui.mode.textContent = MODES[0].name;
   if (navigator.hid) {
     await manager.autoPoolApprovedHid().catch(() => {});
