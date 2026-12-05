@@ -49,6 +49,7 @@ async function showCalendar() {
 
 // ---- Day ----
 let day, dayNum, part = '1', repl, lastEvalError;
+let loadedKey = null; // the day-part whose code is in the editor; nothing is saved until one is
 
 const codeKey = () => `${pad(dayNum)}-${part}`;
 
@@ -116,7 +117,8 @@ function sizeEditor() {
 }
 
 function saveCode() {
-  if (!repl?.editor || !day || pendingCode !== null) return; // never save a half-loaded editor
+  // Never save a half-loaded editor, or one holding another part's code.
+  if (!repl?.editor || !day || pendingCode !== null || loadedKey !== codeKey()) return;
   state.code[codeKey()] = editorCode();
   persist();
 }
@@ -137,7 +139,8 @@ function selectPart(p) {
   part = p;
   refreshChrome();
   $('result').hidden = true;
-  setEditorCode(state.code[codeKey()] ?? day.starters[p]);
+  setEditorCode(state.code[codeKey()] || day.starters[p]);
+  loadedKey = codeKey();
   history.replaceState(null, '', `?day=${dayNum}${p === '2' ? '&part=2' : ''}`);
 }
 
