@@ -28,6 +28,9 @@
 //
 // Controls (standard mapping; Switch Pro / Steam Controller ignite with R2):
 //   touch the touchpad   light the blade (hold); swipe left/right: colour
+//   R1 · L               Light setting: hold (default) or always on, where a
+//                        quick tap (touch down and up) turns it on and the
+//                        next tap turns it off. Button presses don't toggle it.
 //   R2                   light the blade (pads without a touchpad)
 //   D-pad left/right · V view          D-pad up/down · M   mode
 //   □ · P picture-in-picture           △ · H   debug readout
@@ -85,7 +88,7 @@ const ui = {
   view: $('chip-view'), mode: $('chip-mode'), input: $('chip-input'), color: $('chip-color'),
   score: $('score'), combo: $('combo'), timer: $('timer'), best: $('best'),
   hint: $('hint'), debug: $('debug'), flash: $('flash'), pipFrame: $('pip-frame'), countdown: $('countdown'),
-  connect: $('btn-connect'), sound: $('btn-sound'), hilt: $('btn-hilt'),
+  connect: $('btn-connect'), sound: $('btn-sound'), hilt: $('btn-hilt'), light: $('btn-light'),
   inputSeg: $('input-seg'), recenter: $('btn-recenter'), quit: $('btn-quit'),
   card: $('card'),
 };
@@ -108,6 +111,25 @@ const audio = new BladeAudio();
 const gate = new TouchGate({ releaseMs: 50 });
 const swipe = new SwipeDetector({ distance: 520 });
 
+// Always-on light: a tap (down then up, quick and nearly still) flips it.
+// A drag or a swipe is not a tap, so aiming and colour swipes leave it alone.
+const TAP_MS = 350;
+class TapLatch {
+  constructor(maxTravel) { this.maxTravel = maxTravel; this.on = false; this._down = null; }
+  down(x, y, now) { this._down = { t: now, x, y, moved: 0 }; }
+  move(x, y) { const d = this._down; if (d) d.moved = Math.max(d.moved, Math.hypot(x - d.x, y - d.y)); }
+  /** @returns {boolean} whether this release was a tap that flipped it */
+  up(now, allowed = true) {
+    const d = this._down; this._down = null;
+    if (!d || !allowed || now - d.t > TAP_MS || d.moved > this.maxTravel) return false;
+    this.on = !this.on;
+    return true;
+  }
+  reset() { this.on = false; this._down = null; }
+}
+const padLatch = new TapLatch(140);      // DualSense touchpad units (x 0..1919)
+const pointerLatch = new TapLatch(14);   // CSS pixels
+
 // ── State ──
 const S = {
   view: 0,
@@ -115,6 +137,9 @@ const S = {
   // Setting: show the hilt in first person. Off = "blade only". The other views
   // always show it, because the figure is holding it.
   showHilt: localStorage.getItem('blade.showHilt') !== '0',
+  // Setting: 'hold' lights only while touching; 'latch' (always on) flips on a tap.
+  lightMode: localStorage.getItem('blade.light') === 'latch' ? 'latch' : 'hold',
+  tapPointers: new Map(),   // pointerId → started on the canvas (only those can tap)
   debug: false,
   modeIdx: 0,
   colorIdx: 0,
@@ -613,6 +638,9 @@ slot.on((s, reason, data) => {
   const tp = data.touchpad && data.touchpad[0];
   const touching = !!(tp && tp.active);
   if (touching && !S.touching) S.touchRise = true;
+  if (touching && !S.touching) padLatch.down(tp.x, tp.y || 0, now);
+  else if (touching) padLatch.move(tp.x, tp.y || 0);
+  else if (S.touching && S.lightMode === 'latch') padLatch.up(now, S.flow === 'play');
   S.touching = touching;
   S.clicked = !!data.touchpadButton;
   if (S.lit && S.flow === 'play') {
@@ -966,6 +994,7 @@ function readButtons(now) {
   if (edge(1)) backAction();
   if (edge(2)) togglePip();
   if (edge(4)) setShowHilt(!S.showHilt);
+  if (edge(5)) setLightMode(S.lightMode === 'latch' ? 'hold' : 'latch');
   if (edge(3)) toggleDebug();
   if (edge(8)) beginFlowFromMenu();
   if (S.flow === 'play' || S.flow === 'results') {
@@ -1000,6 +1029,13 @@ function setShowHilt(on) {
   if (S.showHilt) fpCam.layers.enable(HILT_LAYER); else fpCam.layers.disable(HILT_LAYER);
   ui.hilt.textContent = S.showHilt ? 'Hilt: shown' : 'Hilt: hidden (blade only)';
 }
+function setLightMode(mode) {
+  S.lightMode = mode === 'latch' ? 'latch' : 'hold';
+  try { localStorage.setItem('blade.light', S.lightMode); } catch {}
+  padLatch.reset(); pointerLatch.reset();
+  ui.light.textContent = S.lightMode === 'latch' ? 'Light: always on (tap)' : 'Light: hold';
+  ui.light.classList.toggle('info', S.lightMode === 'latch');
+}
 function toggleDebug() { S.debug = !S.debug; ui.debug.hidden = !S.debug; }
 
 window.addEventListener('keydown', (e) => {
@@ -1010,6 +1046,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'm') setMode(S.modeIdx + 1);
   else if (k === 'p') togglePip();
   else if (k === 'i') setShowHilt(!S.showHilt);
+  else if (k === 'l') setLightMode(S.lightMode === 'latch' ? 'hold' : 'latch');
   else if (k === 'h') toggleDebug();
   else if (k === 'r') recenterNow();
   else if (k === 'c') beginFlowFromMenu();
@@ -1025,15 +1062,24 @@ window.addEventListener('keydown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'touch' && !S.touchIds.has(e.pointerId)) return;
   S.mouse.x = e.clientX / window.innerWidth; S.mouse.y = e.clientY / window.innerHeight; S.mouse.inside = true;
+  if (S.tapPointers.has(e.pointerId)) pointerLatch.move(e.clientX, e.clientY);
 });
 canvas.addEventListener('pointerdown', (e) => {
   S.mouse.touch = e.pointerType === 'touch';
   if (S.mouse.touch) { S.touchIds.add(e.pointerId); try { canvas.setPointerCapture(e.pointerId); } catch {} }
   S.mouse.x = e.clientX / window.innerWidth; S.mouse.y = e.clientY / window.innerHeight;
   S.mouse.down = true;
+  if (e.button === 0 || e.pointerType === 'touch') {
+    S.tapPointers.set(e.pointerId, true);
+    pointerLatch.down(e.clientX, e.clientY, performance.now());
+  }
   audio.unlock(); updateSoundChip();
 });
 const pointerEnd = (e) => {
+  // Only a press that began on the scene can tap; a chip or button press never toggles.
+  if (S.tapPointers.delete(e.pointerId) && S.lightMode === 'latch' && mouseMode()) {
+    pointerLatch.up(performance.now(), e.type === 'pointerup' && S.flow === 'play');
+  }
   if (e.pointerType === 'touch') { S.touchIds.delete(e.pointerId); S.mouse.down = S.touchIds.size > 0; }
   else S.mouse.down = false;
 };
@@ -1163,10 +1209,11 @@ function frame() {
   // ── Light the blade ──
   const canLight = S.flow === 'play' || S.flow === 'check';
   let want;
-  if (mouseMode()) want = S.mouse.down || S.spaceLit;
+  const latch = S.lightMode === 'latch';
+  if (mouseMode()) want = (latch ? pointerLatch.on : S.mouse.down) || S.spaceLit;
   else {
     gate.update(S.touching, now, S.clicked);
-    want = gate.on || S.r2 || S.spaceLit || S.flow === 'check';
+    want = (latch ? padLatch.on : gate.on) || S.r2 || S.spaceLit || S.flow === 'check';
   }
   want = want && canLight;
   if (want !== S.lit) {
@@ -1248,13 +1295,13 @@ function renderHud(now) {
   if (mouseMode() && manager.presentablePoolEntries().length) {
     h = 'Controller found: press ✕ on it to start';
   } else if (mouseMode() && S.inputMode === 'motion') {
-    h = 'Hold anywhere to light · tilt the phone like a wheel to swing · Recenter: point ahead and tap it · tap the chips for view, mode and colour';
+    h = (S.lightMode === 'latch' ? 'Tap to light, tap again to put it out' : 'Hold anywhere to light') + ' · tilt the phone like a wheel to swing · Recenter: point ahead and tap it · tap the chips for view, mode and colour';
   } else if (mouseMode() && COARSE) {
-    h = 'Hold anywhere to light · drag to swing · tap the chips for view, mode and colour';
+    h = (S.lightMode === 'latch' ? 'Tap to light, tap again to put it out' : 'Hold anywhere to light') + ' · drag to swing · tap the chips for view, mode and colour';
   } else if (mouseMode()) {
-    h = 'No controller: move the mouse to aim, hold the button or press Space to light the blade · Connect a DualSense for the real thing · V view · M mode · P inset · I hilt · H readout';
+    h = 'No controller: move the mouse to aim, ' + (S.lightMode === 'latch' ? 'click to light, click again to put it out,' : 'hold the button') + ' or press Space to light the blade · Connect a DualSense for the real thing · V view · M mode · P inset · I hilt · L light · H readout';
   } else if (S.flow === 'play') {
-    h = 'Touch the touchpad to light · swipe for colour · D-pad ←→ view, ↑↓ mode · hold Options: recenter · □ inset · L1 hilt · △ readout · Create: calibrate';
+    h = (S.lightMode === 'latch' ? 'Tap the touchpad to light, tap again to put it out' : 'Touch the touchpad to light') + ' · swipe for colour · D-pad ←→ view, ↑↓ mode · hold Options: recenter · □ inset · L1 hilt · R1 light · △ readout · Create: calibrate';
   } else {
     h = 'Calibrating';
   }
@@ -1384,6 +1431,8 @@ async function boot() {
   setColor(0);
   setShowHilt(S.showHilt);
   ui.hilt.addEventListener('click', () => setShowHilt(!S.showHilt));
+  setLightMode(S.lightMode);
+  ui.light.addEventListener('click', () => setLightMode(S.lightMode === 'latch' ? 'hold' : 'latch'));
   ui.view.addEventListener('click', () => setView(S.view + 1));
   ui.mode.addEventListener('click', () => setMode(S.modeIdx + 1));
   ui.color.addEventListener('click', () => setColor(S.colorIdx + 1));
