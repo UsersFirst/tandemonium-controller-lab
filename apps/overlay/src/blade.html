@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Energy Blade · Controller Lab</title>
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./lib/ui/tokens.css">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--uf-color-bg);
+    font-family: var(--uf-font-ui);
+    color: var(--uf-color-fg);
+    user-select: none;
+  }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #drag-bar { position: fixed; top: 0; left: 0; right: 0; height: 28px; -webkit-app-region: drag; z-index: 5; }
+
+  .bar {
+    position: fixed; top: var(--uf-space-3); left: var(--uf-space-4); right: var(--uf-space-4);
+    display: flex; align-items: flex-start; justify-content: space-between; gap: var(--uf-space-3);
+    z-index: var(--uf-z-hud); pointer-events: none;
+  }
+  .bar > * { pointer-events: auto; -webkit-app-region: no-drag; }
+  .title { font-size: var(--uf-size-sm); letter-spacing: 1.4px; text-transform: uppercase; color: var(--uf-color-fg-muted); }
+  .title b { color: var(--uf-color-fg); font-weight: 600; }
+  .chips { display: flex; gap: var(--uf-space-2); margin-top: var(--uf-space-2); flex-wrap: wrap; }
+  .chip {
+    font-size: var(--uf-size-xs); letter-spacing: 1px; text-transform: uppercase;
+    padding: 4px 10px; border-radius: var(--uf-radius-pill);
+    background: var(--uf-color-surface-2); border: 1px solid var(--uf-color-line-soft); color: var(--uf-color-fg);
+  }
+  .chip.info { background: var(--uf-color-info-soft); border-color: var(--uf-color-info-line); color: var(--uf-color-info-fg); }
+  .chip.warn { border-color: var(--uf-color-warn); color: var(--uf-color-warn); }
+  button.chip { cursor: pointer; font-family: inherit; }
+  button.chip:hover { border-color: var(--uf-color-line); }
+
+  .score { text-align: right; font-variant-numeric: tabular-nums; }
+  .score .big { font-size: var(--uf-size-2xl); font-weight: 700; line-height: 1; }
+  .score .small { font-size: var(--uf-size-sm); color: var(--uf-color-fg-muted); margin-top: 4px; }
+  .score .combo { color: var(--uf-color-accent-2); }
+  .actions { display: flex; gap: var(--uf-space-2); justify-content: flex-end; margin-bottom: var(--uf-space-2); }
+
+  #hint {
+    position: fixed; left: 50%; bottom: var(--uf-space-4); transform: translateX(-50%);
+    font-size: var(--uf-size-sm); color: var(--uf-color-fg-muted); text-align: center;
+    background: rgba(0,0,0,.45); padding: 6px 14px; border-radius: var(--uf-radius-pill);
+    z-index: var(--uf-z-hud); max-width: 92vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  #card {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: min(520px, 90vw); padding: var(--uf-space-5) var(--uf-space-5) var(--uf-space-4);
+    background: rgba(18, 21, 30, .92); border: 1px solid var(--uf-color-line-soft);
+    border-radius: var(--uf-radius-lg); box-shadow: var(--uf-shadow-card);
+    z-index: calc(var(--uf-z-hud) + 1); text-align: center;
+  }
+  #card[hidden] { display: none; }
+  #card .step { font-size: var(--uf-size-xs); letter-spacing: 1.4px; text-transform: uppercase; color: var(--uf-color-info-fg); }
+  #card h2 { font-size: var(--uf-size-xl); margin: var(--uf-space-2) 0; font-weight: 650; }
+  #card p { font-size: var(--uf-size-md); color: #c9cfdb; line-height: 1.45; }
+  #card .meter { margin: var(--uf-space-4) auto 0; width: 70%; height: 8px; border-radius: 4px; background: var(--uf-color-surface-2); overflow: hidden; }
+  #card .meter > i { display: block; height: 100%; width: 0; background: var(--uf-color-accent); transition: width var(--uf-motion-fast) linear; }
+  #card .status { margin-top: var(--uf-space-2); font-size: var(--uf-size-sm); color: var(--uf-color-fg-muted); min-height: 1.2em; }
+  #card .status.ok { color: var(--uf-color-accent); }
+  #card .status.bad { color: var(--uf-color-warn); }
+  #card .keys { margin-top: var(--uf-space-4); font-size: var(--uf-size-sm); color: var(--uf-color-fg-muted); }
+  #card .card-actions { margin-top: var(--uf-space-4); display: flex; gap: var(--uf-space-2); justify-content: center; }
+  #card .card-actions button {
+    font: inherit; font-size: var(--uf-size-sm); padding: 8px 16px; border-radius: var(--uf-radius-md); cursor: pointer;
+    background: var(--uf-color-accent-soft); border: 1px solid var(--uf-color-accent-line); color: var(--uf-color-fg);
+  }
+  #card .card-actions button.ghost { background: var(--uf-color-surface-2); border-color: var(--uf-color-line-soft); }
+
+  #debug {
+    position: fixed; left: var(--uf-space-4); bottom: 56px; z-index: var(--uf-z-hud);
+    font-family: var(--uf-font-mono); font-size: 11px; line-height: 1.5; white-space: pre;
+    background: rgba(0,0,0,.6); border: 1px solid var(--uf-color-line-soft); border-radius: var(--uf-radius-sm);
+    padding: 8px 10px; color: #cfd6e4; pointer-events: none;
+  }
+  #debug[hidden] { display: none; }
+  #pip-frame {
+    position: fixed; z-index: 2; pointer-events: none;
+    border: 1px solid var(--uf-color-line); border-radius: var(--uf-radius-sm);
+  }
+  #pip-frame[hidden] { display: none; }
+  #flash { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(circle, rgba(255,80,60,0) 40%, rgba(255,80,60,.55) 100%); opacity: 0; z-index: 3; transition: opacity 260ms ease-out; }
+  #flash.on { opacity: 1; transition: none; }
+  #countdown {
+    position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%);
+    font-size: var(--uf-size-hero); font-weight: 800; z-index: var(--uf-z-hud); text-shadow: 0 0 24px rgba(0,0,0,.6);
+  }
+  #countdown[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="drag-bar"></div>
+<div id="pip-frame" hidden></div>
+<div id="flash"></div>
+
+<div class="bar">
+  <div>
+    <div class="title"><b>Energy Blade</b> · controller lab</div>
+    <div class="chips">
+      <span class="chip info" id="chip-view">First person</span>
+      <span class="chip" id="chip-mode">Free swing</span>
+      <span class="chip" id="chip-input">No controller</span>
+      <span class="chip" id="chip-color">Cyan</span>
+    </div>
+  </div>
+  <div>
+    <div class="actions">
+      <button class="chip" id="btn-connect" type="button">Connect controller</button>
+      <button class="chip warn" id="btn-sound" type="button">Sound off: click</button>
+      <button class="chip" id="btn-quit" type="button" hidden>Close</button>
+    </div>
+    <div class="score">
+      <div class="big" id="score">0</div>
+      <div class="small"><span class="combo" id="combo"></span> <span id="timer"></span> <span id="best"></span></div>
+    </div>
+  </div>
+</div>
+
+<div id="card" hidden>
+  <div class="step" data-role="step"></div>
+  <h2 data-role="title"></h2>
+  <p data-role="body"></p>
+  <div class="meter" data-role="meter" hidden><i></i></div>
+  <div class="status" data-role="status"></div>
+  <div class="card-actions" data-role="actions"></div>
+  <div class="keys" data-role="keys"></div>
+</div>
+
+<div id="countdown" hidden></div>
+<div id="debug" hidden></div>
+<div id="hint"></div>
+
+<script>
+// Dynamic importmap: local vendor files in Electron, CDN on the web (same as multi.html).
+(function() {
+  const isElectron = navigator.userAgent.includes('Electron');
+  const threeMap = isElectron
+    ? { "three": "./lib/three.module.js", "three/addons/": "./lib/addons/" }
+    : { "three": "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/" };
+  const map = {
+    ...threeMap,
+    "@usersfirst/controller-core": "./lib/controller-core/index.js",
+    "@usersfirst/controller-core/manager": "./lib/controller-core/manager.js",
+    "@usersfirst/controller-core/sensor-fusion": "./lib/controller-core/sensor-fusion.js",
+    "@usersfirst/controller-core/swing": "./lib/controller-core/swing.js",
+    "@usersfirst/controller-core/drivers/": "./lib/controller-core/drivers/",
+  };
+  const el = document.createElement('script');
+  el.type = 'importmap';
+  el.textContent = JSON.stringify({ imports: map });
+  document.currentScript.after(el);
+})();
+</script>
+<script type="module" src="js/blade-app.js"></script>
+</body>
+</html>

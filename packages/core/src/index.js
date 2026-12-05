@@ -73,6 +73,20 @@ export {
 export { analyzeImuStep } from './imu-analysis.js';
 
 export {
+  FORWARD,
+  heldRotation,
+  recenterYaw,
+  headingPitch,
+  segmentAt,
+  segmentPointDistance,
+  sweepSegment,
+  cutNormal,
+  angularSpeed,
+  TouchGate,
+  SwipeDetector,
+} from './swing.js';
+
+export {
   ControllerInventory,
   pickNewHidDevice,
   normalizeDescriptor,

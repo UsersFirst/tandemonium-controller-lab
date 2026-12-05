@@ -11,6 +11,7 @@ Vendor-agnostic gamepad drivers, WebHID sensor fusion, and the slot/claim `Contr
 | `@usersfirst/controller-core/units`                        | `ControllerUnit` (one physical controller across its sources), presence, Steam XInput helpers            |
 | `@usersfirst/controller-core/sensor-fusion`                | `SensorFusion` (gyro orientation + bias calibration + drift correction)                                  |
 | `@usersfirst/controller-core/roll-zero`                    | `RollZero` (what counts as level for this controller as it is held; three-free)                          |
+| `@usersfirst/controller-core/swing`                        | Swing games (0.9): grip calibration (`heldRotation`, `recenterYaw`), swept hit test (`sweepSegment`), `TouchGate`, `SwipeDetector`; three-free |
 | `@usersfirst/controller-core/device-identity`              | What a UI shows for a controller: `identifyGamepadId`, `identifyHidDevice`, `identityOf`, `connectionOf`, `glyphFamilyOf` |
 | `@usersfirst/controller-core/drivers/controller-registry`  | Registry lookup (`getEntry`, `getDriver`, `identifyFromGamepadId`, `getGamepadQuirks`, ...)              |
 | `@usersfirst/controller-core/drivers/base-driver`          | Abstract `ControllerDriver` (protocol interface)                                                         |
@@ -139,6 +140,14 @@ It ranks candidates by evidence rather than excluding by vid:pid:
 the attached controllers instead of repeating one. `reason` is meant to be
 logged: it distinguishes "nothing new is attached" from "we picked the wrong
 one", which is otherwise invisible from outside the picker.
+
+## Swinging a controller: grip, swept hits, touch (0.9)
+
+`swing.js` holds what a game needs to swing a controller like a blade, a mallet or a bat (lab #165; first used by the overlay's `blade.html`).
+
+- **Grip calibration.** Ask the player to point at the screen and touch the pad, and keep the fusion orientation at that moment as `grip`. The held object's world rotation is then `heldRotation(q, grip, yawOffset)`. It points `FORWARD` (into the screen) in that pose whatever the grip, so there are no axis flips or per-model tables. Pitch and roll stay gravity-anchored; only the heading needs a fresh "point at the screen" in a new session: `recenterYaw(q, grip)`. Turn off the fusion's at-rest yaw return (`fusion.yawReturnHalfLife = 0`), or it pulls a blade held still to one side back to the centre.
+- **Swept hit test.** Run `sweepSegment` between consecutive IMU samples, not once per frame: a 10 rad/s swing moves a 1 m tip about 16 cm per 60 fps frame. It sub-steps so the tip never moves more than the target's radius per step.
+- **`TouchGate`**: on the moment a touch arrives, off once it has been gone for `releaseMs` (50 ms). **`SwipeDetector`**: horizontal touchpad swipes.
 
 ## Device dictionary
 

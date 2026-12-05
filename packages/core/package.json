@@ -1,6 +1,6 @@
 {
   "name": "@usersfirst/controller-core",
-  "version": "0.8.2",
+  "version": "0.9.0",
   "type": "module",
   "license": "MIT",
   "scripts": {
@@ -14,6 +14,7 @@
     "./sensor-fusion": "./src/sensor-fusion.js",
     "./roll-zero": "./src/roll-zero.js",
     "./imu-analysis": "./src/imu-analysis.js",
+    "./swing": "./src/swing.js",
     "./drivers/*": "./src/drivers/*.js",
     "./device-identity": "./src/device-identity.js"
   },
