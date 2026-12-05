@@ -84,12 +84,39 @@ function mountEditor() {
   repl = document.createElement('strudel-editor');
   repl.addEventListener('update', (e) => { lastEvalError = e.detail?.evalError; });
   host.append(repl); // the element adds its editor right after itself, inside host
+  sizeEditor();
+  addEventListener('resize', sizeEditor);
 }
 
 const editorCode = () => repl?.editor?.code ?? '';
 
+// The editor finishes starting up asynchronously and resets its text when it does, so
+// code set too early is lost. Set it now, then re-apply until it sticks (up to ~5 s),
+// unless the player has started typing.
+let pendingCode = null;
+function setEditorCode(code) {
+  pendingCode = code;
+  repl.setAttribute('code', code);
+  repl.editor?.setCode(code);
+  let tries = 25;
+  const settle = () => {
+    if (pendingCode !== code) return;
+    const now = editorCode();
+    if (now === code) { pendingCode = null; return; }
+    repl.editor?.setCode(code);
+    if (--tries > 0) setTimeout(settle, 200); else pendingCode = null;
+  };
+  setTimeout(settle, 200);
+}
+
+// Match the editor's text to the page's (the lab's sizes grow with the screen).
+function sizeEditor() {
+  const px = Math.round(parseFloat(getComputedStyle(document.body).fontSize));
+  if (repl?.editor && px) repl.editor.updateSettings({ ...repl.settings, fontSize: px });
+}
+
 function saveCode() {
-  if (!repl?.editor || !day) return;
+  if (!repl?.editor || !day || pendingCode !== null) return; // never save a half-loaded editor
   state.code[codeKey()] = editorCode();
   persist();
 }
@@ -110,7 +137,7 @@ function selectPart(p) {
   part = p;
   refreshChrome();
   $('result').hidden = true;
-  repl.editor.setCode(state.code[codeKey()] ?? day.starters[p]);
+  setEditorCode(state.code[codeKey()] ?? day.starters[p]);
   history.replaceState(null, '', `?day=${dayNum}${p === '2' ? '&part=2' : ''}`);
 }
 
@@ -179,7 +206,7 @@ function wire() {
   $('stop').onclick = () => repl.editor.stop();
   $('target').onclick = hearTarget;
   $('check').onclick = check;
-  $('reset').onclick = () => { repl.editor.setCode(day.starters[part]); saveCode(); };
+  $('reset').onclick = () => { setEditorCode(day.starters[part]); saveCode(); };
   $('open').onclick = (e) => { e.currentTarget.href = strudelLink(editorCode()); };
   setInterval(saveCode, 2000);
   addEventListener('pagehide', saveCode);

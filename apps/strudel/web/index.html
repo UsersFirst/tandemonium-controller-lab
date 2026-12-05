@@ -10,7 +10,7 @@
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   section[hidden], div[hidden] { display: none; }
-  html, body { min-height: 100%; background: var(--uf-color-bg); color: var(--uf-color-fg); font-family: var(--uf-font-ui); }
+  html, body { min-height: 100%; background: var(--uf-color-bg); color: var(--uf-color-fg); font-family: var(--uf-font-ui); font-size: var(--uf-size-sm); }
   a { color: var(--uf-color-accent); }
   header {
     display: flex; align-items: center; justify-content: space-between; gap: var(--uf-space-3);
@@ -20,12 +20,12 @@
   header h1 a { color: var(--uf-color-fg); text-decoration: none; }
   header nav { display: flex; gap: var(--uf-space-4); align-items: center; font-size: var(--uf-size-sm); color: var(--uf-color-fg-muted); }
   .stars { color: var(--uf-color-warn); font-weight: 700; }
-  main { max-width: 1400px; margin: 0 auto; padding: var(--uf-space-5); }
+  main { max-width: 1680px; margin: 0 auto; padding: var(--uf-space-5); }
 
   /* Calendar */
-  .intro { max-width: 720px; color: var(--uf-color-fg-muted); line-height: 1.6; margin-bottom: var(--uf-space-5); }
+  .intro { max-width: 900px; color: var(--uf-color-fg-muted); line-height: 1.6; margin-bottom: var(--uf-space-5); }
   .intro p + p { margin-top: var(--uf-space-3); }
-  .grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--uf-space-3); max-width: 900px; }
+  .grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--uf-space-3); max-width: 1100px; }
   .tile {
     display: flex; flex-direction: column; gap: var(--uf-space-1); min-height: 104px;
     padding: var(--uf-space-3); border-radius: var(--uf-radius-md); text-decoration: none;
@@ -36,20 +36,20 @@
   .tile .name { font-size: var(--uf-size-xs); color: var(--uf-color-fg-muted); line-height: 1.3; }
   .tile .got { margin-top: auto; color: var(--uf-color-warn); letter-spacing: 2px; }
   .tile.soon { opacity: 0.4; }
-  .howto { margin-top: var(--uf-space-6); max-width: 720px; color: var(--uf-color-fg-muted); font-size: var(--uf-size-sm); line-height: 1.6; }
+  .howto { margin-top: var(--uf-space-6); max-width: 900px; color: var(--uf-color-fg-muted); line-height: 1.6; }
 
   /* Day */
-  .day { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--uf-space-5); align-items: start; }
+  .day { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--uf-space-5); align-items: start; }
   .puzzle { line-height: 1.6; }
   .puzzle h1 { font-size: var(--uf-size-xl); margin-bottom: var(--uf-space-3); }
   .puzzle h2 { font-size: var(--uf-size-lg); margin: var(--uf-space-5) 0 var(--uf-space-2); color: var(--uf-color-accent); }
   .puzzle p { margin: var(--uf-space-3) 0; }
   .puzzle pre {
-    font-family: var(--uf-font-mono); font-size: var(--uf-size-sm); line-height: 1.5; overflow-x: auto;
+    font-family: var(--uf-font-mono); font-size: var(--uf-size-xs); line-height: 1.5; overflow-x: auto;
     background: var(--uf-color-surface); border: 1px solid var(--uf-color-line-soft);
     border-radius: var(--uf-radius-sm); padding: var(--uf-space-3); margin: var(--uf-space-3) 0;
   }
-  .puzzle code { font-family: var(--uf-font-mono); font-size: var(--uf-size-sm); background: var(--uf-color-surface-2); padding: 0 4px; border-radius: var(--uf-radius-sm); }
+  .puzzle code { font-family: var(--uf-font-mono); font-size: var(--uf-size-xs); background: var(--uf-color-surface-2); padding: 0 4px; border-radius: var(--uf-radius-sm); }
   .puzzle pre code { background: none; padding: 0; font-size: inherit; }
   .locked { margin-top: var(--uf-space-5); padding: var(--uf-space-3); border: 1px dashed var(--uf-color-line); border-radius: var(--uf-radius-md); color: var(--uf-color-fg-muted); }
   .workbench { position: sticky; top: var(--uf-space-3); display: flex; flex-direction: column; gap: var(--uf-space-3); }
@@ -118,9 +118,9 @@
       </div>
       <div class="editor" id="editor-host"></div>
       <div class="actions">
-        <button class="btn" id="play" type="button" title="ctrl+enter">▶ Play mine</button>
+        <button class="btn" id="play" type="button" aria-keyshortcuts="Control+Enter">▶ Play mine</button>
         <button class="btn" id="target" type="button">🎧 Hear the target</button>
-        <button class="btn" id="stop" type="button" title="ctrl+.">■ Stop</button>
+        <button class="btn" id="stop" type="button" aria-keyshortcuts="Control+.">■ Stop</button>
         <span class="spacer"></span>
         <button class="btn primary" id="check" type="button">✓ Check</button>
       </div>
@@ -129,7 +129,7 @@
         <button class="btn" id="reset" type="button">Start over</button>
       </div>
       <div class="result" id="result" hidden></div>
-      <p class="hint">Times are in cycles: 1/4 → 1/2 is the second quarter of the first cycle.
+      <p class="hint">In the editor, ctrl+enter plays and ctrl+. stops. Times are in cycles: 1/4 → 1/2 is the second quarter of the first cycle.
         The target plays every event placed by hand, so you can hear it without seeing the answer.</p>
     </div>
   </section>
