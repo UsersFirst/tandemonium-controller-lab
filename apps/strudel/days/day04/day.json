@@ -1,0 +1,8 @@
+{
+  "title": "The Turning Racks",
+  "concepts": ["< > one step per cycle", "nested alternation"],
+  "parts": {
+    "1": { "cycles": 4, "keys": ["s"] },
+    "2": { "cycles": 6, "keys": ["s"] }
+  }
+}

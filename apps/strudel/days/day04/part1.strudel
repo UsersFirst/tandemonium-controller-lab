@@ -1,0 +1,3 @@
+// Day 4, Part One: the first rack. Four steps per cycle; some take turns.
+// turn 1: bd sd bd hh   turn 2: bd cp bd oh   (repeat)
+s("bd sd bd hh")

@@ -6,7 +6,7 @@
   },
   "lab": {
     "root": ".",
-    "html": ["apps/overlay/src/*.html", "web/index.html", "packages/ui/gallery.html"],
-    "js": ["apps/overlay/src/js/*.js", "packages/ui/src/**/*.js"]
+    "html": ["apps/overlay/src/*.html", "web/index.html", "packages/ui/gallery.html", "apps/strudel/web/*.html"],
+    "js": ["apps/overlay/src/js/*.js", "packages/ui/src/**/*.js", "apps/strudel/web/*.js"]
   }
 }

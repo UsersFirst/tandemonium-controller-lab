@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Advent of Strudel · House Tandem Lab</title>
+<meta name="description" content="A 25-day calendar of puzzles for learning Strudel, the live-coding music language. Write the pattern, hear it, earn the star.">
+<link rel="icon" href="../brand/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../ui/src/tokens.css">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  section[hidden], div[hidden] { display: none; }
+  html, body { min-height: 100%; background: var(--uf-color-bg); color: var(--uf-color-fg); font-family: var(--uf-font-ui); }
+  a { color: var(--uf-color-accent); }
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--uf-space-3);
+    padding: var(--uf-space-3) var(--uf-space-5); border-bottom: 1px solid var(--uf-color-line-soft);
+  }
+  header h1 { font-size: var(--uf-size-lg); font-weight: 700; }
+  header h1 a { color: var(--uf-color-fg); text-decoration: none; }
+  header nav { display: flex; gap: var(--uf-space-4); align-items: center; font-size: var(--uf-size-sm); color: var(--uf-color-fg-muted); }
+  .stars { color: var(--uf-color-warn); font-weight: 700; }
+  main { max-width: 1400px; margin: 0 auto; padding: var(--uf-space-5); }
+
+  /* Calendar */
+  .intro { max-width: 720px; color: var(--uf-color-fg-muted); line-height: 1.6; margin-bottom: var(--uf-space-5); }
+  .intro p + p { margin-top: var(--uf-space-3); }
+  .grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--uf-space-3); max-width: 900px; }
+  .tile {
+    display: flex; flex-direction: column; gap: var(--uf-space-1); min-height: 104px;
+    padding: var(--uf-space-3); border-radius: var(--uf-radius-md); text-decoration: none;
+    background: var(--uf-color-surface); border: 1px solid var(--uf-color-line-soft); color: var(--uf-color-fg);
+  }
+  a.tile:hover, a.tile:focus-visible { border-color: var(--uf-color-accent-line); background: var(--uf-color-surface-2); outline: none; }
+  .tile .num { font-size: var(--uf-size-xl); font-weight: 700; }
+  .tile .name { font-size: var(--uf-size-xs); color: var(--uf-color-fg-muted); line-height: 1.3; }
+  .tile .got { margin-top: auto; color: var(--uf-color-warn); letter-spacing: 2px; }
+  .tile.soon { opacity: 0.4; }
+  .howto { margin-top: var(--uf-space-6); max-width: 720px; color: var(--uf-color-fg-muted); font-size: var(--uf-size-sm); line-height: 1.6; }
+
+  /* Day */
+  .day { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--uf-space-5); align-items: start; }
+  .puzzle { line-height: 1.6; }
+  .puzzle h1 { font-size: var(--uf-size-xl); margin-bottom: var(--uf-space-3); }
+  .puzzle h2 { font-size: var(--uf-size-lg); margin: var(--uf-space-5) 0 var(--uf-space-2); color: var(--uf-color-accent); }
+  .puzzle p { margin: var(--uf-space-3) 0; }
+  .puzzle pre {
+    font-family: var(--uf-font-mono); font-size: var(--uf-size-sm); line-height: 1.5; overflow-x: auto;
+    background: var(--uf-color-surface); border: 1px solid var(--uf-color-line-soft);
+    border-radius: var(--uf-radius-sm); padding: var(--uf-space-3); margin: var(--uf-space-3) 0;
+  }
+  .puzzle code { font-family: var(--uf-font-mono); font-size: var(--uf-size-sm); background: var(--uf-color-surface-2); padding: 0 4px; border-radius: var(--uf-radius-sm); }
+  .puzzle pre code { background: none; padding: 0; font-size: inherit; }
+  .locked { margin-top: var(--uf-space-5); padding: var(--uf-space-3); border: 1px dashed var(--uf-color-line); border-radius: var(--uf-radius-md); color: var(--uf-color-fg-muted); }
+  .workbench { position: sticky; top: var(--uf-space-3); display: flex; flex-direction: column; gap: var(--uf-space-3); }
+  .tabs { display: flex; gap: var(--uf-space-2); }
+  .btn {
+    font: inherit; font-size: var(--uf-size-sm); font-weight: 600; cursor: pointer; text-decoration: none;
+    padding: var(--uf-space-2) var(--uf-space-3); border-radius: var(--uf-radius-sm);
+    background: var(--uf-color-surface-2); color: var(--uf-color-fg); border: 1px solid var(--uf-color-line-soft);
+  }
+  .btn:hover:not(:disabled), .btn:focus-visible { border-color: var(--uf-color-line); outline: none; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn.on { background: var(--uf-color-accent-soft); border-color: var(--uf-color-accent-line); }
+  .btn.primary { background: var(--uf-color-accent); color: var(--uf-color-fg-on-accent); border-color: var(--uf-color-accent); }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--uf-space-2); }
+  .actions .spacer { flex: 1; }
+  .editor { border: 1px solid var(--uf-color-line-soft); border-radius: var(--uf-radius-md); overflow: hidden; min-height: 240px; background: var(--uf-color-surface); }
+  .result { border-radius: var(--uf-radius-md); padding: var(--uf-space-3); background: var(--uf-color-surface); border: 1px solid var(--uf-color-line-soft); font-size: var(--uf-size-sm); line-height: 1.5; }
+  .result.ok { border-color: var(--uf-color-accent-line); background: var(--uf-color-accent-soft); }
+  .result.bad { border-color: var(--uf-color-danger); background: var(--uf-color-danger-soft); }
+  .result h3 { font-size: var(--uf-size-md); margin-bottom: var(--uf-space-2); }
+  .result ul { list-style: none; font-family: var(--uf-font-mono); margin: var(--uf-space-1) 0 var(--uf-space-2); }
+  .result .label { font-weight: 600; margin-top: var(--uf-space-2); }
+  .hint { color: var(--uf-color-fg-muted); font-size: var(--uf-size-xs); }
+
+  @media (max-width: 900px) {
+    .day { grid-template-columns: minmax(0, 1fr); }
+    .workbench { position: static; }
+    .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1><a href="./">🥨 Advent of Strudel</a></h1>
+  <nav>
+    <span><span class="stars" id="star-count">0</span> / 50 ★</span>
+    <a href="https://strudel.cc/workshop/getting-started/" target="_blank" rel="noopener">Strudel workshop</a>
+    <a href="../">House Tandem Lab</a>
+  </nav>
+</header>
+
+<main>
+  <section id="calendar" hidden>
+    <div class="intro">
+      <p>Twenty-five puzzles for learning <a href="https://strudel.cc" target="_blank" rel="noopener">Strudel</a>,
+        the live-coding music language. Each day describes a sound. Write the pattern that makes it,
+        play it, and check it. Every part you solve earns a star, and Part Two opens once Part One is done.</p>
+      <p>High in the mountains, the village bakery's machines run on rhythm, and this December
+        they've all gone quiet. Someone has to play them back to life.</p>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="howto">
+      <p>The checker plays your pattern and compares every sound with the target: which sound,
+        when it starts, and how long it lasts. Your code and stars stay in this browser.
+        Prefer the terminal? The same puzzles run from the command line; see the
+        <a href="https://github.com/UsersFirst/tandemonium-controller-lab/tree/main/apps/strudel" target="_blank" rel="noopener">README</a>.</p>
+    </div>
+  </section>
+
+  <section id="day" class="day" hidden>
+    <article class="puzzle" id="puzzle"></article>
+    <div class="workbench">
+      <div class="tabs">
+        <button class="btn on" id="tab-1" type="button">Part One</button>
+        <button class="btn" id="tab-2" type="button">Part Two</button>
+      </div>
+      <div class="editor" id="editor-host"></div>
+      <div class="actions">
+        <button class="btn" id="play" type="button" title="ctrl+enter">▶ Play mine</button>
+        <button class="btn" id="target" type="button">🎧 Hear the target</button>
+        <button class="btn" id="stop" type="button" title="ctrl+.">■ Stop</button>
+        <span class="spacer"></span>
+        <button class="btn primary" id="check" type="button">✓ Check</button>
+      </div>
+      <div class="actions">
+        <a class="btn" id="open" href="https://strudel.cc" target="_blank" rel="noopener">Open in strudel.cc ↗</a>
+        <button class="btn" id="reset" type="button">Start over</button>
+      </div>
+      <div class="result" id="result" hidden></div>
+      <p class="hint">Times are in cycles: 1/4 → 1/2 is the second quarter of the first cycle.
+        The target plays every event placed by hand, so you can hear it without seeing the answer.</p>
+    </div>
+  </section>
+</main>
+
+<!-- Strudel (AGPL-3.0, strudel.cc) is loaded from its published package, pinned. -->
+<script src="https://unpkg.com/@strudel/repl@1.3.0"></script>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

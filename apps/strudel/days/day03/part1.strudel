@@ -1,0 +1,3 @@
+// Day 3, Part One: the pin rhythm. Four beats:
+//   K | t twice | S | t four times     (K = bd, S = sd, t = hh)
+s("bd hh sd hh")
