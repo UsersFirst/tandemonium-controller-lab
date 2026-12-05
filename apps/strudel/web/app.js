@@ -249,6 +249,7 @@ async function check() {
 }
 
 async function hearTarget() {
+  wakeAudio();
   const target = day.targets[part];
   stats().listens++;
   persist();
@@ -256,10 +257,22 @@ async function hearTarget() {
   await repl.editor.repl.evaluate(playbackCode(target.events, target.cycles, day.info.parts[part].playback), true);
 }
 
+// Phones suspend audio (screen lock, switching apps, a call) and Strudel only unlocks it
+// on the very first mousedown, so resume it on every tap. Safari's audio session set to
+// "playback" also lets it sound with the ringer switch on silent.
+function wakeAudio() {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    const ctx = window.getAudioContext?.();
+    if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+  } catch { /* Strudel not loaded yet */ }
+}
+
 function wire() {
+  for (const type of ['pointerdown', 'touchend', 'keydown']) document.addEventListener(type, wakeAudio, true);
   $('tab-1').onclick = () => selectPart('1');
   $('tab-2').onclick = () => { selectPart('2'); track('part_select', where()); };
-  $('play').onclick = () => { saveCode(); stats().plays++; track('play', { ...where(), via: 'button' }); repl.editor.evaluate(); };
+  $('play').onclick = () => { wakeAudio(); saveCode(); stats().plays++; track('play', { ...where(), via: 'button' }); repl.editor.evaluate(); };
   $('stop').onclick = () => { track('stop', where()); repl.editor.stop(); };
   $('target').onclick = hearTarget;
   $('check').onclick = check;
