@@ -1,5 +1,5 @@
 // Day 5, Part One: the storeroom door. One layer per shelf, comma between layers.
-//     [H]
+//     [C]
 // [H] [H] [O]
 // [K] [S] [K]
 s("bd sd bd")

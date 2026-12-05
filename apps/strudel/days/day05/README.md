@@ -6,7 +6,7 @@ and they started writing their rhythms as crate drawings. Oma Krümel finds the 
 for the storeroom door:
 
 ```
-    [H]
+    [C]
 [H] [H] [O]
 [K] [S] [K]
  1   2   3
@@ -17,7 +17,7 @@ and each row plays its crates left to right across the whole cycle. An empty spo
 a rest."
 
 ```
-K = bd    S = sd    H = hh    O = oh (open hi-hat)
+K = bd    S = sd    H = hh    O = oh (open hi-hat)    C = cp (clap)
 ```
 
 ## What you need to know
