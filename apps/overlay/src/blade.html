@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Energy Blade · Controller Lab</title>
 <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./lib/ui/tokens.css">
@@ -15,7 +17,8 @@
     color: var(--uf-color-fg);
     user-select: none;
   }
-  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; -webkit-touch-callout: none; }
+  html, body { overscroll-behavior: none; touch-action: none; }
   #drag-bar { position: fixed; top: 0; left: 0; right: 0; height: 28px; -webkit-app-region: drag; z-index: 5; }
 
   .bar {
@@ -29,19 +32,28 @@
   .chips { display: flex; gap: var(--uf-space-2); margin-top: var(--uf-space-2); flex-wrap: wrap; }
   .chip {
     font-size: var(--uf-size-xs); letter-spacing: 1px; text-transform: uppercase;
-    padding: 4px 10px; border-radius: var(--uf-radius-pill);
+    padding: 4px 10px; border-radius: var(--uf-radius-pill); white-space: nowrap;
     background: var(--uf-color-surface-2); border: 1px solid var(--uf-color-line-soft); color: var(--uf-color-fg);
   }
   .chip.info { background: var(--uf-color-info-soft); border-color: var(--uf-color-info-line); color: var(--uf-color-info-fg); }
   .chip.warn { border-color: var(--uf-color-warn); color: var(--uf-color-warn); }
   button.chip { cursor: pointer; font-family: inherit; }
   button.chip:hover { border-color: var(--uf-color-line); }
+  .seg { display: inline-flex; border-radius: var(--uf-radius-pill); border: 1px solid var(--uf-color-line-soft); overflow: hidden; }
+  .seg[hidden] { display: none; }
+  .seg button {
+    font: inherit; font-size: var(--uf-size-xs); letter-spacing: 1px; text-transform: uppercase; cursor: pointer;
+    padding: 4px 12px; border: 0; background: var(--uf-color-surface-3); color: var(--uf-color-fg-muted);
+  }
+  .seg button.on { background: var(--uf-color-accent-soft); color: var(--uf-color-fg); }
+  [hidden] { display: none !important; }
+
 
   .score { text-align: right; font-variant-numeric: tabular-nums; }
   .score .big { font-size: var(--uf-size-2xl); font-weight: 700; line-height: 1; }
   .score .small { font-size: var(--uf-size-sm); color: var(--uf-color-fg-muted); margin-top: 4px; }
   .score .combo { color: var(--uf-color-accent-2); }
-  .actions { display: flex; gap: var(--uf-space-2); justify-content: flex-end; margin-bottom: var(--uf-space-2); }
+  .actions { display: flex; gap: var(--uf-space-2); justify-content: flex-end; flex-wrap: wrap; margin-bottom: var(--uf-space-2); }
 
   #hint {
     position: fixed; left: 50%; bottom: var(--uf-space-4); transform: translateX(-50%);
@@ -93,6 +105,16 @@
     font-size: var(--uf-size-hero); font-weight: 800; z-index: var(--uf-z-hud); text-shadow: 0 0 24px rgba(0,0,0,.6);
   }
   #countdown[hidden] { display: none; }
+  /* Phones: smaller HUD, hint wraps, no keyboard readout. */
+  @media (max-width: 760px), (max-height: 480px) {
+    .bar { top: max(var(--uf-space-2), env(safe-area-inset-top)); left: max(var(--uf-space-2), env(safe-area-inset-left)); right: max(var(--uf-space-2), env(safe-area-inset-right)); }
+    .title .sub { display: none; }
+    .chip, .seg button { padding: 6px 10px; }
+    .score .big { font-size: var(--uf-size-xl); }
+    #hint { white-space: normal; width: max-content; max-width: 92vw; font-size: var(--uf-size-xs); border-radius: var(--uf-radius-md); bottom: max(var(--uf-space-2), env(safe-area-inset-bottom)); }
+    #debug { display: none; }
+    #countdown { font-size: 48px; }
+  }
 </style>
 </head>
 <body>
@@ -103,12 +125,14 @@
 
 <div class="bar">
   <div>
-    <div class="title"><b>Energy Blade</b> · controller lab</div>
+    <div class="title"><b>Energy Blade</b><span class="sub"> · controller lab</span></div>
     <div class="chips">
-      <span class="chip info" id="chip-view">First person</span>
-      <span class="chip" id="chip-mode">Free swing</span>
+      <button class="chip info" id="chip-view" type="button" title="Change view (V)">First person</button>
+      <button class="chip" id="chip-mode" type="button" title="Change mode (M)">Free swing</button>
       <span class="chip" id="chip-input">No controller</span>
-      <span class="chip" id="chip-color">Cyan</span>
+      <button class="chip" id="chip-color" type="button" title="Change colour ([ ])">Cyan</button>
+      <span class="seg" id="input-seg" hidden><button type="button" data-mode="touch">Touch</button><button type="button" data-mode="motion">Motion</button></span>
+      <button class="chip" id="btn-recenter" type="button" hidden>Recenter</button>
     </div>
   </div>
   <div>

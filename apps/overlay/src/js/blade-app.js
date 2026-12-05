@@ -18,8 +18,12 @@
 //  - Grip calibration and the swept hit test are controller-core's swing.js:
 //    the pose at "point at the screen and touch" is the grip, so any way of
 //    holding the pad works and there is no axis-flip step.
-//  - Without a controller, the mouse aims the blade (click or Space lights it),
-//    so the page can be shown and tested without hardware.
+//  - Without a controller the page plays on its own (phones included), with a
+//    Touch / Motion setting, one at a time (default Touch, saved):
+//      Touch:  hold anywhere to light; drag to swing, wide left-right and a
+//              little up-down. On a desktop the mouse does the same.
+//      Motion: hold anywhere to light; turn the phone to swing (deviceorientation,
+//              relative to a "straight ahead" set once; Recenter resets it).
 //
 // Controls (standard mapping; Switch Pro / Steam Controller ignite with R2):
 //   touch the touchpad   light the blade (hold); swipe left/right: colour
@@ -42,7 +46,7 @@ import { BladeAudio } from './blade-audio.js';
 
 // ── Tunables ──
 const BLADE_R0 = 0.17;            // hilt top (blade base), metres from the wrist pivot
-const BLADE_LEN = 1.0;
+const BLADE_LEN = 1.3;
 const BLADE_R1 = BLADE_R0 + BLADE_LEN;
 const BLADE_THICKNESS = 0.03;     // capsule radius for hits
 const ELBOW = new THREE.Vector3(0.2, 1.08, -0.08);
@@ -80,7 +84,8 @@ const ui = {
   view: $('chip-view'), mode: $('chip-mode'), input: $('chip-input'), color: $('chip-color'),
   score: $('score'), combo: $('combo'), timer: $('timer'), best: $('best'),
   hint: $('hint'), debug: $('debug'), flash: $('flash'), pipFrame: $('pip-frame'), countdown: $('countdown'),
-  connect: $('btn-connect'), sound: $('btn-sound'), hilt: $('btn-hilt'), quit: $('btn-quit'),
+  connect: $('btn-connect'), sound: $('btn-sound'), hilt: $('btn-hilt'),
+  inputSeg: $('input-seg'), recenter: $('btn-recenter'), quit: $('btn-quit'),
   card: $('card'),
 };
 const card = {
@@ -96,7 +101,7 @@ const card = {
 // ── Controller ──
 const manager = new ControllerManager({ slotIds: ['p1'] });
 const slot = manager.slots[0];
-window.__blade = { manager, get state() { return S; } };   // DevTools
+window.__blade = { manager, get state() { return S; }, setInputMode: (m) => setInputMode(m) };   // DevTools
 
 const audio = new BladeAudio();
 const gate = new TouchGate({ releaseMs: 50 });
@@ -155,7 +160,11 @@ const S = {
   recenteredAt: 0,
   recording: null,
   // mouse fallback
-  mouse: { x: 0.5, y: 0.55, down: false, inside: false },
+  mouse: { x: 0.5, y: 0.55, down: false, inside: false, touch: false },
+  touchIds: new Set(),
+  // Setting (no controller): 'touch' | 'motion'. One at a time; default touch.
+  inputMode: localStorage.getItem('blade.input') === 'motion' ? 'motion' : 'touch',
+  motion: { q: null, grip: null, listening: false, events: 0 },
   spaceLit: false,
   optionsDownAt: 0,
 };
@@ -342,7 +351,8 @@ function updateSparks(dt) {
 }
 
 // Cameras
-const fpCam = new THREE.PerspectiveCamera(68, 1, 0.02, 60);
+const FP_FOV = 68;
+const fpCam = new THREE.PerspectiveCamera(FP_FOV, 1, 0.02, 60);
 // Chest height, looking a little down: the hilt sits low and right of centre and
 // the whole blade runs into the frame. (Eye height puts the hand off-screen.)
 fpCam.position.set(0.04, 1.4, 0.3);
@@ -367,6 +377,12 @@ function sizeCam(cam, w, h) {
     cam.left = -SIDE_HEIGHT * aspect / 2; cam.right = SIDE_HEIGHT * aspect / 2;
   } else {
     cam.aspect = aspect;
+    if (cam === fpCam) {
+      // Keep at least ±30° across, so a portrait phone still sees the hilt.
+      const minHalfH = THREE.MathUtils.degToRad(30);
+      const needV = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(minHalfH) / aspect));
+      cam.fov = Math.min(100, Math.max(FP_FOV, needV));
+    }
   }
   cam.updateProjectionMatrix();
 }
@@ -421,7 +437,7 @@ function spawnTarget(difficulty) {
   // Aim at a point the blade can reach: a shell around the wrist.
   const yaw = (Math.random() * 2 - 1) * 0.95;
   const pitch = -0.35 + Math.random() * 1.0;
-  const reach = 0.6 + Math.random() * 0.5;
+  const reach = 0.6 + Math.random() * 0.75;
   const wrist = wristAt(quat());
   const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
   const aim = new THREE.Vector3(wrist.x, wrist.y, wrist.z).addScaledVector(dir, reach);
@@ -744,8 +760,10 @@ function renderFlow(now) {
   const conn = slot.driver?.connectionType;
   ui.input.textContent = hasPad
     ? `${slot.hidDevice?.productName || 'Controller'}${conn ? ` · ${conn === 'bluetooth' ? 'Bluetooth' : 'USB'}` : ''}`
-    : (mouseMode() ? 'Mouse (no controller)' : 'No controller');
-  ui.connect.hidden = hasPad;
+    : (S.inputMode === 'motion' ? 'Motion' : COARSE ? 'Touch' : 'Mouse (no controller)');
+  ui.connect.hidden = hasPad || !navigator.hid;
+  ui.inputSeg.hidden = hasPad || !MOTION_POSSIBLE;
+  ui.recenter.hidden = hasPad ? false : S.inputMode !== 'motion';
 
   switch (S.flow) {
     case 'safety':
@@ -801,6 +819,20 @@ function renderFlow(now) {
           { label: 'Set grip again (○)', ghost: true, run: () => { S.flow = 'point'; } },
         ],
         keys: 'Touch or ✕: done · ○: point again',
+      });
+      break;
+    case 'motion-aim':
+      showCard({
+        step: 'Motion',
+        title: 'Hold your phone the way you will play',
+        body: 'Point it straight ahead and tap Set. Turning the phone then swings the blade; hold a finger anywhere on the screen to light it.',
+        status: S.motion.q ? 'Motion is on' : 'Waiting for motion data… (allow motion access if asked)',
+        statusKind: S.motion.q ? 'ok' : 'bad',
+        actions: [
+          { label: 'Set', run: () => { if (!S.motion.q) { flashHint('No motion data yet.'); return; } setMotionAhead(); S.flow = 'play'; } },
+          { label: 'Use touch', ghost: true, run: () => setInputMode('touch') },
+        ],
+        keys: '',
       });
       break;
     case 'results': {
@@ -987,16 +1019,36 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'escape' || k === 'backspace') backAction();
   else if (k === ' ') { S.spaceLit = !S.spaceLit; e.preventDefault(); }
 });
-canvas.addEventListener('pointermove', (e) => { S.mouse.x = e.clientX / window.innerWidth; S.mouse.y = e.clientY / window.innerHeight; S.mouse.inside = true; });
-canvas.addEventListener('pointerdown', () => { S.mouse.down = true; audio.unlock(); updateSoundChip(); });
-window.addEventListener('pointerup', () => { S.mouse.down = false; });
+// Mouse and touch. A finger anywhere lights the blade (while it stays down)
+// and its position aims it; with several fingers the last one aims.
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch' && !S.touchIds.has(e.pointerId)) return;
+  S.mouse.x = e.clientX / window.innerWidth; S.mouse.y = e.clientY / window.innerHeight; S.mouse.inside = true;
+});
+canvas.addEventListener('pointerdown', (e) => {
+  S.mouse.touch = e.pointerType === 'touch';
+  if (S.mouse.touch) { S.touchIds.add(e.pointerId); try { canvas.setPointerCapture(e.pointerId); } catch {} }
+  S.mouse.x = e.clientX / window.innerWidth; S.mouse.y = e.clientY / window.innerHeight;
+  S.mouse.down = true;
+  audio.unlock(); updateSoundChip();
+});
+const pointerEnd = (e) => {
+  if (e.pointerType === 'touch') { S.touchIds.delete(e.pointerId); S.mouse.down = S.touchIds.size > 0; }
+  else S.mouse.down = false;
+};
+window.addEventListener('pointerup', pointerEnd);
+window.addEventListener('pointercancel', pointerEnd);
 canvas.addEventListener('pointerleave', () => { S.mouse.inside = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());   // long-press menu on phones
+// iOS only lets audio start from a touchend or click.
+window.addEventListener('touchend', () => { audio.unlock(); updateSoundChip(); }, { passive: true });
 
-// Mouse aim: the cursor sets heading and pitch, smoothed.
+// Pointer aim: the finger or cursor sets heading and pitch, smoothed. A finger
+// gets a wide left-right range and only a little up-down.
 let _mouseR = quat();
 function mouseRotation() {
   const yaw = -(S.mouse.x - 0.5) * 2.2;
-  const pitch = -(S.mouse.y - 0.55) * 1.8;
+  const pitch = -(S.mouse.y - 0.55) * (S.mouse.touch ? 0.9 : 1.8);
   const target = qMul(qYaw(yaw), qFromAxisAngle({ x: 1, y: 0, z: 0 }, pitch));
   _mouseR = qSlerp(_mouseR, target, 0.5);
   return _mouseR;
@@ -1096,7 +1148,7 @@ function frame() {
   let samples;
   let r;
   if (mouseMode()) {
-    r = mouseRotation();
+    r = S.inputMode === 'motion' && S.motion.grip && S.motion.q ? motionRotation() : mouseRotation();
     samples = [{ t: S.lastT || now - dt * 1000, r: S.lastR }, { t: now, r }];
   } else if (S.grip && S.pending.length) {
     samples = [{ t: S.lastT || S.pending[0].t, r: S.lastR }, ...S.pending];
@@ -1194,6 +1246,10 @@ function renderHud(now) {
   let h;
   if (mouseMode() && manager.presentablePoolEntries().length) {
     h = 'Controller found: press ✕ on it to start';
+  } else if (mouseMode() && S.inputMode === 'motion') {
+    h = 'Hold anywhere to light · turn the phone to swing · Recenter: point ahead and tap it · tap the chips for view, mode and colour';
+  } else if (mouseMode() && COARSE) {
+    h = 'Hold anywhere to light · drag to swing · tap the chips for view, mode and colour';
   } else if (mouseMode()) {
     h = 'No controller: move the mouse to aim, hold the button or press Space to light the blade · Connect a DualSense for the real thing · V view · M mode · P inset · I hilt · H readout';
   } else if (S.flow === 'play') {
@@ -1231,6 +1287,78 @@ function draw() {
 }
 
 // ============================================================
+// Phone input: Touch or Motion (one at a time)
+// ============================================================
+
+const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+const MOTION_POSSIBLE = COARSE && typeof DeviceOrientationEvent !== 'undefined';
+const MOTION_GAIN = 1.5;   // you have to keep the screen in view, so small turns swing far
+
+function renderInputSeg() {
+  for (const b of ui.inputSeg.querySelectorAll('button')) b.classList.toggle('on', b.dataset.mode === S.inputMode);
+}
+
+/** Switch input. Called from a tap, so iOS can show its motion permission prompt. */
+function setInputMode(mode) {
+  if (mode === 'motion') {
+    const ask = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'
+      ? DeviceOrientationEvent.requestPermission() : Promise.resolve('granted');
+    ask.then((state) => {
+      if (state !== 'granted') { flashHint('Motion access was not allowed, so Touch stays on.', 4000); return; }
+      listenMotion();
+      S.inputMode = 'motion';
+      try { localStorage.setItem('blade.input', 'motion'); } catch {}
+      S.motion.grip = null;
+      stopRun(); S.modeIdx = 0; ui.mode.textContent = MODES[0].name;
+      S.flow = 'motion-aim';
+      renderInputSeg();
+    }).catch(() => flashHint('Motion is not available here, so Touch stays on.', 4000));
+    return;
+  }
+  S.inputMode = 'touch';
+  try { localStorage.setItem('blade.input', 'touch'); } catch {}
+  if (S.flow === 'motion-aim') S.flow = 'play';
+  renderInputSeg();
+}
+
+function listenMotion() {
+  if (S.motion.listening) return;
+  S.motion.listening = true;
+  window.addEventListener('deviceorientation', onDeviceOrientation);
+}
+
+// deviceorientation (alpha, beta, gamma) → a Y-up world quaternion, the same
+// construction as three's old DeviceOrientationControls, corrected for the
+// screen's rotation.
+const _euler = new THREE.Euler();
+const _q = new THREE.Quaternion();
+const _qScreen = new THREE.Quaternion();
+const _qBack = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));   // look out of the back, not the top
+const _zAxis = new THREE.Vector3(0, 0, 1);
+function onDeviceOrientation(e) {
+  if (e.alpha == null || e.beta == null || e.gamma == null) return;
+  const d = THREE.MathUtils.degToRad;
+  const screenAngle = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
+  _euler.set(d(e.beta), d(e.alpha), -d(e.gamma), 'YXZ');
+  _q.setFromEuler(_euler).multiply(_qBack).multiply(_qScreen.setFromAxisAngle(_zAxis, -d(screenAngle)));
+  S.motion.q = { x: _q.x, y: _q.y, z: _q.z, w: _q.w };
+  S.motion.events++;
+}
+
+function setMotionAhead() { S.motion.grip = { ...S.motion.q }; _motionR = quat(); }
+
+/** The blade from the phone: heading and pitch relative to "straight ahead", amplified. */
+let _motionR = quat();
+function motionRotation() {
+  const hp = headingPitch(heldRotation(S.motion.q, S.motion.grip, 0));
+  const yaw = THREE.MathUtils.clamp(hp.yaw * MOTION_GAIN, -1.35, 1.35);
+  const pitch = THREE.MathUtils.clamp(hp.pitch * MOTION_GAIN, -0.9, 1.0);
+  const target = qMul(qYaw(yaw), qFromAxisAngle({ x: 1, y: 0, z: 0 }, pitch));
+  _motionR = qSlerp(_motionR, target, 0.6);
+  return _motionR;
+}
+
+// ============================================================
 // Boot
 // ============================================================
 
@@ -1239,14 +1367,26 @@ async function boot() {
   setColor(0);
   setShowHilt(S.showHilt);
   ui.hilt.addEventListener('click', () => setShowHilt(!S.showHilt));
+  ui.view.addEventListener('click', () => setView(S.view + 1));
+  ui.mode.addEventListener('click', () => setMode(S.modeIdx + 1));
+  ui.color.addEventListener('click', () => setColor(S.colorIdx + 1));
+  for (const b of ui.inputSeg.querySelectorAll('button')) b.addEventListener('click', () => setInputMode(b.dataset.mode));
+  ui.recenter.addEventListener('click', () => { if (S.padSession) recenterNow(); else if (S.motion.q) { setMotionAhead(); flashHint('Recentered: straight ahead is where the phone points now.'); } });
+  renderInputSeg();
+  if (S.inputMode === 'motion') {
+    // Android needs no permission; iOS asks again from a tap (the Motion button).
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') S.inputMode = 'touch';
+    else { listenMotion(); S.flow = 'motion-aim'; }
+    renderInputSeg();
+  }
   ui.mode.textContent = MODES[0].name;
   if (navigator.hid) {
     await manager.autoPoolApprovedHid().catch(() => {});
     manager.wireHidHotplug();
     setInterval(() => { manager.autoPoolApprovedHid().catch(() => {}); }, 3000);
   } else {
-    ui.connect.textContent = 'WebHID needs Chrome or Edge';
-    ui.connect.disabled = true;
+    if (COARSE) ui.connect.hidden = true;
+    else { ui.connect.textContent = 'WebHID needs Chrome or Edge'; ui.connect.disabled = true; }
   }
   requestAnimationFrame(frame);
 }
