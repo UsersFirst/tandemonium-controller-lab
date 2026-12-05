@@ -22,7 +22,8 @@
 //    Touch / Motion setting, one at a time (default Touch, saved):
 //      Touch:  hold anywhere to light; drag to swing, wide left-right and a
 //              little up-down. On a desktop the mouse does the same.
-//      Motion: hold anywhere to light; turn the phone to swing (deviceorientation,
+//      Motion: hold anywhere to light; tilt the phone like a steering wheel to
+//              swing left-right, tip it to swing up-down (deviceorientation,
 //              relative to a "straight ahead" set once; Recenter resets it).
 //
 // Controls (standard mapping; Switch Pro / Steam Controller ignite with R2):
@@ -825,7 +826,7 @@ function renderFlow(now) {
       showCard({
         step: 'Motion',
         title: 'Hold your phone the way you will play',
-        body: 'Point it straight ahead and tap Set. Turning the phone then swings the blade; hold a finger anywhere on the screen to light it.',
+        body: 'Point it straight ahead and tap Set. Tilt it like a steering wheel to swing left and right, tip it to swing up and down; hold a finger anywhere on the screen to light it.',
         status: S.motion.q ? 'Motion is on' : 'Waiting for motion data… (allow motion access if asked)',
         statusKind: S.motion.q ? 'ok' : 'bad',
         actions: [
@@ -1247,7 +1248,7 @@ function renderHud(now) {
   if (mouseMode() && manager.presentablePoolEntries().length) {
     h = 'Controller found: press ✕ on it to start';
   } else if (mouseMode() && S.inputMode === 'motion') {
-    h = 'Hold anywhere to light · turn the phone to swing · Recenter: point ahead and tap it · tap the chips for view, mode and colour';
+    h = 'Hold anywhere to light · tilt the phone like a wheel to swing · Recenter: point ahead and tap it · tap the chips for view, mode and colour';
   } else if (mouseMode() && COARSE) {
     h = 'Hold anywhere to light · drag to swing · tap the chips for view, mode and colour';
   } else if (mouseMode()) {
@@ -1347,11 +1348,27 @@ function onDeviceOrientation(e) {
 
 function setMotionAhead() { S.motion.grip = { ...S.motion.q }; _motionR = quat(); }
 
-/** The blade from the phone: heading and pitch relative to "straight ahead", amplified. */
+/**
+ * Roll of a phone pose: how far the screen is tilted like a steering wheel.
+ * 0 when the screen's right edge is level; negative when tilted clockwise.
+ */
+function phoneRoll(q) {
+  const right = qRotate(q, { x: 1, y: 0, z: 0 });
+  const up = qRotate(q, { x: 0, y: 1, z: 0 });
+  return Math.atan2(right.y, up.y);
+}
+
+/**
+ * The blade from the phone, relative to "straight ahead", amplified:
+ * tilting it like a steering wheel (roll) swings left / right,
+ * tipping the top toward or away from you (pitch) swings up / down.
+ */
 let _motionR = quat();
 function motionRotation() {
   const hp = headingPitch(heldRotation(S.motion.q, S.motion.grip, 0));
-  const yaw = THREE.MathUtils.clamp(hp.yaw * MOTION_GAIN, -1.35, 1.35);
+  let roll = phoneRoll(S.motion.q) - phoneRoll(S.motion.grip);
+  roll = Math.atan2(Math.sin(roll), Math.cos(roll));   // wrap to ±π
+  const yaw = THREE.MathUtils.clamp(roll * MOTION_GAIN, -1.35, 1.35);
   const pitch = THREE.MathUtils.clamp(hp.pitch * MOTION_GAIN, -0.9, 1.0);
   const target = qMul(qYaw(yaw), qFromAxisAngle({ x: 1, y: 0, z: 0 }, pitch));
   _motionR = qSlerp(_motionR, target, 0.6);
