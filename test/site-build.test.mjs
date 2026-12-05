@@ -24,6 +24,8 @@ test('the pages and their files are published at the same paths as before', () =
     'overlay/lib/ui/index.js', 'overlay/lib/ui/tokens.css',
     'ui/gallery.html', 'ui/src/index.js', 'ui/src/tokens.css',
     'design-system/index.html', 'design-system/inventory.json', '_headers',
+    'strudel/index.html', 'strudel/app.js', 'strudel/markdown.js', 'strudel/lib/check.mjs',
+    'strudel/days/index.json', 'strudel/days/day01/README.md', 'strudel/days/day01/targets.json',
   ]) assert.equal(has(out, name), true, name);
   assert.ok(files.some((f) => /^overlay\/assets\/controllers\/.+\.glb$/.test(f)), 'controller models');
 });
@@ -32,9 +34,9 @@ test('nothing else is published', () => {
   const { out, files } = build({ out: temp() });
   for (const name of ['CNAME', '.nojekyll', 'README.md', 'LICENSE', 'package.json', 'wrangler.jsonc', 'docs', 'tools',
     'scripts', 'test', 'packages', 'apps', 'node_modules', '.github', 'ui/test', 'ui/package.json', 'ui/tsconfig.json',
-    'ui/README.md', 'overlay/lib/three']) assert.equal(has(out, name), false, name);
+    'ui/README.md', 'overlay/lib/three', 'strudel/reference', 'strudel/lib/node.mjs']) assert.equal(has(out, name), false, name);
   const top = new Set(files.map((f) => f.split('/')[0]));
-  assert.deepEqual([...top].sort(), ['_headers', 'brand', 'design-system', 'index.html', 'overlay', 'ui']);
+  assert.deepEqual([...top].sort(), ['_headers', 'brand', 'design-system', 'index.html', 'overlay', 'strudel', 'ui']);
   assert.deepEqual(files.filter((f) => /(^|\/)\.|\.map$|\.test\.[cm]?js$|(^|\/)package\.json$/.test(f)), []);
   // No audio or video: the host does not answer byte ranges for static files, so adding
   // media would need a small Worker in front of them.
@@ -94,7 +96,8 @@ test('the build version is stamped into the built pages only', () => {
 test('another checkout is only read: generated copies, dotfiles and links in it are not published', () => {
   const root = temp();
   for (const dir of ['web', 'apps/overlay/src', 'packages/core/src', 'packages/visualizer/src', 'packages/visualizer/assets',
-    'packages/ui/src', 'packages/ui/gallery.html', 'design/inventory']) {
+    'packages/ui/src', 'packages/ui/gallery.html', 'design/inventory', 'apps/strudel/web', 'apps/strudel/days',
+    'apps/strudel/lib']) {
     fs.cpSync(path.join(REPO, dir), path.join(root, dir), { recursive: true, filter: (p) => !/[\\/]src[\\/]lib$/.test(p) });
   }
   fs.mkdirSync(path.join(root, 'apps/overlay/src/lib/stale'), { recursive: true });

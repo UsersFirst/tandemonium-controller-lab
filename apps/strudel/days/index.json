@@ -1,0 +1,44 @@
+[
+ {
+  "day": 1,
+  "title": "The Cold Oven",
+  "concepts": [
+   "s()",
+   "steps share a cycle"
+  ]
+ },
+ {
+  "day": 2,
+  "title": "The Proofing Trays",
+  "concepts": [
+   "~ rests",
+   "[ ] subdivision"
+  ]
+ },
+ {
+  "day": 3,
+  "title": "The Rolling Pins",
+  "concepts": [
+   "* speed up a step",
+   "@ stretch a step",
+   "! repeat a step"
+  ]
+ },
+ {
+  "day": 4,
+  "title": "The Turning Racks",
+  "concepts": [
+   "< > one step per cycle",
+   "nested alternation"
+  ]
+ },
+ {
+  "day": 5,
+  "title": "Stacks in the Storeroom",
+  "concepts": [
+   ", play layers at once",
+   "stack()",
+   "layers with different step counts"
+  ]
+ }
+]

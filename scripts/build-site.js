@@ -28,6 +28,9 @@ const PUBLISHED = [
   ['packages/ui/gallery.html', 'ui/gallery.html'],  // UI kit gallery; it imports ./src/
   ['packages/ui/src', 'ui/src'],
   ['design/inventory', 'design-system'],            // design-system inventory report
+  ['apps/strudel/web', 'strudel'],                  // Advent of Strudel; Strudel itself loads from its CDN
+  ['apps/strudel/days', 'strudel/days'],            // its puzzles, starters and targets (never reference/)
+  ['apps/strudel/lib/check.mjs', 'strudel/lib/check.mjs'], // the checker, shared with its CLI
 ];
 // Generated folders inside the overlay (gitignored). A local copy may be stale or hold
 // desktop-only files, so they are skipped and filled from packages/ below.

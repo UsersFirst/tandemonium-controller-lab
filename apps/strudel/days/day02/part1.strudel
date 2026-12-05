@@ -1,0 +1,3 @@
+// Day 2, Part One: the first tray.   K . S . K K S .
+//   K = bd   S = sd   . = silence (~)
+s("bd sd")

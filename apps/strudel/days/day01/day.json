@@ -1,0 +1,8 @@
+{
+  "title": "The Cold Oven",
+  "concepts": ["s()", "steps share a cycle"],
+  "parts": {
+    "1": { "cycles": 1, "keys": ["s"] },
+    "2": { "cycles": 1, "keys": ["s"] }
+  }
+}

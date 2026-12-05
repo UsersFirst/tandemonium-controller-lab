@@ -88,6 +88,11 @@ jobs:
       - name: Test @usersfirst/rooms-relay
         run: node --test
         working-directory: packages/rooms-relay
+      # Every day's reference passes, its starter fails, its alternates pass, and the
+      # listen playback matches the target; plus the checker's unit tests.
+      - name: Test Advent of Strudel
+        run: npm test
+        working-directory: apps/strudel
       # The ratchet: design/audit/thresholds.json are high-water marks that only
       # go down. Only the lab target exists on a CI runner; the game checks itself.
       - name: UI audit ratchet

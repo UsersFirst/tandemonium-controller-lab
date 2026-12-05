@@ -1,0 +1,8 @@
+{
+  "title": "The Rolling Pins",
+  "concepts": ["* speed up a step", "@ stretch a step", "! repeat a step"],
+  "parts": {
+    "1": { "cycles": 1, "keys": ["s"] },
+    "2": { "cycles": 1, "keys": ["s"] }
+  }
+}
