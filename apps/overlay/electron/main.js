@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, Tray, Menu, ipcMain, dialog, screen } = require('electron');
+const { app, BrowserWindow, globalShortcut, Tray, Menu, ipcMain, dialog, screen, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -292,6 +292,15 @@ function updateTrayMenu() {
 
 // Suppress Chromium Autofill DevTools errors
 app.commandLine.appendSwitch('disable-features', 'AutofillServerCommunication,Autofill');
+
+// Links that open a new window (target="_blank", such as the House Tandem links in the
+// blade) go to the system browser, never a new app window. Only https links are opened.
+app.on('web-contents-created', (_event, contents) => {
+  contents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+});
 
 app.whenReady().then(() => {
   createWindow();
