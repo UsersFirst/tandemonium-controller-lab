@@ -26,6 +26,7 @@ test('the pages and their files are published at the same paths as before', () =
     'design-system/index.html', 'design-system/inventory.json', '_headers',
     'strudel/index.html', 'strudel/app.js', 'strudel/markdown.js', 'strudel/lib/check.mjs',
     'strudel/days/index.json', 'strudel/days/day01/README.md', 'strudel/days/day01/targets.json',
+    'js/ht-analytics.js', 'js/ht-config.js', 'js/vendor/posthog-array.js', 'js/vendor/POSTHOG_VERSION.json',
   ]) assert.equal(has(out, name), true, name);
   assert.ok(files.some((f) => /^overlay\/assets\/controllers\/.+\.glb$/.test(f)), 'controller models');
 });
@@ -36,7 +37,7 @@ test('nothing else is published', () => {
     'scripts', 'test', 'packages', 'apps', 'node_modules', '.github', 'ui/test', 'ui/package.json', 'ui/tsconfig.json',
     'ui/README.md', 'overlay/lib/three', 'strudel/reference', 'strudel/lib/node.mjs']) assert.equal(has(out, name), false, name);
   const top = new Set(files.map((f) => f.split('/')[0]));
-  assert.deepEqual([...top].sort(), ['_headers', 'brand', 'design-system', 'index.html', 'overlay', 'strudel', 'ui']);
+  assert.deepEqual([...top].sort(), ['_headers', 'brand', 'design-system', 'index.html', 'js', 'overlay', 'strudel', 'ui']);
   assert.deepEqual(files.filter((f) => /(^|\/)\.|\.map$|\.test\.[cm]?js$|(^|\/)package\.json$/.test(f)), []);
   // No audio or video: the host does not answer byte ranges for static files, so adding
   // media would need a small Worker in front of them.

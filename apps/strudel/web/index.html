@@ -36,6 +36,7 @@
   .tile .name { font-size: var(--uf-size-xs); color: var(--uf-color-fg-muted); line-height: 1.3; }
   .tile .got { margin-top: auto; color: var(--uf-color-warn); letter-spacing: 2px; }
   .tile.soon { opacity: 0.4; }
+  .optout { margin-top: var(--uf-space-3); display: flex; gap: var(--uf-space-3); align-items: center; }
   .howto { margin-top: var(--uf-space-6); max-width: 900px; color: var(--uf-color-fg-muted); line-height: 1.6; }
 
   /* Day */
@@ -103,9 +104,13 @@
     <div class="grid" id="grid"></div>
     <div class="howto">
       <p>The checker plays your pattern and compares every sound with the target: which sound,
-        when it starts, and how long it lasts. Your code and stars stay in this browser.
+        when it starts, and how long it lasts. Your code and stars stay in this browser; we count
+        visits and puzzle progress (never your code) without cookies, as the
+        <a href="https://housetandem.com/privacy" target="_blank" rel="noopener">privacy page</a> explains.
         Prefer the terminal? The same puzzles run from the command line; see the
         <a href="https://github.com/UsersFirst/tandemonium-controller-lab/tree/main/apps/strudel" target="_blank" rel="noopener">README</a>.</p>
+      <p class="optout"><button class="btn" id="ht-optout" type="button" hidden>Turn off analytics</button>
+        <span id="ht-optout-status"></span></p>
     </div>
   </section>
 
@@ -137,6 +142,10 @@
 
 <!-- Strudel (AGPL-3.0, strudel.cc) is loaded from its published package, pinned. -->
 <script src="https://unpkg.com/@strudel/repl@1.3.0"></script>
+<!-- House Tandem analytics: cookieless PostHog via e.housetandem.com (see housetandem.com/privacy). -->
+<script>window.HT_ANALYTICS = { game: 'advent-of-strudel' };</script>
+<script src="../js/ht-config.js"></script>
+<script src="../js/ht-analytics.js"></script>
 <script type="module" src="./app.js"></script>
 </body>
 </html>
