@@ -100,6 +100,7 @@ const card = {
   status: ui.card.querySelector('[data-role="status"]'),
   actions: ui.card.querySelector('[data-role="actions"]'),
   keys: ui.card.querySelector('[data-role="keys"]'),
+  link: ui.card.querySelector('[data-role="link"]'),
 };
 
 // ── Controller ──
@@ -714,8 +715,9 @@ function loadGrip(k) {
 }
 function saveGrip(k, q) { try { localStorage.setItem(`blade.grip.${k}`, JSON.stringify(q)); } catch {} }
 
-function showCard({ step = '', title = '', body = '', meter = null, status = '', statusKind = '', actions = [], keys = '' }) {
+function showCard({ step = '', title = '', body = '', meter = null, status = '', statusKind = '', actions = [], keys = '', discord = false }) {
   ui.card.hidden = false;
+  card.link.hidden = !discord;
   card.step.textContent = step;
   card.title.textContent = title;
   card.body.textContent = body;
@@ -876,6 +878,7 @@ function renderFlow(now) {
           { label: 'Free swing (○)', ghost: true, run: () => setMode(0) },
         ],
         keys: '',
+        discord: true,
       });
       break;
     }
