@@ -116,6 +116,8 @@ A game can also refuse a controller it can't use (`padFilter`), and a lobby list
 
 ## Phones are controllers
 
+**Words.** "Phone as controller" is the feature a player chooses, so it is what buttons and headings say (hyphenated only before a noun: "the phone-as-controller page"). "Phone controller" is the thing once it exists, so it is what status and lists say ("Phone controller connected"). We don't say "remote". In code it is a Controller whose kind is `phone`.
+
 A phone is a controller like any other: a standard-mapping synthetic gamepad (D-pad, OK, Back, Menu) plus its capabilities (motion, touch pad, buzz, a screen of its own). See lab #140.
 
 | The phone | Controller presence | PlayerControllerSlot |
