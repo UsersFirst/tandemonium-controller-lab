@@ -8,12 +8,12 @@
 |---|---|---|
 | **Controller** | One physical input device: a DualSense, a Steam Controller, any Gamepad API pad, a phone, keyboard and mouse. | Its identity (which unit it is), its capabilities, its connection and its state. |
 | **Player** | A person taking part in the game. What games count, score and show. | Number, name, colour, score, achievements, and a House Tandem account when one is available. |
-| **Binding** | The link between a controller and a player. "Bind" when it's made, "unbind" when it's removed. | When it was made, and how (a button press, a QR scan, a choice on a screen). |
+| **PlayerControllerSlot** | One controller's place on a player: the link between them. Filling it is called **binding** the controller; emptying it, **unbinding**. | Which controller, which player, when it was filled and how (a button press, a QR scan, a choice on a screen). |
 
 The rules:
 
-- A controller is bound to **at most one** player.
-- A player has **one or more** controllers. Today the UI always offers exactly one, but the data holds a **list**, so a player can later have a phone and a Bluetooth controller at once.
+- A controller is in **at most one** PlayerControllerSlot, so it is bound to at most one player.
+- A player has **one or more** PlayerControllerSlots, each holding one controller. Today the UI always offers exactly one, but the data holds a **list**, so a player can later have a phone and a Bluetooth controller at once.
 - **Games read input per player, never per controller.** A navigation press from any of the player's controllers counts. A continuous input (an aim, a swing, a steer) comes from the controller that moved last.
 - **Feedback goes to the player's controllers that can do it:** rumble, light bar, phone buzz.
 - **Score, colour, achievements and the account belong to the player.** Swapping, losing or adding a controller keeps them.
@@ -21,8 +21,8 @@ The rules:
 ### Words we don't use for these
 
 - **Seat** is not one of the three. It came from Tandemonium, where a tandem has two places on the bike. A game may still have **positions** or **roles** of its own (Captain and Stoker, Team A, a place in a row), and a player fills one. That belongs to the game, not to the lab's model. `<uf-seat>` is the UI component for showing a player in a lobby; its name stays for now.
-- **Slot** is controller-core's current name for "a player, plus the binding to its one controller" (see *Mapping to today's code*). New code shouldn't add more uses of it.
-- **PlayerController** is avoided: in other engines (Unreal) it means the player's own agent object, not a link.
+- **Slot** on its own is controller-core's current `Slot` class: a player and its one PlayerControllerSlot rolled together (see *Mapping to today's code*). New code says **Player** or **PlayerControllerSlot**, whichever it means.
+- **PlayerController** on its own is avoided: in other engines (Unreal) it means the player's own agent object. The full name, PlayerControllerSlot, makes clear it's the link.
 
 ## Controller states
 
@@ -97,7 +97,7 @@ controller-core predates this vocabulary. Until it's renamed, read it like this:
 |---|---|
 | Controller | A **unit** (`mgr.units()`, `docs/controller-units.md`), backed by a pooled WebHID `HidEntry` and/or a Gamepad API pad |
 | Latent / available / silent | Unit `presence`: `'latent'`, `'present'` (unbound), `'silent'`; `presentablePoolEntries()` |
-| Player + its binding | A **`Slot`** (`P1`…`P16`); `slot.state` is `'empty'`, `'claimed'` or `'orphan'` |
+| Player + its one PlayerControllerSlot | A **`Slot`** (`P1`…`P16`); `slot.state` is `'empty'`, `'claimed'` or `'orphan'` |
 | Bind (press) | `'claimed'` event; `ingestFrame()` returns `why[slotId] === 'gesture'` |
 | Unbind | `'released'` event; `slot.releaseReason`; `releaseSlotToPool()` |
 | Orphan | `slot.state === 'orphan'`, `'orphaned'` event; the same unit returning emits `'rebound'` |
@@ -105,7 +105,7 @@ controller-core predates this vocabulary. Until it's renamed, read it like this:
 | Bind from code (a navigator screen) | `claimFirstAvailable()`, `claimPadForSlot()`, `claimHidDeviceForSlot()`, `claimUnitForSlot()` |
 | Turn off press to join | `mgr.autoClaimSuspended` |
 
-A Slot holds **one** controller. Splitting it into a Player that holds a list of bindings is future work. Until then a game that wants players of its own keeps them itself and stores a list of controllers on each (Energy Blade's `Player` is the first to move).
+A `Slot` holds **one** controller. Splitting it into a Player that holds a list of PlayerControllerSlots is future work. Until then a game that wants players of its own keeps them itself and stores a list of controllers on each (Energy Blade's `Player` is the first to move).
 
 ## Related
 
