@@ -30,7 +30,7 @@ function inRoom(t) {
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-test('the relay alone: both seats ready connects, and no Peer is ever made (PeerJS on the page or not)', async () => {
+test('the relay alone: both players ready connects, and no Peer is ever made (PeerJS on the page or not)', async () => {
   const t = inRoom(new RoomTransport());
   await tick();
   assert.equal(t.connected, true);
@@ -47,7 +47,7 @@ test('the relay alone: both seats ready connects, and no Peer is ever made (Peer
   assert.equal(sockets[0].readyState, 3);
 });
 
-test('with P2P: both seats ready starts the upgrade with the keyed peer id', async () => {
+test('with P2P: both players ready starts the upgrade with the keyed peer id', async () => {
   const t = inRoom(new P2PRoomTransport());
   await tick(); await tick();
   assert.equal(peers.length, 1);
