@@ -202,29 +202,147 @@ test('uf-button: sub renders a trailing line that survives a label change', skip
   assert.equal(r.gone, true);
 });
 
-test('uf-seat + uf-team: open/candidate seats focusable; team title survives a seat rewrite', skip, async () => {
+test('uf-player-controller + uf-team: open/candidate take focus; team title survives a rewrite of its players', skip, async () => {
   const r = await ev(async () => {
     const host = document.createElement('div');
-    host.innerHTML = '<uf-team id="t-team" tone="team-a" heading="Team blue"><uf-seat id="s1" state="joined" who="DualSense"></uf-seat><uf-seat id="s2" state="candidate" who="Switch Pro"></uf-seat></uf-team>';
+    host.innerHTML = '<uf-team id="t-team" tone="team-a" heading="Team blue"><uf-player-controller id="s1" state="joined" who="DualSense"></uf-player-controller><uf-player-controller id="s2" state="candidate" who="Switch Pro"></uf-player-controller></uf-team>';
     document.body.appendChild(host);
     await new Promise((r) => setTimeout(r, 0));
     const team = document.getElementById('t-team');
     const out = { title: team.querySelector('.uf-team__title')?.textContent, f1: document.getElementById('s1').hasAttribute('data-focusable'), f2: document.getElementById('s2').hasAttribute('data-focusable') };
-    team.querySelectorAll('uf-seat').forEach((s) => s.remove());
-    team.insertAdjacentHTML('beforeend', '<uf-seat state="open"></uf-seat>');
+    team.querySelectorAll('uf-player-controller').forEach((s) => s.remove());
+    team.insertAdjacentHTML('beforeend', '<uf-player-controller state="open"></uf-player-controller>');
     await new Promise((r) => setTimeout(r, 0));
     out.titleAfter = team.querySelector(':scope > .uf-team__title')?.textContent;
-    out.seats = team.seats().length;
+    out.players = team.playerControllers().length;
     host.remove(); return out;
   });
   assert.equal(r.title, 'Team blue');
-  assert.equal(r.f1, false, 'joined seats are read-only');
-  assert.equal(r.f2, true, 'candidate seats take focus');
+  assert.equal(r.f1, false, 'joined is read-only');
+  assert.equal(r.f2, true, 'candidate takes focus');
   assert.equal(r.titleAfter, 'Team blue');
-  assert.equal(r.seats, 1);
+  assert.equal(r.players, 1);
 });
 
-test('uf-controller-roster: strip badges use the app label; full means seats full; dots patch without re-render', skip, async () => {
+test('uf-player-controller: position labels the place; the older seat attribute and property set the same thing', skip, async () => {
+  const r = await ev(async () => {
+    const raf = () => new Promise((r) => setTimeout(r, 0));
+    const host = document.createElement('div');
+    host.innerHTML = '<uf-player-controller id="pc-new" position="Driver" who="Sam" dev="DualSense" state="joined" badge="P1"></uf-player-controller>' +
+      '<uf-player-controller id="pc-old-attr" seat="Gunner" state="open"></uf-player-controller>';
+    document.body.appendChild(host); await raf();
+    const a = document.getElementById('pc-new'), b = document.getElementById('pc-old-attr');
+    const out = {
+      ctor: a.constructor.name, label: a.querySelector('.uf-player-controller__position')?.textContent, aria: a.getAttribute('aria-label'),
+      parts: ['position', 'who', 'dev', 'badge'].every((p) => a.querySelector('.uf-player-controller__' + p)),
+      noLegacyClass: !a.querySelector('[class*="uf-seat__"]'),
+      oldAttrProp: b.position, oldAttrLabel: b.querySelector('.uf-player-controller__position')?.textContent, oldAttrReflected: b.getAttribute('position'),
+    };
+    a.position = 'Navigator'; await raf();
+    out.propAttr = a.getAttribute('position'); out.propLabel = a.querySelector('.uf-player-controller__position')?.textContent; out.seatGetter = a.seat;
+    a.seat = 'Pilot'; await raf();
+    out.seatSetter = a.position; out.seatSetterAttr = a.getAttribute('position');
+    a.setAttribute('seat', 'Scout'); await raf();
+    out.seatAttrLater = a.position;
+    a.removeAttribute('seat'); await raf();
+    out.afterRemove = a.position;
+    a.state = 'ready'; await raf();
+    out.check = a.querySelector('.uf-player-controller__check')?.textContent;
+    out.states = ['open', 'candidate', 'joined', 'ready', 'locked'].map((s) => { a.state = s; return a.state; }).join(',');
+    host.remove(); return out;
+  });
+  assert.equal(r.ctor, 'UfPlayerController');
+  assert.equal(r.label, 'Driver');
+  assert.equal(r.aria, 'Driver: Sam');
+  assert.equal(r.parts, true, 'the parts carry uf-player-controller__* class names');
+  assert.equal(r.noLegacyClass, true, 'the new tag prints no uf-seat__* class');
+  assert.equal(r.oldAttrProp, 'Gunner', 'seat="…" sets position');
+  assert.equal(r.oldAttrLabel, 'Gunner');
+  assert.equal(r.oldAttrReflected, 'Gunner', 'and position reflects');
+  assert.equal(r.propAttr, 'Navigator');
+  assert.equal(r.propLabel, 'Navigator');
+  assert.equal(r.seatGetter, 'Navigator', '.seat reads position');
+  assert.equal(r.seatSetter, 'Pilot', '.seat writes position');
+  assert.equal(r.seatSetterAttr, 'Pilot');
+  assert.equal(r.seatAttrLater, 'Scout');
+  assert.equal(r.afterRemove, 'Scout', 'removing the older attribute keeps the value');
+  assert.equal(r.check, '✓ READY');
+  assert.equal(r.states, 'open,candidate,joined,ready,locked', 'the five states are unchanged');
+});
+
+test('uf-seat (deprecated alias): still registered, same class body, same attributes, older class names, same looks', skip, async () => {
+  const r = await ev(async () => {
+    const raf = () => new Promise((r) => setTimeout(r, 0));
+    const UfPlayerController = customElements.get('uf-player-controller'), UfSeat = customElements.get('uf-seat');
+    const host = document.createElement('div');
+    host.style.cssText = 'display:grid;grid-template-columns:240px 240px;animation:none';
+    const attrs = 'who="Sam" dev="DualSense" state="ready" tone="team-b" badge="P2"';
+    host.innerHTML = '<uf-seat id="al-old" seat="Stoker" ' + attrs + '></uf-seat><uf-player-controller id="al-new" position="Stoker" ' + attrs + '></uf-player-controller>' +
+      '<uf-team id="al-team" tone="coop" heading="T"><uf-seat id="al-open" seat="Captain" state="open"></uf-seat><uf-player-controller state="open"></uf-player-controller></uf-team>';
+    document.body.appendChild(host); await raf();
+    const o = document.getElementById('al-old'), n = document.getElementById('al-new'), open = document.getElementById('al-open');
+    const look = (el) => { const c = getComputedStyle(el); return [c.display, c.flexDirection, c.borderTopColor, c.borderTopStyle, c.borderTopWidth, c.backgroundColor, c.boxShadow, c.minHeight, c.padding, c.borderRadius, c.animationDuration, c.animationIterationCount].join('|'); };
+    const part = (el, cls) => { const p = el.querySelector(cls); if (!p) return 'missing'; const c = getComputedStyle(p); return [p.textContent, c.font, c.color, c.position, c.backgroundColor, c.letterSpacing, c.textTransform].join('|'); };
+    const out = {
+      defined: !!UfSeat, subclass: o instanceof UfPlayerController, distinct: UfSeat !== UfPlayerController,
+      hostSame: look(o) === look(n), hostLook: look(o),
+      partsSame: ['position', 'who', 'dev', 'badge', 'check'].every((p) => part(o, '.uf-player-controller__' + p) === part(n, '.uf-player-controller__' + p) && part(o, '.uf-player-controller__' + p) !== 'missing'),
+      legacy: ['role', 'who', 'dev', 'badge', 'check'].every((p) => o.querySelector('.uf-seat__' + p)),
+      legacyRole: o.querySelector('.uf-seat__role')?.textContent,
+      aria: o.getAttribute('aria-label'), seatProp: o.seat, positionProp: o.position,
+      openFocusable: open.hasAttribute('data-focusable') && open.getAttribute('tabindex') === '0' && open.getAttribute('role') === 'button',
+      openLook: look(open) === look(open.nextElementSibling),
+      teamFlex: getComputedStyle(open).flexBasis === getComputedStyle(open.nextElementSibling).flexBasis && getComputedStyle(open).flexGrow === '1',
+      teamCount: document.getElementById('al-team').playerControllers().length, teamSeats: document.getElementById('al-team').seats().length,
+      sheets: document.querySelectorAll('head > style[data-uf="uf-seat"], head > style[data-uf="uf-player-controller"]').length,
+    };
+    // page CSS written for the older tag and class names still lands on it
+    const st = document.createElement('style'); st.textContent = '#al-old.t-css { min-height: 77px } uf-seat.t-css .uf-seat__who { letter-spacing: 9px } uf-seat.t-css[seat="Stoker"] { outline: 3px solid rgb(1, 2, 3) }';
+    document.head.appendChild(st); o.classList.add('t-css'); await raf();
+    out.pageCss = [getComputedStyle(o).minHeight, getComputedStyle(o.querySelector('.uf-seat__who')).letterSpacing, getComputedStyle(o).outlineColor].join('|');
+    st.remove();
+    o.seat = 'Captain'; await raf();
+    out.seatAttr = o.getAttribute('seat'); out.seatLabel = o.querySelector('.uf-seat__role')?.textContent;
+    o.setAttribute('seat', 'Player 3'); await raf();
+    out.seatAttrIn = o.seat;
+    o.setAttribute('position', 'Player 4'); await raf();
+    out.positionAttrIn = o.seat; out.positionMirrored = o.getAttribute('seat');
+    o.position = 'Player 5'; await raf();
+    out.positionPropAttr = o.getAttribute('seat');
+    o.source = 'discord'; await raf();
+    out.person = o.querySelector('.uf-seat__who uf-person')?.getAttribute('name');
+    const made = document.createElement('uf-seat'); made.seat = 'Made'; made.state = 'candidate'; host.appendChild(made); await raf();
+    out.created = made.querySelector('.uf-seat__role')?.textContent + '/' + made.hasAttribute('data-focusable');
+    host.remove(); return out;
+  });
+  assert.equal(r.defined, true, '<uf-seat> is still registered');
+  assert.equal(r.subclass, true, 'a uf-seat is a UfPlayerController');
+  assert.equal(r.distinct, true, 'through a thin subclass (a class is defined once)');
+  assert.equal(r.hostSame, true, 'the old tag looks like the new one: ' + r.hostLook);
+  assert.equal(r.partsSame, true, 'and so do its parts');
+  assert.equal(r.legacy, true, 'the old tag also prints the uf-seat__* class names');
+  assert.equal(r.legacyRole, 'Stoker');
+  assert.equal(r.aria, 'Stoker: Sam');
+  assert.equal(r.seatProp, 'Stoker');
+  assert.equal(r.positionProp, 'Stoker');
+  assert.equal(r.openFocusable, true);
+  assert.equal(r.openLook, true);
+  assert.equal(r.teamFlex, true, 'uf-team lays the old tag out like the new one');
+  assert.equal(r.teamCount, 2);
+  assert.equal(r.teamSeats, 2, 'uf-team.seats() still answers');
+  assert.equal(r.sheets, 1, 'the two tags share one stylesheet');
+  assert.equal(r.pageCss, '77px|9px|rgb(1, 2, 3)', 'page CSS for uf-seat, .uf-seat__who and [seat] still applies');
+  assert.equal(r.seatAttr, 'Captain', 'on the old tag .seat still reflects to the seat attribute');
+  assert.equal(r.seatLabel, 'Captain');
+  assert.equal(r.seatAttrIn, 'Player 3');
+  assert.equal(r.positionAttrIn, 'Player 4', 'position="…" works on the old tag too');
+  assert.equal(r.positionMirrored, 'Player 4');
+  assert.equal(r.positionPropAttr, 'Player 5');
+  assert.equal(r.person, 'Sam');
+  assert.equal(r.created, 'Made/true');
+});
+
+test('uf-controller-roster (older row shape: state + seat): strip badges use the app label; full means seats full; dots patch without re-render', skip, async () => {
   const r = await ev(async () => {
     const el = document.createElement('uf-controller-roster'); el.capacity = 1; document.body.appendChild(el);
     const rows = [
@@ -254,6 +372,57 @@ test('uf-controller-roster: strip badges use the app label; full means seats ful
   assert.equal(r.dotOn, true);
   assert.equal(r.picked, 'b');
   assert.equal(r.focusables, 2);
+});
+
+test('uf-controller-roster: rows say availability (Available / Slotted); active stays recent input; older state rows read the same', skip, async () => {
+  const r = await ev(async () => {
+    const raf = () => new Promise((r) => setTimeout(r, 0));
+    const el = document.createElement('uf-controller-roster'); el.variant = 'list'; el.capacity = 2; document.body.appendChild(el);
+    const chips = () => Array.from(el.querySelectorAll('.ucr-row')).map((row) => Array.from(row.querySelectorAll('uf-chip')).map((c) => c.textContent.trim() + ':' + c.getAttribute('tone')).join(' '));
+    const fresh = [
+      { key: 'a', name: 'DualSense', availability: 'slotted', player: 1, position: { label: 'Driver', tone: 'team-b' }, ready: true, active: false },
+      { key: 'b', name: 'Steam Controller', availability: 'slotted', player: 2, position: { label: 'Gunner', tone: 'team-a' }, active: false },
+      { key: 'c', name: 'Switch Pro', availability: 'slotted', player: 3, active: false },
+      { key: 'd', name: 'Xbox', availability: 'available', active: true },
+    ];
+    el.rows = fresh; await raf();
+    const out = { fresh: chips(), taken: el.taken, full: el.full, head: el.querySelector('.ucr-head span')?.textContent,
+      small: Array.from(el.querySelectorAll('.ucr-row small')).map((s) => s.textContent).join(','),
+      availableIsActive: el.querySelector('.ucr-dot[data-key="d"]').classList.contains('on'), slottedIsIdle: !el.querySelector('.ucr-dot[data-key="a"]').classList.contains('on') };
+    const older = [
+      { key: 'a', name: 'DualSense', state: 'ready', player: 1, seat: { label: 'Driver', tone: 'team-b' }, active: false },
+      { key: 'b', name: 'Steam Controller', state: 'seated', player: 2, seat: { label: 'Gunner', tone: 'team-a' }, active: false },
+      { key: 'c', name: 'Switch Pro', state: 'joined', player: 3, active: false },
+      { key: 'd', name: 'Xbox', state: 'connected', active: true },
+    ];
+    el.rows = older; await raf();
+    out.older = chips();
+    // both on a row (what controller-core sends once it supplies availability): the same again
+    el.rows = older.map((x, i) => ({ ...x, availability: i < 3 ? 'slotted' : 'available' })); await raf();
+    out.both = chips();
+    // availability changing alone re-renders the row
+    el.rows = fresh.map((x) => (x.key === 'd' ? { ...x, availability: 'slotted' } : x)); await raf();
+    out.changed = chips()[3];
+    el.variant = 'strip'; el.rows = fresh; await raf();
+    const strip = Array.from(el.querySelectorAll('.ucr-chip'));
+    out.strip = strip.map((c) => (c.querySelector('.ucr-badge')?.textContent || '-') + '/' + (c.dataset.tone || '-')).join(' ');
+    out.stripReady = strip[0].textContent.includes('ready');
+    out.stripSpare = strip[3].textContent.includes('seats full');
+    el.remove(); return out;
+  });
+  assert.deepEqual(r.fresh, ['SLOTTED:warn READY:accent', 'SLOTTED:warn SEATED:neutral', 'SLOTTED:warn', 'AVAILABLE:info']);
+  assert.deepEqual(r.older, r.fresh, 'state connected reads as Available; joined / seated / ready as Slotted');
+  assert.deepEqual(r.both, r.fresh);
+  assert.equal(r.changed, 'SLOTTED:warn');
+  assert.equal(r.taken, 2);
+  assert.equal(r.full, true);
+  assert.equal(r.head, '2 of 2 seats taken');
+  assert.equal(r.small, 'Driver,Gunner,P3');
+  assert.equal(r.availableIsActive, true, 'an Available controller can be active (recent input)');
+  assert.equal(r.slottedIsIdle, true, 'and a Slotted one can be idle');
+  assert.equal(r.strip, 'Driver/team-b Gunner/team-a -/- -/-');
+  assert.equal(r.stripReady, true);
+  assert.equal(r.stripSpare, true);
 });
 
 test('uf-sheet: children move into the card; Esc closes with a reason; attachFocus scopes and restores', skip, async () => {
@@ -614,7 +783,7 @@ test('uf-achievement-sheet + FocusController: badges are the scope, A opens a ca
   assert.deepEqual(r.afterB2, { grid: false, outerBack: 0 }, 'B closed the sheet, not the page behind it');
 });
 
-test('uf-person: picture, sign-in badge and name; uf-seat and uf-controller-roster show it next to the controller', skip, async () => {
+test('uf-person: picture, sign-in badge and name; uf-player-controller and uf-controller-roster show it next to the controller', skip, async () => {
   const r = await ev(async () => {
     const raf = () => new Promise((res) => requestAnimationFrame(() => res(null)));
     const p = document.createElement('uf-person');
@@ -632,12 +801,12 @@ test('uf-person: picture, sign-in badge and name; uf-seat and uf-controller-rost
     p.source = ''; await raf();
     out.plain = p.innerHTML.indexOf('uf-person__pic') === -1;
     p.remove();
-    const seat = document.createElement('uf-seat');
-    Object.assign(seat, { seat: 'Player 2', who: 'Sam', state: 'joined', dev: 'DualSense' });
+    const seat = document.createElement('uf-player-controller');
+    Object.assign(seat, { position: 'Player 2', who: 'Sam', state: 'joined', dev: 'DualSense' });
     document.body.appendChild(seat); await raf();
     out.seatPlain = !seat.querySelector('uf-person');
     seat.source = 'discord'; await raf();
-    out.seatPerson = seat.querySelector('.uf-seat__who uf-person')?.getAttribute('name');
+    out.seatPerson = seat.querySelector('.uf-player-controller__who uf-person')?.getAttribute('name');
     seat.remove();
     const ro = document.createElement('uf-controller-roster');
     document.body.appendChild(ro);
@@ -655,7 +824,7 @@ test('uf-person: picture, sign-in badge and name; uf-seat and uf-controller-rost
   assert.equal(r.img, true); assert.equal(r.badge, 'Discord'); assert.equal(r.title, 'Sam <b> · Discord');
   assert.equal(r.bare, true, 'no picture: the badge alone'); assert.equal(r.steam, 'Steam');
   assert.equal(r.plain, true, 'no picture, no source: just the name');
-  assert.equal(r.seatPlain, true, 'a seat without pic/source is unchanged');
+  assert.equal(r.seatPlain, true, 'a uf-player-controller without pic/source is unchanged');
   assert.equal(r.seatPerson, 'Sam');
   assert.deepEqual(r.chip, { person: 'Sam', pad: 'DualSense', other: true });
   assert.equal(r.signedOut, true, 'a row that loses its person re-renders without it');
