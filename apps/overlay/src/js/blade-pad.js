@@ -2,17 +2,24 @@
 // BLADE-PAD.JS — a phone as an energy-blade controller (lab #165)
 // ============================================================
 //
-// Opened from the QR on the blade page. Joins the room on the phone-pad relay
-// (see blade-net.js for how a phone gets in, and the frame), then sends the blade's aim
-// and whether it is lit, 50 times a second.
+// Opened from the QR on the blade page. It connects to the room on the
+// phone-pad relay (see blade-net.js for how a phone gets in, and the frames).
+// Connected, this phone is an AVAILABLE phone controller: the game lists it,
+// and it is not a player yet. One press on Join binds a PlayerControllerSlot to
+// it (it becomes Player n) and, in Motion, sets straight ahead from the way the
+// phone points at that moment. Then it sends the blade's aim and whether it is
+// lit, 50 times a second. Leave unbinds the slot: Available again.
 //
 //   Touch:  hold a finger on the pad to light; where it is aims the blade.
 //   Motion: hold to light; tilt the phone like a steering wheel to swing left
 //           and right, tip it to swing up and down, relative to "straight
-//           ahead" (set once; the button sets it again).
+//           ahead" (set by Join; the small button sets it again).
+//
+// Touch or Motion is chosen before Join: on an iPhone the motion permission
+// prompt only opens from a tap, and that tap is the Motion button.
 
 import {
-  COLORS, cssColor, RELAY_SEATS, SEND_MS, encodeFrame, parsePadLink, socketUrl, isSecret,
+  COLORS, cssColor, RELAY_SEATS, SEND_MS, encodeFrame, encodeControl, parsePadLink, socketUrl, isSecret,
 } from './blade-net.js';
 import { phoneQuat, motionAim, pointerAim } from './blade-motion.js';
 
@@ -20,17 +27,26 @@ const $ = (id) => document.getElementById(id);
 const ui = {
   status: $('status'), color: $('color'), seg: $('input-seg'), ahead: $('ahead'),
   pad: $('pad'), big: $('pad-big'), small: $('pad-small'), dot: $('dot'), msg: $('msg'),
+  join: $('join'), joinBig: $('join-big'), joinSmall: $('join-small'), leave: $('leave'),
 };
+const JOIN_RETRY_MS = 2000;
 
 const link = parsePadLink(location.href);
 const store = link ? `blade.pad.${link.code}` : '';
 const S = {
   ws: null,
-  seat: 0,
-  key: null,            // this phone's own key for its seat, once the game gave one
+  relaySeat: 0,         // the relay's seat number for this phone's connection
   hostHere: false,
+  // This phone controller's place in the game:
+  //   'available'  connected, not a player
+  //   'asking'     Join pressed; waiting for the game's answer
+  //   'slotted'    its slot is bound: it is Player `player`
+  //   'leaving'    Leave pressed; waiting for the game to say Available
+  slot: 'available',
+  askedAt: 0,
+  full: false,          // the game said it has four players
   player: 0,
-  stopped: false,       // full, or the link is broken: don't redial
+  stopped: false,       // the link is broken: don't redial
   retry: 0,
   seq: 0,
   color: 0,
@@ -53,12 +69,12 @@ function setStatus(text, kind = '') {
 function loadKey() {
   try {
     const v = JSON.parse(sessionStorage.getItem(store) || 'null');
-    if (v && RELAY_SEATS.includes(v.seat) && isSecret(v.key)) return v;
+    if (v && RELAY_SEATS.includes(v.seat) && isSecret(v.key)) return v;   // `seat`: the relay's seat number
   } catch { /* none */ }
   return null;
 }
 
-/** The attempts in order: our own seat and key first, then the QR on each seat. */
+/** The attempts in order: our own relay seat and key first, then the QR on each relay seat. */
 function attempts() {
   const list = [];
   const own = loadKey();
@@ -67,10 +83,11 @@ function attempts() {
   return list;
 }
 
-function join() {
+function connect() {
   if (S.stopped) return;
   const list = attempts();
   if (!list.length) { stop('This link has no key. Scan the QR on the game screen again.'); return; }
+  render();
   setStatus(S.retry ? 'Reconnecting…' : 'Connecting…');
   tryNext(list, 0);
 }
@@ -78,11 +95,12 @@ function join() {
 function tryNext(list, i) {
   if (S.stopped) return;
   if (i >= list.length) {
-    // Every seat refused: full, or the game made a new QR. Try again later.
-    setStatus('Not joined', 'bad');
-    ui.msg.textContent = 'The game did not let this phone in. It may be full, or its QR changed: scan it again.';
+    // Every relay seat refused: four phones are connected, or the game made a new QR. Try again later.
+    setStatus('Not connected', 'bad');
+    ui.msg.textContent = 'The game did not let this phone connect. Four phones may be connected already, or its QR changed: scan it again.';
     S.retry++;
-    setTimeout(join, Math.min(15000, 1000 * 2 ** Math.min(S.retry, 4)));
+    render();
+    setTimeout(connect, Math.min(15000, 1000 * 2 ** Math.min(S.retry, 4)));
     return;
   }
   const { seat, key } = list[i];
@@ -93,9 +111,10 @@ function tryNext(list, i) {
   ws.onopen = () => {
     opened = true;
     S.ws = ws;
-    S.seat = seat;
+    S.relaySeat = seat;
     S.retry = 0;
     ui.msg.textContent = '';
+    render();
     ping = setInterval(() => { try { ws.send('ping'); } catch { /* closing */ } }, 5000);
   };
   ws.onmessage = (e) => onMessage(e.data);
@@ -104,10 +123,12 @@ function tryNext(list, i) {
     if (!opened) { tryNext(list, i + 1); return; }
     if (S.ws === ws) S.ws = null;
     S.hostHere = false;
+    setLit(false);
+    render();
     if (S.stopped) return;
     setStatus('Reconnecting…', 'bad');
     S.retry++;
-    setTimeout(join, Math.min(8000, 400 * 2 ** Math.min(S.retry, 4)));
+    setTimeout(connect, Math.min(8000, 400 * 2 ** Math.min(S.retry, 4)));
   };
   ws.onerror = () => { /* onclose follows */ };
 }
@@ -117,38 +138,155 @@ function onMessage(data) {
   let m;
   try { m = JSON.parse(data); } catch { return; }
   switch (m.type) {
+    // From the relay:
     case 'waiting': S.hostHere = false; setStatus('Waiting for the game…'); break;
-    case 'host-ready': S.hostHere = true; setStatus(S.player ? `Player ${S.player}` : 'Connected', 'ok'); break;
-    case 'host-left': S.hostHere = false; setStatus('The game screen left. Waiting…', 'bad'); break;
+    case 'host-ready': S.hostHere = true; showStatus(); break;
+    case 'host-left': S.hostHere = false; setLit(false); setStatus('The game screen left. Waiting…', 'bad'); break;
+    // From the game:
     case 'key':
-      if (isSecret(m.k)) try { sessionStorage.setItem(store, JSON.stringify({ seat: S.seat, key: m.k })); } catch { /* private mode */ }
+      // We came in with the QR, so the game sees a phone controller it doesn't know.
+      if (isSecret(m.k)) try { sessionStorage.setItem(store, JSON.stringify({ seat: S.relaySeat, key: m.k })); } catch { /* private mode */ }
+      S.slot = 'available';
+      S.player = 0;
+      break;
+    case 'available':
+      // The game has us as an Available phone controller.
+      S.hostHere = true;
+      S.full = !!m.full;
+      S.player = 0;
+      if (S.slot === 'slotted' || S.slot === 'asking') {
+        // We joined and the game doesn't know (its page was reloaded): ask again, no new press.
+        S.slot = 'asking';
+        sendControl('join');
+      } else {
+        S.slot = 'available';
+      }
+      showStatus();
       break;
     case 'welcome':
+      // Our slot is bound: we are Player n.
+      S.hostHere = true;
       S.player = Number(m.player) || 0;
       if (!S.colorChosen && Number.isInteger(m.color) && COLORS[m.color]) setColor(m.color);
-      setStatus(`Player ${S.player}`, 'ok');
+      if (S.slot === 'leaving') { sendControl('leave'); break; }   // the Leave press didn't arrive: send it again
+      S.slot = 'slotted';
+      S.full = false;
+      ui.msg.textContent = '';
+      showStatus();
       break;
     case 'hit':
       try { navigator.vibrate?.(25); } catch { /* not allowed */ }
       break;
     case 'full':
-      stop('The game already has four players.');
+      // Join refused. We stay connected and Available.
+      S.slot = 'available';
+      S.full = true;
+      showStatus();
       break;
   }
+  render();
+}
+
+function showStatus() {
+  if (!S.hostHere) return;
+  if (S.slot === 'slotted' && S.player) setStatus(`Player ${S.player}`, 'ok');
+  else setStatus('Phone controller connected', 'ok');
+}
+
+function sendControl(op) {
+  const ws = S.ws;
+  if (op === 'join') S.askedAt = performance.now();
+  if (!ws || ws.readyState !== 1) return;
+  try { ws.send(encodeControl(op)); } catch { /* closing */ }
 }
 
 function stop(text) {
   S.stopped = true;
   try { S.ws?.close(1000); } catch { /* closed */ }
-  setStatus('Not joined', 'bad');
+  setStatus('Not connected', 'bad');
   ui.msg.textContent = text;
+  render();
+}
+
+// ── Join and Leave ──
+
+/**
+ * The one press: bind a slot to this phone controller, and in Motion take the
+ * way the phone points now as straight ahead.
+ */
+ui.join.addEventListener('click', () => {
+  if (!S.hostHere || S.slot === 'asking') return;
+  if (S.mode === 'motion') {
+    if (!S.motion.q) { ui.msg.textContent = 'No motion data yet.'; return; }
+    S.motion.ahead = { ...S.motion.q };
+    S.aimValid = false;
+  }
+  ui.msg.textContent = '';
+  S.slot = 'asking';
+  S.full = false;
+  sendControl('join');
+  wakeLock();
+  render();
+});
+
+ui.leave.addEventListener('click', () => {
+  if (S.slot !== 'slotted') return;
+  S.slot = 'leaving';
+  S.player = 0;
+  S.fingers.clear();
+  setLit(false);
+  ui.dot.hidden = true;
+  sendControl('leave');
+  showStatus();
+  render();
+});
+
+// A Join press that got no answer (the game was reconnecting) is sent again.
+setInterval(() => {
+  if (S.slot === 'asking' && S.hostHere && performance.now() - S.askedAt > JOIN_RETRY_MS) sendControl('join');
+}, 500);
+
+/** Join button or play pad, and what the Join button says. */
+function render() {
+  const slotted = S.slot === 'slotted';
+  const motion = S.mode === 'motion';
+  ui.pad.hidden = !slotted;
+  ui.join.hidden = slotted;
+  ui.leave.hidden = !slotted;
+  ui.ahead.hidden = !(slotted && motion);
+  let big, small = '', can = false;
+  if (S.stopped || !S.ws) { big = S.stopped ? 'Not connected' : 'Connecting…'; }
+  else if (!S.hostHere) { big = 'Waiting for the game…'; }
+  else if (S.slot === 'asking') { big = 'Joining…'; }
+  else if (motion && !S.motion.q) { big = 'Waiting for motion…'; small = 'Allow motion access if your phone asks.'; }
+  else if (motion) { big = 'Point at the screen and press Join'; small = 'Hold the phone the way you will play. Where it points now becomes straight ahead.'; can = true; }
+  else { big = 'Join'; small = 'Then hold a finger on the pad to light your blade, and drag to swing it.'; can = true; }
+  if (can && S.full) small = 'The game has four players. Press Join when one of them leaves.';
+  ui.joinBig.textContent = big;
+  ui.joinSmall.textContent = small;
+  ui.join.disabled = !can;
+  // The play pad.
+  if (!motion) {
+    ui.big.textContent = 'Hold to light';
+    ui.small.textContent = 'Hold a finger here to light your blade. Drag to swing it.';
+  } else if (!S.motion.q) {
+    ui.big.textContent = 'Waiting for motion…';
+    ui.small.textContent = 'Allow motion access if your phone asks.';
+  } else if (!S.motion.ahead) {
+    // Motion chosen after joining: Join didn't set straight ahead.
+    ui.big.textContent = 'Point at the screen';
+    ui.small.textContent = 'Hold the phone the way you will play, point it at the game screen, and tap “Set straight ahead”.';
+  } else {
+    ui.big.textContent = 'Hold to light';
+    ui.small.textContent = 'Tilt the phone like a steering wheel to swing left and right; tip it to swing up and down.';
+  }
 }
 
 // ── Sending ──
 
 setInterval(() => {
   const ws = S.ws;
-  if (!ws || ws.readyState !== 1 || !S.hostHere) return;
+  if (!ws || ws.readyState !== 1 || !S.hostHere || S.slot !== 'slotted') return;   // only a slotted controller plays
   if (S.mode === 'motion' && S.motion.q && S.motion.ahead) {
     S.aim = motionAim(S.motion.q, S.motion.ahead);
     S.aimValid = true;
@@ -175,6 +313,7 @@ function setLit(on) {
   ui.pad.classList.toggle('lit', on);
 }
 ui.pad.addEventListener('pointerdown', (e) => {
+  if (S.slot !== 'slotted') return;
   S.fingers.add(e.pointerId);
   try { ui.pad.setPointerCapture(e.pointerId); } catch { /* fine */ }
   aimFromPointer(e);
@@ -205,21 +344,7 @@ ui.color.addEventListener('click', () => { S.colorChosen = true; setColor(S.colo
 
 function renderMode() {
   for (const b of ui.seg.querySelectorAll('button')) b.classList.toggle('on', b.dataset.mode === S.mode);
-  const motion = S.mode === 'motion';
-  ui.ahead.hidden = !motion;
-  if (!motion) {
-    ui.big.textContent = 'Hold to light';
-    ui.small.textContent = 'Hold a finger here to light your blade. Drag to swing it.';
-  } else if (!S.motion.q) {
-    ui.big.textContent = 'Waiting for motion…';
-    ui.small.textContent = 'Allow motion access if your phone asks.';
-  } else if (!S.motion.ahead) {
-    ui.big.textContent = 'Point at the screen';
-    ui.small.textContent = 'Hold the phone the way you will play, point it at the game screen, and tap “Set straight ahead”.';
-  } else {
-    ui.big.textContent = 'Hold to light';
-    ui.small.textContent = 'Tilt the phone like a steering wheel to swing left and right; tip it to swing up and down.';
-  }
+  render();
 }
 
 /** From a tap, so iOS can show its motion permission prompt. */
@@ -231,6 +356,7 @@ function setMode(mode) {
       if (state !== 'granted') { ui.msg.textContent = 'Motion access was not allowed, so Touch stays on.'; return; }
       listenMotion();
       S.mode = 'motion';
+      ui.msg.textContent = '';
       S.motion.ahead = null;
       S.aimValid = false;
       try { localStorage.setItem('blade.pad.input', 'motion'); } catch { /* private mode */ }
@@ -285,8 +411,9 @@ if (S.mode === 'motion') {
 renderMode();
 if (!link) {
   S.stopped = true;
-  setStatus('Not joined', 'bad');
+  setStatus('Not connected', 'bad');
   ui.msg.textContent = 'Open this page from the QR on the Energy Blade screen.';
+  render();
 } else {
-  join();
+  connect();
 }

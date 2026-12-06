@@ -1,7 +1,14 @@
-// The phone-controller wire format and the phone aim maths (blade-net.js, blade-motion.js).
+// The phone-controller wire format, the phone aim maths, and Energy Blade's players:
+// Available → Slotted → Available (blade-net.js, blade-motion.js, blade-players.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { encodeFrame, decodeFrame, isNewerSeq, padLink, parsePadLink, makeCode, makeSecret, isCode, isSecret, socketUrl, FRAME_BYTES } from '../src/js/blade-net.js';
+import {
+  encodeFrame, decodeFrame, isNewerSeq, padLink, parsePadLink, makeCode, makeSecret, isCode, isSecret, socketUrl, FRAME_BYTES,
+  encodeControl, decodeControl, decodeFromPhone, CONTROL_BYTES, PhoneHost, BINDING_GRACE_MS,
+} from '../src/js/blade-net.js';
+import {
+  PlayerTable, makePlayerControllerSlot, bindPlayerControllerSlot, unbindPlayerControllerSlot, controllerAvailability, participation,
+} from '../src/js/blade-players.js';
 import { phoneQuat, motionAim, pointerAim, aimRotation, qRotate, qMul, YAW_LIMIT } from '../src/js/blade-motion.js';
 
 const near = (a, b, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} ≉ ${b}`);
@@ -66,4 +73,215 @@ test('an aim of zero points the blade into the screen; pointer centre is straigh
   assert.ok(up.y > 0.4);
   const left = qRotate(aimRotation({ yaw: 0.5, pitch: 0 }), { x: 0, y: 0, z: -1 });
   assert.ok(left.x < -0.4, 'positive yaw turns left');
+});
+
+// ── Control frames (Join / Leave) ──
+
+test('a control frame round-trips, is not an aim frame, and fits the relay limit', () => {
+  for (const op of ['join', 'leave']) {
+    const buf = encodeControl(op);
+    assert.equal(buf.length, CONTROL_BYTES);
+    assert.ok(buf.length <= 64);
+    assert.equal(decodeControl(buf), op);
+    assert.equal(decodeFrame(buf), null, 'a control frame is not an aim frame');
+    assert.equal(decodeControl(new Uint8Array([2, ...buf]), 1), op, 'with the relay seat in front');
+  }
+  assert.equal(decodeControl(encodeFrame({ seq: 1, yaw: 0, pitch: 0, lit: false, valid: false, color: 0 })), null, 'an aim frame is not a control frame');
+  assert.equal(decodeControl(new Uint8Array([0x62, 9])), null, 'unknown control');
+  assert.equal(decodeControl(new Uint8Array([0x62])), null, 'too short');
+  assert.throws(() => encodeControl('dance'));
+});
+
+test('the host tells an aim frame from a control frame by its type byte, after the relay seat', () => {
+  const aim = decodeFromPhone(new Uint8Array([3, ...encodeFrame({ seq: 7, yaw: 0.25, pitch: -0.1, lit: true, valid: true, color: 2 })]));
+  assert.equal(aim.relaySeat, 3);
+  assert.equal(aim.aim.seq, 7);
+  assert.equal(aim.aim.lit, true);
+  assert.deepEqual(decodeFromPhone(new Uint8Array([2, ...encodeControl('join')])), { relaySeat: 2, control: 'join' });
+  assert.deepEqual(decodeFromPhone(new Uint8Array([4, ...encodeControl('leave')])), { relaySeat: 4, control: 'leave' });
+  assert.equal(decodeFromPhone(new Uint8Array([9, ...encodeControl('join')])), null, 'not one of the relay seats');
+  assert.equal(decodeFromPhone(new Uint8Array([1, 0x50, 0, 0, 0, 0, 0, 0, 0])), null, 'a Tandemonium pad frame');
+  assert.equal(decodeFromPhone(new Uint8Array([1])), null);
+});
+
+// ── PhoneHost: what the relay says, as phone-controller events (no socket) ──
+
+function fakeHost() {
+  const events = [];
+  const sent = [];
+  const host = new PhoneHost({
+    onConnected: (seat, info) => events.push(['connected', seat, info.returning]),
+    onDisconnected: (seat) => events.push(['disconnected', seat]),
+    onGone: (seat) => events.push(['gone', seat]),
+    onControl: (seat, op) => events.push([op, seat]),
+    onFrame: (seat, f) => events.push(['aim', seat, f.seq]),
+  });
+  host._room = { code: 'ABCDEF', hostKey: makeSecret(), shared: makeSecret() };
+  host._ws = { readyState: 1, send: (text) => sent.push(JSON.parse(text)) };
+  return { host, events, sent };
+}
+
+test('a phone that connects is only connected: the host waits for its Join press', async () => {
+  const { host, events, sent } = fakeHost();
+  await host._onMessage(JSON.stringify({ type: 'pad-joined', seat: 2, via: 'qr' }));
+  assert.deepEqual(events, [['connected', 2, false]]);
+  // The relay's own messages are unchanged: a key for the phone, and 'pair' closes the relay seat to the QR.
+  assert.deepEqual(sent.map((m) => m.type), ['pair', 'to-pad']);
+  assert.equal(sent[0].seat, 2);
+  assert.equal(sent[1].msg.type, 'key');
+
+  await host._onMessage(new Uint8Array([2, ...encodeControl('join')]).buffer);
+  await host._onMessage(new Uint8Array([2, ...encodeFrame({ seq: 1, yaw: 0, pitch: 0, lit: true, valid: true, color: 0 })]).buffer);
+  await host._onMessage(new Uint8Array([2, ...encodeControl('leave')]).buffer);
+  await host._onMessage(new Uint8Array([3, ...encodeControl('join')]).buffer);   // nobody on relay seat 3
+  assert.deepEqual(events.slice(1), [['join', 2], ['aim', 2, 1], ['leave', 2]]);
+});
+
+test('a phone that goes away keeps its relay seat for the grace, comes back as the same one, and is gone after it', async () => {
+  const { host, events, sent } = fakeHost();
+  await host._onMessage(JSON.stringify({ type: 'pad-joined', seat: 1, via: 'qr' }));
+  await host._onMessage(JSON.stringify({ type: 'pad-left', seat: 1 }));
+  host.tick(performance.now() + BINDING_GRACE_MS - 1000);
+  await host._onMessage(JSON.stringify({ type: 'pad-joined', seat: 1, via: 'paired' }));
+  assert.deepEqual(events, [['connected', 1, false], ['disconnected', 1], ['connected', 1, true]]);
+
+  await host._onMessage(JSON.stringify({ type: 'pad-left', seat: 1 }));
+  sent.length = 0;
+  host.tick(performance.now() + BINDING_GRACE_MS + 1000);
+  assert.deepEqual(events.slice(3), [['disconnected', 1], ['gone', 1]]);
+  await new Promise((r) => setTimeout(r, 20));   // the 'allow' hash is async
+  assert.deepEqual(sent.map((m) => [m.type, m.seat]), [['allow', 1]], 'its relay seat goes back to the QR');
+});
+
+// ── Players: Available → Slotted → Available ──
+
+const phone = (relaySeat) => ({ kind: 'phone', relaySeat, presence: 'present', playerControllerSlot: null });
+
+test('bind slot and unbind slot keep the controller and the slot in step', () => {
+  const player = { playerControllerSlots: [] };
+  const slot = makePlayerControllerSlot(player);
+  const a = phone(1), b = phone(2);
+  assert.equal(controllerAvailability(a), 'available');
+  assert.equal(bindPlayerControllerSlot(slot, a, { how: 'press', now: 5 }), slot);
+  assert.deepEqual(slot.binding, { how: 'press', boundAt: 5 });
+  assert.equal(slot.connected, true);
+  assert.equal(controllerAvailability(a), 'slotted');
+  assert.equal(bindPlayerControllerSlot(slot, b), null, 'a bound slot holds one controller');
+  assert.equal(bindPlayerControllerSlot(makePlayerControllerSlot(player), a), null, 'a controller is in at most one slot');
+  assert.equal(unbindPlayerControllerSlot(slot, { reason: 'left' }), true);
+  assert.equal(slot.binding, null);
+  assert.equal(slot.connected, false);
+  assert.equal(controllerAvailability(a), 'available');
+  assert.equal(unbindPlayerControllerSlot(slot), false, 'already unbound');
+  assert.equal(controllerAvailability({ ...a, presence: 'gone' }), 'unavailable');
+});
+
+function table(max = 4) {
+  const log = [];
+  const screen = { kind: 'local', presence: 'present', playerControllerSlot: null };
+  let n = 0;
+  const t = new PlayerTable({
+    max, screen,
+    createPlayer: () => ({ name: `p${++n}` }),
+    onPlayerJoined: (p, c) => log.push(`+${p.name}:${c.kind}`),
+    onPlayerLeft: (p, reason) => log.push(`-${p.name}:${reason}`),
+    onChange: () => log.push('='),
+  });
+  t.start();
+  return { t, log, screen };
+}
+
+test('with nobody else the page itself is the one player, and it steps aside for the first controller', () => {
+  const { t, log, screen } = table();
+  assert.equal(t.players.length, 1);
+  assert.equal(t.playerOf(screen), t.players[0]);
+  assert.equal(t.count, 0, 'the page does not count toward the four');
+  const a = phone(1);
+  const p = t.joinPlayerWithController(a, { how: 'press' });
+  assert.deepEqual(t.players, [p]);
+  assert.equal(controllerAvailability(screen), 'available');
+  assert.deepEqual(log, ['+p1:local', '=', '-p1:game', '+p2:phone', '=']);
+  assert.equal(t.joinPlayerWithController(screen), null, 'the page never joins beside others');
+});
+
+test('a phone controller goes available → slotted → available, and the page plays again when the last one leaves', () => {
+  const { t, screen } = table();
+  const players = t.players;   // the game keeps this array
+  const a = phone(1);
+  assert.equal(controllerAvailability(a), 'available');
+  assert.equal(t.playerOf(a), null);
+
+  const p = t.joinPlayerWithController(a, { how: 'press', now: 100 });
+  assert.equal(controllerAvailability(a), 'slotted');
+  assert.equal(t.playerOf(a), p);
+  assert.equal(p.playerControllerSlots.length, 1);
+  assert.deepEqual(p.playerControllerSlots[0].binding, { how: 'press', boundAt: 100 });
+  assert.equal(p.playerControllerSlots[0].player, p);
+  assert.equal(participation(p), 'joined');
+  assert.equal(t.joinPlayerWithController(a), null, 'a second Join press makes no second player');
+
+  assert.equal(t.unbindController(a, { reason: 'left' }), true);
+  assert.equal(controllerAvailability(a), 'available');
+  assert.equal(t.playerOf(a), null);
+  assert.equal(participation(p), 'left');
+  assert.equal(p.playerControllerSlots[0].unbindReason, 'left');
+  assert.equal(players, t.players, 'the same array');
+  assert.equal(players.length, 1);
+  assert.equal(t.playerOf(screen), players[0]);
+  assert.equal(t.unbindController(a), false, 'Leave twice does nothing');
+});
+
+test('a phone that locks keeps its binding and its player; after the grace its slot is unbound', () => {
+  const { t } = table();
+  const a = phone(1), b = phone(2);
+  const pa = t.joinPlayerWithController(a);
+  const pb = t.joinPlayerWithController(b);
+  pa.hits = 7;
+
+  a.presence = 'gone';
+  assert.equal(t.refreshConnected(), true);
+  assert.equal(t.refreshConnected(), false, 'nothing changed the second time');
+  assert.equal(pa.playerControllerSlots[0].connected, false);
+  assert.ok(pa.playerControllerSlots[0].binding, 'binding kept');
+  assert.equal(participation(pa), 'waiting');
+  assert.deepEqual(t.players, [pa, pb], 'it keeps its place in the row');
+
+  a.presence = 'present';   // back within the grace: the same player, no new Join press
+  assert.equal(t.refreshConnected(), true);
+  assert.equal(t.playerOf(a), pa);
+  assert.equal(pa.hits, 7);
+  assert.equal(participation(pa), 'joined');
+
+  a.presence = 'gone';      // and this time the grace runs out
+  t.refreshConnected();
+  t.unbindController(a, { reason: 'gone' });
+  assert.deepEqual(t.players, [pb]);
+  assert.equal(participation(pa), 'left');
+  assert.equal(a.playerControllerSlot, null);
+});
+
+test('when the game has four players a fifth controller stays Available, and joins once someone leaves', () => {
+  const { t } = table(4);
+  const four = [1, 2, 3, 4].map(phone);
+  for (const c of four) assert.ok(t.joinPlayerWithController(c));
+  assert.equal(t.full, true);
+  const pad = { kind: 'pad', presence: 'present', playerControllerSlot: null };
+  assert.equal(t.joinPlayerWithController(pad, { how: 'press' }), null);
+  assert.equal(controllerAvailability(pad), 'available', 'not dropped: still Available');
+  assert.equal(t.players.length, 4);
+
+  t.unbindController(four[1], { reason: 'left' });
+  assert.equal(t.full, false);
+  const p = t.joinPlayerWithController(pad, { how: 'press' });
+  assert.ok(p);
+  assert.equal(t.players[3], p, 'new players go to the end of the row');
+  assert.equal(t.full, true);
+});
+
+test('a controller that is not present cannot join', () => {
+  const { t } = table();
+  const a = phone(1);
+  a.presence = 'gone';
+  assert.equal(t.joinPlayerWithController(a), null);
+  assert.equal(t.players.length, 1);
 });
