@@ -1,0 +1,3 @@
+// Day 15, Part One: two chords through the stencil  x . . x . x x .
+//   cycle 1: C4 E4 G4 together     cycle 2: B3 D4 G4 together
+note("<[c4,e4,g4] [b3,d4,g4]>").s("piano")

@@ -1,0 +1,8 @@
+{
+  "title": "The Slow Mixer",
+  "concepts": ["/ slow a step down", ".slow() and .fast()", "patterned speed"],
+  "parts": {
+    "1": { "cycles": 2, "keys": ["s"] },
+    "2": { "cycles": 4, "keys": ["s"] }
+  }
+}

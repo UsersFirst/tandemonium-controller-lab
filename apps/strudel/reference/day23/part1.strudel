@@ -1,0 +1,1 @@
+s("bd sd hh cp").chunk(4, x => x.ply(2))

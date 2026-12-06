@@ -19,6 +19,18 @@ const saveProgress = (p) => {
 };
 const stars = (p, n) => p[pad(n)]?.length ?? 0;
 
+// The 50th star lights by itself once the other 49 are in (as in Advent of Code).
+const FINAL_DAY = 25;
+const OTHER_STARS = 49;
+const hasFinal = (p) => (p[pad(FINAL_DAY)] ?? []).includes('2');
+const otherStars = (p) => Object.values(p).reduce((t, s) => t + s.length, 0) - (hasFinal(p) ? 1 : 0);
+function grantFinalStar(p) {
+  if (hasFinal(p) || otherStars(p) < OTHER_STARS) return false;
+  const k = pad(FINAL_DAY);
+  p[k] = [...new Set([...(p[k] ?? []), '2'])].sort();
+  return true;
+}
+
 function loadDay(n) {
   const dir = dayDir(n);
   if (!fs.existsSync(path.join(dir, 'day.json'))) die(`Day ${n} isn't written yet. Run "npm run aos" to see the calendar.`);
@@ -79,6 +91,12 @@ switch (cmd) {
       if (stars(loadProgress(), n) >= 1) console.log(fs.readFileSync(p2, 'utf8'));
       else console.log('--- Part Two unlocks when you earn the first star. ---');
     }
+    const epilogue = path.join(dir, 'epilogue.md');
+    if (fs.existsSync(epilogue)) {
+      const p = loadProgress();
+      if (hasFinal(p)) console.log(fs.readFileSync(epilogue, 'utf8'));
+      else console.log(`--- The fiftieth star can't be earned here. It lights by itself when the other ${OTHER_STARS} are in. You have ${otherStars(p)}. ---`);
+    }
     break;
   }
 
@@ -118,8 +136,10 @@ switch (cmd) {
       const p = loadProgress();
       const k = pad(n);
       p[k] = [...new Set([...(p[k] ?? []), part])].sort();
+      const fifty = grantFinalStar(p);
       saveProgress(p);
       console.log(`\n  ★  That's the right sound! Day ${n}, Part ${part} complete.\n`);
+      if (fifty) console.log(`  ★  That was the 49th. The fiftieth star has lit by itself: npm run aos -- read ${FINAL_DAY}\n`);
       if (part === '1' && day.parts['2']) console.log(`  Part Two is unlocked: npm run aos -- read ${n}\n`);
       console.log(`  Share it: ${strudelLink(code)}\n`);
       break;

@@ -1,0 +1,8 @@
+{
+  "title": "The Christmas Market",
+  "concepts": ["five layers, five notations", "an arrangement"],
+  "parts": {
+    "1": { "cycles": 6, "keys": ["s"] },
+    "2": { "cycles": 12, "keys": ["s"] }
+  }
+}

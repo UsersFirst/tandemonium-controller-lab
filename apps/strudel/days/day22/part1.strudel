@@ -1,0 +1,3 @@
+// Day 22, Part One: two gears, four clicks per cycle.
+//   brass, 3 teeth: K . .      iron, 4 teeth: t t o t
+s("bd ~ ~, hh hh oh hh")

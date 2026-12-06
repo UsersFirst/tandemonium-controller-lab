@@ -1,0 +1,2391 @@
+{
+ "1": {
+  "cycles": 17,
+  "events": [
+   {
+    "begin": "0",
+    "end": "1/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "1/8",
+    "end": "1/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 76
+    }
+   },
+   {
+    "begin": "1/4",
+    "end": "3/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 79
+    }
+   },
+   {
+    "begin": "3/8",
+    "end": "1/2",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 84
+    }
+   },
+   {
+    "begin": "1/2",
+    "end": "5/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 79
+    }
+   },
+   {
+    "begin": "5/8",
+    "end": "3/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 76
+    }
+   },
+   {
+    "begin": "3/4",
+    "end": "7/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 74
+    }
+   },
+   {
+    "begin": "7/8",
+    "end": "1",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "1",
+    "end": "9/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "9/8",
+    "end": "5/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "5/4",
+    "end": "11/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 76
+    }
+   },
+   {
+    "begin": "11/8",
+    "end": "3/2",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 81
+    }
+   },
+   {
+    "begin": "3/2",
+    "end": "13/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 76
+    }
+   },
+   {
+    "begin": "13/8",
+    "end": "7/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "7/4",
+    "end": "15/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 71
+    }
+   },
+   {
+    "begin": "15/8",
+    "end": "2",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "2",
+    "end": "17/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 65
+    }
+   },
+   {
+    "begin": "17/8",
+    "end": "9/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "9/4",
+    "end": "19/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "19/8",
+    "end": "5/2",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 77
+    }
+   },
+   {
+    "begin": "5/2",
+    "end": "21/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "21/8",
+    "end": "11/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "11/4",
+    "end": "23/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 67
+    }
+   },
+   {
+    "begin": "23/8",
+    "end": "3",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 65
+    }
+   },
+   {
+    "begin": "3",
+    "end": "25/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 67
+    }
+   },
+   {
+    "begin": "25/8",
+    "end": "13/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 71
+    }
+   },
+   {
+    "begin": "13/4",
+    "end": "27/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 74
+    }
+   },
+   {
+    "begin": "27/8",
+    "end": "7/2",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 79
+    }
+   },
+   {
+    "begin": "7/2",
+    "end": "29/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 74
+    }
+   },
+   {
+    "begin": "29/8",
+    "end": "15/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 71
+    }
+   },
+   {
+    "begin": "15/4",
+    "end": "31/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "31/8",
+    "end": "4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 67
+    }
+   },
+   {
+    "begin": "4",
+    "end": "33/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "4",
+    "end": "5",
+    "value": {
+     "s": "piano",
+     "note": 52
+    }
+   },
+   {
+    "begin": "4",
+    "end": "5",
+    "value": {
+     "s": "piano",
+     "note": 60
+    }
+   },
+   {
+    "begin": "4",
+    "end": "5",
+    "value": {
+     "s": "piano",
+     "note": 64
+    }
+   },
+   {
+    "begin": "4",
+    "end": "5",
+    "value": {
+     "s": "piano",
+     "note": 67
+    }
+   },
+   {
+    "begin": "4",
+    "end": "5",
+    "value": {
+     "s": "piano",
+     "note": 72
+    }
+   },
+   {
+    "begin": "33/8",
+    "end": "17/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 76
+    }
+   },
+   {
+    "begin": "17/4",
+    "end": "35/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 79
+    }
+   },
+   {
+    "begin": "35/8",
+    "end": "9/2",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 84
+    }
+   },
+   {
+    "begin": "9/2",
+    "end": "37/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 79
+    }
+   },
+   {
+    "begin": "37/8",
+    "end": "19/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 76
+    }
+   },
+   {
+    "begin": "19/4",
+    "end": "39/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 74
+    }
+   },
+   {
+    "begin": "39/8",
+    "end": "5",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "5",
+    "end": "41/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "5",
+    "end": "6",
+    "value": {
+     "s": "piano",
+     "note": 57
+    }
+   },
+   {
+    "begin": "5",
+    "end": "6",
+    "value": {
+     "s": "piano",
+     "note": 60
+    }
+   },
+   {
+    "begin": "5",
+    "end": "6",
+    "value": {
+     "s": "piano",
+     "note": 64
+    }
+   },
+   {
+    "begin": "5",
+    "end": "6",
+    "value": {
+     "s": "piano",
+     "note": 69
+    }
+   },
+   {
+    "begin": "5",
+    "end": "6",
+    "value": {
+     "s": "piano",
+     "note": 72
+    }
+   },
+   {
+    "begin": "41/8",
+    "end": "21/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "21/4",
+    "end": "43/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 76
+    }
+   },
+   {
+    "begin": "43/8",
+    "end": "11/2",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 81
+    }
+   },
+   {
+    "begin": "11/2",
+    "end": "45/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 76
+    }
+   },
+   {
+    "begin": "45/8",
+    "end": "23/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "23/4",
+    "end": "47/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 71
+    }
+   },
+   {
+    "begin": "47/8",
+    "end": "6",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "6",
+    "end": "49/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 65
+    }
+   },
+   {
+    "begin": "6",
+    "end": "7",
+    "value": {
+     "s": "piano",
+     "note": 53
+    }
+   },
+   {
+    "begin": "6",
+    "end": "7",
+    "value": {
+     "s": "piano",
+     "note": 60
+    }
+   },
+   {
+    "begin": "6",
+    "end": "7",
+    "value": {
+     "s": "piano",
+     "note": 65
+    }
+   },
+   {
+    "begin": "6",
+    "end": "7",
+    "value": {
+     "s": "piano",
+     "note": 69
+    }
+   },
+   {
+    "begin": "6",
+    "end": "7",
+    "value": {
+     "s": "piano",
+     "note": 72
+    }
+   },
+   {
+    "begin": "49/8",
+    "end": "25/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "25/4",
+    "end": "51/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "51/8",
+    "end": "13/2",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 77
+    }
+   },
+   {
+    "begin": "13/2",
+    "end": "53/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "53/8",
+    "end": "27/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "27/4",
+    "end": "55/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 67
+    }
+   },
+   {
+    "begin": "55/8",
+    "end": "7",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 65
+    }
+   },
+   {
+    "begin": "7",
+    "end": "57/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 67
+    }
+   },
+   {
+    "begin": "7",
+    "end": "8",
+    "value": {
+     "s": "piano",
+     "note": 55
+    }
+   },
+   {
+    "begin": "7",
+    "end": "8",
+    "value": {
+     "s": "piano",
+     "note": 62
+    }
+   },
+   {
+    "begin": "7",
+    "end": "8",
+    "value": {
+     "s": "piano",
+     "note": 65
+    }
+   },
+   {
+    "begin": "7",
+    "end": "8",
+    "value": {
+     "s": "piano",
+     "note": 67
+    }
+   },
+   {
+    "begin": "7",
+    "end": "8",
+    "value": {
+     "s": "piano",
+     "note": 71
+    }
+   },
+   {
+    "begin": "57/8",
+    "end": "29/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 71
+    }
+   },
+   {
+    "begin": "29/4",
+    "end": "59/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 74
+    }
+   },
+   {
+    "begin": "59/8",
+    "end": "15/2",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 79
+    }
+   },
+   {
+    "begin": "15/2",
+    "end": "61/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 74
+    }
+   },
+   {
+    "begin": "61/8",
+    "end": "31/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 71
+    }
+   },
+   {
+    "begin": "31/4",
+    "end": "63/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "63/8",
+    "end": "8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 67
+    }
+   },
+   {
+    "begin": "8",
+    "end": "65/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "8",
+    "end": "65/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 36
+    }
+   },
+   {
+    "begin": "8",
+    "end": "9",
+    "value": {
+     "s": "piano",
+     "note": 52
+    }
+   },
+   {
+    "begin": "8",
+    "end": "9",
+    "value": {
+     "s": "piano",
+     "note": 60
+    }
+   },
+   {
+    "begin": "8",
+    "end": "9",
+    "value": {
+     "s": "piano",
+     "note": 64
+    }
+   },
+   {
+    "begin": "8",
+    "end": "9",
+    "value": {
+     "s": "piano",
+     "note": 67
+    }
+   },
+   {
+    "begin": "8",
+    "end": "9",
+    "value": {
+     "s": "piano",
+     "note": 72
+    }
+   },
+   {
+    "begin": "65/8",
+    "end": "33/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 76
+    }
+   },
+   {
+    "begin": "65/8",
+    "end": "33/4",
+    "value": {
+     "s": "sawtooth",
+     "note": 40
+    }
+   },
+   {
+    "begin": "33/4",
+    "end": "67/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 79
+    }
+   },
+   {
+    "begin": "33/4",
+    "end": "67/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 43
+    }
+   },
+   {
+    "begin": "67/8",
+    "end": "17/2",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 84
+    }
+   },
+   {
+    "begin": "67/8",
+    "end": "17/2",
+    "value": {
+     "s": "sawtooth",
+     "note": 40
+    }
+   },
+   {
+    "begin": "17/2",
+    "end": "69/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 79
+    }
+   },
+   {
+    "begin": "17/2",
+    "end": "69/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 48
+    }
+   },
+   {
+    "begin": "69/8",
+    "end": "35/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 76
+    }
+   },
+   {
+    "begin": "69/8",
+    "end": "35/4",
+    "value": {
+     "s": "sawtooth",
+     "note": 43
+    }
+   },
+   {
+    "begin": "35/4",
+    "end": "71/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 74
+    }
+   },
+   {
+    "begin": "35/4",
+    "end": "71/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 40
+    }
+   },
+   {
+    "begin": "71/8",
+    "end": "9",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "71/8",
+    "end": "9",
+    "value": {
+     "s": "sawtooth",
+     "note": 36
+    }
+   },
+   {
+    "begin": "9",
+    "end": "73/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "9",
+    "end": "73/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 45
+    }
+   },
+   {
+    "begin": "9",
+    "end": "10",
+    "value": {
+     "s": "piano",
+     "note": 57
+    }
+   },
+   {
+    "begin": "9",
+    "end": "10",
+    "value": {
+     "s": "piano",
+     "note": 60
+    }
+   },
+   {
+    "begin": "9",
+    "end": "10",
+    "value": {
+     "s": "piano",
+     "note": 64
+    }
+   },
+   {
+    "begin": "9",
+    "end": "10",
+    "value": {
+     "s": "piano",
+     "note": 69
+    }
+   },
+   {
+    "begin": "9",
+    "end": "10",
+    "value": {
+     "s": "piano",
+     "note": 72
+    }
+   },
+   {
+    "begin": "73/8",
+    "end": "37/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "73/8",
+    "end": "37/4",
+    "value": {
+     "s": "sawtooth",
+     "note": 48
+    }
+   },
+   {
+    "begin": "37/4",
+    "end": "75/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 76
+    }
+   },
+   {
+    "begin": "37/4",
+    "end": "75/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 52
+    }
+   },
+   {
+    "begin": "75/8",
+    "end": "19/2",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 81
+    }
+   },
+   {
+    "begin": "75/8",
+    "end": "19/2",
+    "value": {
+     "s": "sawtooth",
+     "note": 48
+    }
+   },
+   {
+    "begin": "19/2",
+    "end": "77/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 76
+    }
+   },
+   {
+    "begin": "19/2",
+    "end": "77/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 57
+    }
+   },
+   {
+    "begin": "77/8",
+    "end": "39/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "77/8",
+    "end": "39/4",
+    "value": {
+     "s": "sawtooth",
+     "note": 52
+    }
+   },
+   {
+    "begin": "39/4",
+    "end": "79/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 71
+    }
+   },
+   {
+    "begin": "39/4",
+    "end": "79/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 48
+    }
+   },
+   {
+    "begin": "79/8",
+    "end": "10",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "79/8",
+    "end": "10",
+    "value": {
+     "s": "sawtooth",
+     "note": 45
+    }
+   },
+   {
+    "begin": "10",
+    "end": "81/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 65
+    }
+   },
+   {
+    "begin": "10",
+    "end": "81/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 41
+    }
+   },
+   {
+    "begin": "10",
+    "end": "11",
+    "value": {
+     "s": "piano",
+     "note": 53
+    }
+   },
+   {
+    "begin": "10",
+    "end": "11",
+    "value": {
+     "s": "piano",
+     "note": 60
+    }
+   },
+   {
+    "begin": "10",
+    "end": "11",
+    "value": {
+     "s": "piano",
+     "note": 65
+    }
+   },
+   {
+    "begin": "10",
+    "end": "11",
+    "value": {
+     "s": "piano",
+     "note": 69
+    }
+   },
+   {
+    "begin": "10",
+    "end": "11",
+    "value": {
+     "s": "piano",
+     "note": 72
+    }
+   },
+   {
+    "begin": "81/8",
+    "end": "41/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "81/8",
+    "end": "41/4",
+    "value": {
+     "s": "sawtooth",
+     "note": 45
+    }
+   },
+   {
+    "begin": "41/4",
+    "end": "83/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "41/4",
+    "end": "83/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 48
+    }
+   },
+   {
+    "begin": "83/8",
+    "end": "21/2",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 77
+    }
+   },
+   {
+    "begin": "83/8",
+    "end": "21/2",
+    "value": {
+     "s": "sawtooth",
+     "note": 45
+    }
+   },
+   {
+    "begin": "21/2",
+    "end": "85/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "21/2",
+    "end": "85/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 53
+    }
+   },
+   {
+    "begin": "85/8",
+    "end": "43/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "85/8",
+    "end": "43/4",
+    "value": {
+     "s": "sawtooth",
+     "note": 48
+    }
+   },
+   {
+    "begin": "43/4",
+    "end": "87/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 67
+    }
+   },
+   {
+    "begin": "43/4",
+    "end": "87/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 45
+    }
+   },
+   {
+    "begin": "87/8",
+    "end": "11",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 65
+    }
+   },
+   {
+    "begin": "87/8",
+    "end": "11",
+    "value": {
+     "s": "sawtooth",
+     "note": 41
+    }
+   },
+   {
+    "begin": "11",
+    "end": "89/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 67
+    }
+   },
+   {
+    "begin": "11",
+    "end": "89/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 43
+    }
+   },
+   {
+    "begin": "11",
+    "end": "12",
+    "value": {
+     "s": "piano",
+     "note": 55
+    }
+   },
+   {
+    "begin": "11",
+    "end": "12",
+    "value": {
+     "s": "piano",
+     "note": 62
+    }
+   },
+   {
+    "begin": "11",
+    "end": "12",
+    "value": {
+     "s": "piano",
+     "note": 65
+    }
+   },
+   {
+    "begin": "11",
+    "end": "12",
+    "value": {
+     "s": "piano",
+     "note": 67
+    }
+   },
+   {
+    "begin": "11",
+    "end": "12",
+    "value": {
+     "s": "piano",
+     "note": 71
+    }
+   },
+   {
+    "begin": "89/8",
+    "end": "45/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 71
+    }
+   },
+   {
+    "begin": "89/8",
+    "end": "45/4",
+    "value": {
+     "s": "sawtooth",
+     "note": 47
+    }
+   },
+   {
+    "begin": "45/4",
+    "end": "91/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 74
+    }
+   },
+   {
+    "begin": "45/4",
+    "end": "91/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 50
+    }
+   },
+   {
+    "begin": "91/8",
+    "end": "23/2",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 79
+    }
+   },
+   {
+    "begin": "91/8",
+    "end": "23/2",
+    "value": {
+     "s": "sawtooth",
+     "note": 47
+    }
+   },
+   {
+    "begin": "23/2",
+    "end": "93/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 74
+    }
+   },
+   {
+    "begin": "23/2",
+    "end": "93/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 55
+    }
+   },
+   {
+    "begin": "93/8",
+    "end": "47/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 71
+    }
+   },
+   {
+    "begin": "93/8",
+    "end": "47/4",
+    "value": {
+     "s": "sawtooth",
+     "note": 50
+    }
+   },
+   {
+    "begin": "47/4",
+    "end": "95/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "47/4",
+    "end": "95/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 47
+    }
+   },
+   {
+    "begin": "95/8",
+    "end": "12",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 67
+    }
+   },
+   {
+    "begin": "95/8",
+    "end": "12",
+    "value": {
+     "s": "sawtooth",
+     "note": 43
+    }
+   },
+   {
+    "begin": "12",
+    "end": "97/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "12",
+    "end": "97/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "12",
+    "end": "97/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "12",
+    "end": "97/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 36
+    }
+   },
+   {
+    "begin": "12",
+    "end": "13",
+    "value": {
+     "s": "piano",
+     "note": 52
+    }
+   },
+   {
+    "begin": "12",
+    "end": "13",
+    "value": {
+     "s": "piano",
+     "note": 60
+    }
+   },
+   {
+    "begin": "12",
+    "end": "13",
+    "value": {
+     "s": "piano",
+     "note": 64
+    }
+   },
+   {
+    "begin": "12",
+    "end": "13",
+    "value": {
+     "s": "piano",
+     "note": 67
+    }
+   },
+   {
+    "begin": "12",
+    "end": "13",
+    "value": {
+     "s": "piano",
+     "note": 72
+    }
+   },
+   {
+    "begin": "97/8",
+    "end": "49/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 76
+    }
+   },
+   {
+    "begin": "97/8",
+    "end": "49/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "97/8",
+    "end": "49/4",
+    "value": {
+     "s": "sawtooth",
+     "note": 40
+    }
+   },
+   {
+    "begin": "49/4",
+    "end": "99/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 79
+    }
+   },
+   {
+    "begin": "49/4",
+    "end": "99/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "49/4",
+    "end": "99/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 43
+    }
+   },
+   {
+    "begin": "99/8",
+    "end": "25/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "99/8",
+    "end": "25/2",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 84
+    }
+   },
+   {
+    "begin": "99/8",
+    "end": "25/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "99/8",
+    "end": "25/2",
+    "value": {
+     "s": "sawtooth",
+     "note": 40
+    }
+   },
+   {
+    "begin": "25/2",
+    "end": "101/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 79
+    }
+   },
+   {
+    "begin": "25/2",
+    "end": "101/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "25/2",
+    "end": "101/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 48
+    }
+   },
+   {
+    "begin": "25/2",
+    "end": "13",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "101/8",
+    "end": "51/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 76
+    }
+   },
+   {
+    "begin": "101/8",
+    "end": "51/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "101/8",
+    "end": "51/4",
+    "value": {
+     "s": "sawtooth",
+     "note": 43
+    }
+   },
+   {
+    "begin": "51/4",
+    "end": "103/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "51/4",
+    "end": "103/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 74
+    }
+   },
+   {
+    "begin": "51/4",
+    "end": "103/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "51/4",
+    "end": "103/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 40
+    }
+   },
+   {
+    "begin": "103/8",
+    "end": "13",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "103/8",
+    "end": "13",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "103/8",
+    "end": "13",
+    "value": {
+     "s": "sawtooth",
+     "note": 36
+    }
+   },
+   {
+    "begin": "13",
+    "end": "105/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "13",
+    "end": "105/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "13",
+    "end": "105/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "13",
+    "end": "105/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 45
+    }
+   },
+   {
+    "begin": "13",
+    "end": "14",
+    "value": {
+     "s": "piano",
+     "note": 57
+    }
+   },
+   {
+    "begin": "13",
+    "end": "14",
+    "value": {
+     "s": "piano",
+     "note": 60
+    }
+   },
+   {
+    "begin": "13",
+    "end": "14",
+    "value": {
+     "s": "piano",
+     "note": 64
+    }
+   },
+   {
+    "begin": "13",
+    "end": "14",
+    "value": {
+     "s": "piano",
+     "note": 69
+    }
+   },
+   {
+    "begin": "13",
+    "end": "14",
+    "value": {
+     "s": "piano",
+     "note": 72
+    }
+   },
+   {
+    "begin": "105/8",
+    "end": "53/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "105/8",
+    "end": "53/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "105/8",
+    "end": "53/4",
+    "value": {
+     "s": "sawtooth",
+     "note": 48
+    }
+   },
+   {
+    "begin": "53/4",
+    "end": "107/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 76
+    }
+   },
+   {
+    "begin": "53/4",
+    "end": "107/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "53/4",
+    "end": "107/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 52
+    }
+   },
+   {
+    "begin": "107/8",
+    "end": "27/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "107/8",
+    "end": "27/2",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 81
+    }
+   },
+   {
+    "begin": "107/8",
+    "end": "27/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "107/8",
+    "end": "27/2",
+    "value": {
+     "s": "sawtooth",
+     "note": 48
+    }
+   },
+   {
+    "begin": "27/2",
+    "end": "109/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 76
+    }
+   },
+   {
+    "begin": "27/2",
+    "end": "109/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "27/2",
+    "end": "109/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 57
+    }
+   },
+   {
+    "begin": "27/2",
+    "end": "14",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "109/8",
+    "end": "55/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "109/8",
+    "end": "55/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "109/8",
+    "end": "55/4",
+    "value": {
+     "s": "sawtooth",
+     "note": 52
+    }
+   },
+   {
+    "begin": "55/4",
+    "end": "111/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "55/4",
+    "end": "111/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 71
+    }
+   },
+   {
+    "begin": "55/4",
+    "end": "111/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "55/4",
+    "end": "111/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 48
+    }
+   },
+   {
+    "begin": "111/8",
+    "end": "14",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "111/8",
+    "end": "14",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "111/8",
+    "end": "14",
+    "value": {
+     "s": "sawtooth",
+     "note": 45
+    }
+   },
+   {
+    "begin": "14",
+    "end": "113/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "14",
+    "end": "113/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 65
+    }
+   },
+   {
+    "begin": "14",
+    "end": "113/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "14",
+    "end": "113/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 41
+    }
+   },
+   {
+    "begin": "14",
+    "end": "15",
+    "value": {
+     "s": "piano",
+     "note": 53
+    }
+   },
+   {
+    "begin": "14",
+    "end": "15",
+    "value": {
+     "s": "piano",
+     "note": 60
+    }
+   },
+   {
+    "begin": "14",
+    "end": "15",
+    "value": {
+     "s": "piano",
+     "note": 65
+    }
+   },
+   {
+    "begin": "14",
+    "end": "15",
+    "value": {
+     "s": "piano",
+     "note": 69
+    }
+   },
+   {
+    "begin": "14",
+    "end": "15",
+    "value": {
+     "s": "piano",
+     "note": 72
+    }
+   },
+   {
+    "begin": "113/8",
+    "end": "57/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "113/8",
+    "end": "57/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "113/8",
+    "end": "57/4",
+    "value": {
+     "s": "sawtooth",
+     "note": 45
+    }
+   },
+   {
+    "begin": "57/4",
+    "end": "115/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "57/4",
+    "end": "115/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "57/4",
+    "end": "115/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 48
+    }
+   },
+   {
+    "begin": "115/8",
+    "end": "29/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "115/8",
+    "end": "29/2",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 77
+    }
+   },
+   {
+    "begin": "115/8",
+    "end": "29/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "115/8",
+    "end": "29/2",
+    "value": {
+     "s": "sawtooth",
+     "note": 45
+    }
+   },
+   {
+    "begin": "29/2",
+    "end": "117/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   },
+   {
+    "begin": "29/2",
+    "end": "117/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "29/2",
+    "end": "117/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 53
+    }
+   },
+   {
+    "begin": "29/2",
+    "end": "15",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "117/8",
+    "end": "59/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "117/8",
+    "end": "59/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "117/8",
+    "end": "59/4",
+    "value": {
+     "s": "sawtooth",
+     "note": 48
+    }
+   },
+   {
+    "begin": "59/4",
+    "end": "119/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "59/4",
+    "end": "119/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 67
+    }
+   },
+   {
+    "begin": "59/4",
+    "end": "119/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "59/4",
+    "end": "119/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 45
+    }
+   },
+   {
+    "begin": "119/8",
+    "end": "15",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 65
+    }
+   },
+   {
+    "begin": "119/8",
+    "end": "15",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "119/8",
+    "end": "15",
+    "value": {
+     "s": "sawtooth",
+     "note": 41
+    }
+   },
+   {
+    "begin": "15",
+    "end": "121/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "15",
+    "end": "121/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 67
+    }
+   },
+   {
+    "begin": "15",
+    "end": "121/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "15",
+    "end": "121/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 43
+    }
+   },
+   {
+    "begin": "15",
+    "end": "16",
+    "value": {
+     "s": "piano",
+     "note": 55
+    }
+   },
+   {
+    "begin": "15",
+    "end": "16",
+    "value": {
+     "s": "piano",
+     "note": 62
+    }
+   },
+   {
+    "begin": "15",
+    "end": "16",
+    "value": {
+     "s": "piano",
+     "note": 65
+    }
+   },
+   {
+    "begin": "15",
+    "end": "16",
+    "value": {
+     "s": "piano",
+     "note": 67
+    }
+   },
+   {
+    "begin": "15",
+    "end": "16",
+    "value": {
+     "s": "piano",
+     "note": 71
+    }
+   },
+   {
+    "begin": "121/8",
+    "end": "61/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 71
+    }
+   },
+   {
+    "begin": "121/8",
+    "end": "61/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "121/8",
+    "end": "61/4",
+    "value": {
+     "s": "sawtooth",
+     "note": 47
+    }
+   },
+   {
+    "begin": "61/4",
+    "end": "123/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 74
+    }
+   },
+   {
+    "begin": "61/4",
+    "end": "123/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "61/4",
+    "end": "123/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 50
+    }
+   },
+   {
+    "begin": "123/8",
+    "end": "31/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "123/8",
+    "end": "31/2",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 79
+    }
+   },
+   {
+    "begin": "123/8",
+    "end": "31/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "123/8",
+    "end": "31/2",
+    "value": {
+     "s": "sawtooth",
+     "note": 47
+    }
+   },
+   {
+    "begin": "31/2",
+    "end": "125/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 74
+    }
+   },
+   {
+    "begin": "31/2",
+    "end": "125/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "31/2",
+    "end": "125/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 55
+    }
+   },
+   {
+    "begin": "31/2",
+    "end": "16",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "125/8",
+    "end": "63/4",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 71
+    }
+   },
+   {
+    "begin": "125/8",
+    "end": "63/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "125/8",
+    "end": "63/4",
+    "value": {
+     "s": "sawtooth",
+     "note": 50
+    }
+   },
+   {
+    "begin": "63/4",
+    "end": "127/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "63/4",
+    "end": "127/8",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 69
+    }
+   },
+   {
+    "begin": "63/4",
+    "end": "127/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "63/4",
+    "end": "127/8",
+    "value": {
+     "s": "sawtooth",
+     "note": 47
+    }
+   },
+   {
+    "begin": "127/8",
+    "end": "16",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 67
+    }
+   },
+   {
+    "begin": "127/8",
+    "end": "16",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "127/8",
+    "end": "16",
+    "value": {
+     "s": "sawtooth",
+     "note": 43
+    }
+   },
+   {
+    "begin": "16",
+    "end": "17",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 60
+    }
+   },
+   {
+    "begin": "16",
+    "end": "17",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 64
+    }
+   },
+   {
+    "begin": "16",
+    "end": "17",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 67
+    }
+   },
+   {
+    "begin": "16",
+    "end": "17",
+    "value": {
+     "s": "gm_glockenspiel",
+     "note": 72
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,8 @@
+{
+  "title": "The Gears",
+  "concepts": ["{ } polymeter", "% steps per cycle", "when gears line up"],
+  "parts": {
+    "1": { "cycles": 3, "keys": ["s"] },
+    "2": { "cycles": 15, "keys": ["s"] }
+  }
+}

@@ -1,0 +1,3 @@
+// Day 13, Part One: the stamper K S [. K] S, and an inspector.
+//   trays 4 and 8 were stamped twice as fast; the others as written.
+s("bd sd [~ bd] sd")

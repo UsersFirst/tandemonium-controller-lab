@@ -1,0 +1,8 @@
+{
+  "title": "The Pick-and-Mix",
+  "concepts": ["chooseCycles() and |", "choose() and wchoose()"],
+  "parts": {
+    "1": { "cycles": 8, "keys": ["s"] },
+    "2": { "cycles": 4, "keys": ["s"] }
+  }
+}

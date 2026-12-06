@@ -1,0 +1,2070 @@
+{
+ "1": {
+  "cycles": 6,
+  "events": [
+   {
+    "begin": "0",
+    "end": "1/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "0",
+    "end": "1/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "0",
+    "end": "1/8",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "0",
+    "end": "1/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "1/8",
+    "end": "1/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "1/4",
+    "end": "3/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "1/4",
+    "end": "1/2",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "1/4",
+    "end": "1/2",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "3/8",
+    "end": "1/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "3/8",
+    "end": "1/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "3/8",
+    "end": "1/2",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "1/2",
+    "end": "5/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "1/2",
+    "end": "3/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "5/8",
+    "end": "3/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "3/4",
+    "end": "7/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "3/4",
+    "end": "7/8",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "3/4",
+    "end": "7/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "3/4",
+    "end": "7/8",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "3/4",
+    "end": "1",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "7/8",
+    "end": "1",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "7/8",
+    "end": "1",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "1",
+    "end": "9/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "1",
+    "end": "9/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "1",
+    "end": "5/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "9/8",
+    "end": "5/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "9/8",
+    "end": "5/4",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "5/4",
+    "end": "11/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "5/4",
+    "end": "3/2",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "5/4",
+    "end": "3/2",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "11/8",
+    "end": "3/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "11/8",
+    "end": "3/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "3/2",
+    "end": "13/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "3/2",
+    "end": "13/8",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "3/2",
+    "end": "7/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "13/8",
+    "end": "7/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "7/4",
+    "end": "15/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "7/4",
+    "end": "15/8",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "7/4",
+    "end": "15/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "7/4",
+    "end": "2",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "15/8",
+    "end": "2",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "15/8",
+    "end": "2",
+    "value": {
+     "s": "oh"
+    }
+   },
+   {
+    "begin": "15/8",
+    "end": "2",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "2",
+    "end": "17/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "2",
+    "end": "17/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "2",
+    "end": "9/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "17/8",
+    "end": "9/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "9/4",
+    "end": "19/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "9/4",
+    "end": "19/8",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "9/4",
+    "end": "5/2",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "9/4",
+    "end": "5/2",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "19/8",
+    "end": "5/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "19/8",
+    "end": "5/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "5/2",
+    "end": "21/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "5/2",
+    "end": "11/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "21/8",
+    "end": "11/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "21/8",
+    "end": "11/4",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "11/4",
+    "end": "23/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "11/4",
+    "end": "23/8",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "11/4",
+    "end": "23/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "11/4",
+    "end": "3",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "23/8",
+    "end": "3",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "23/8",
+    "end": "3",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "3",
+    "end": "25/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "3",
+    "end": "25/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "3",
+    "end": "25/8",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "3",
+    "end": "13/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "25/8",
+    "end": "13/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "13/4",
+    "end": "27/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "13/4",
+    "end": "7/2",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "13/4",
+    "end": "7/2",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "27/8",
+    "end": "7/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "27/8",
+    "end": "7/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "27/8",
+    "end": "7/2",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "7/2",
+    "end": "29/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "7/2",
+    "end": "15/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "29/8",
+    "end": "15/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "15/4",
+    "end": "31/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "15/4",
+    "end": "31/8",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "15/4",
+    "end": "31/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "15/4",
+    "end": "31/8",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "15/4",
+    "end": "4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "31/8",
+    "end": "4",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "31/8",
+    "end": "4",
+    "value": {
+     "s": "oh"
+    }
+   },
+   {
+    "begin": "4",
+    "end": "33/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "4",
+    "end": "33/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "4",
+    "end": "17/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "33/8",
+    "end": "17/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "33/8",
+    "end": "17/4",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "17/4",
+    "end": "35/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "17/4",
+    "end": "9/2",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "17/4",
+    "end": "9/2",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "35/8",
+    "end": "9/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "35/8",
+    "end": "9/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "9/2",
+    "end": "37/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "9/2",
+    "end": "37/8",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "9/2",
+    "end": "19/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "37/8",
+    "end": "19/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "19/4",
+    "end": "39/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "19/4",
+    "end": "39/8",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "19/4",
+    "end": "39/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "19/4",
+    "end": "5",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "39/8",
+    "end": "5",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "39/8",
+    "end": "5",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "39/8",
+    "end": "5",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "5",
+    "end": "41/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "5",
+    "end": "41/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "5",
+    "end": "21/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "41/8",
+    "end": "21/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "21/4",
+    "end": "43/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "21/4",
+    "end": "43/8",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "21/4",
+    "end": "11/2",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "21/4",
+    "end": "11/2",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "43/8",
+    "end": "11/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "43/8",
+    "end": "11/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "11/2",
+    "end": "45/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "11/2",
+    "end": "23/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "45/8",
+    "end": "23/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "45/8",
+    "end": "23/4",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "23/4",
+    "end": "47/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "23/4",
+    "end": "47/8",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "23/4",
+    "end": "47/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "23/4",
+    "end": "6",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "47/8",
+    "end": "6",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "47/8",
+    "end": "6",
+    "value": {
+     "s": "oh"
+    }
+   }
+  ]
+ },
+ "2": {
+  "cycles": 12,
+  "events": [
+   {
+    "begin": "0",
+    "end": "1/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "3/8",
+    "end": "1/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "3/4",
+    "end": "7/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "1",
+    "end": "9/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "11/8",
+    "end": "3/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "7/4",
+    "end": "15/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "2",
+    "end": "17/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "9/4",
+    "end": "5/2",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "19/8",
+    "end": "5/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "11/4",
+    "end": "23/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "11/4",
+    "end": "23/8",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "23/8",
+    "end": "3",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "3",
+    "end": "25/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "13/4",
+    "end": "7/2",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "27/8",
+    "end": "7/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "15/4",
+    "end": "31/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "15/4",
+    "end": "31/8",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "31/8",
+    "end": "4",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "4",
+    "end": "33/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "4",
+    "end": "33/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "33/8",
+    "end": "17/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "17/4",
+    "end": "35/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "17/4",
+    "end": "9/2",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "35/8",
+    "end": "9/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "35/8",
+    "end": "9/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "9/2",
+    "end": "37/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "37/8",
+    "end": "19/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "19/4",
+    "end": "39/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "19/4",
+    "end": "39/8",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "19/4",
+    "end": "39/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "39/8",
+    "end": "5",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "39/8",
+    "end": "5",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "5",
+    "end": "41/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "5",
+    "end": "41/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "41/8",
+    "end": "21/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "21/4",
+    "end": "43/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "21/4",
+    "end": "11/2",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "43/8",
+    "end": "11/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "43/8",
+    "end": "11/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "11/2",
+    "end": "45/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "45/8",
+    "end": "23/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "23/4",
+    "end": "47/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "23/4",
+    "end": "47/8",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "23/4",
+    "end": "47/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "47/8",
+    "end": "6",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "47/8",
+    "end": "6",
+    "value": {
+     "s": "oh"
+    }
+   },
+   {
+    "begin": "6",
+    "end": "49/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "6",
+    "end": "49/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "6",
+    "end": "49/8",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "6",
+    "end": "25/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "49/8",
+    "end": "25/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "25/4",
+    "end": "51/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "25/4",
+    "end": "13/2",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "25/4",
+    "end": "13/2",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "51/8",
+    "end": "13/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "51/8",
+    "end": "13/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "51/8",
+    "end": "13/2",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "13/2",
+    "end": "53/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "13/2",
+    "end": "27/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "53/8",
+    "end": "27/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "27/4",
+    "end": "55/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "27/4",
+    "end": "55/8",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "27/4",
+    "end": "55/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "27/4",
+    "end": "55/8",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "27/4",
+    "end": "7",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "55/8",
+    "end": "7",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "55/8",
+    "end": "7",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "7",
+    "end": "57/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "7",
+    "end": "57/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "7",
+    "end": "29/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "57/8",
+    "end": "29/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "57/8",
+    "end": "29/4",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "29/4",
+    "end": "59/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "29/4",
+    "end": "15/2",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "29/4",
+    "end": "15/2",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "59/8",
+    "end": "15/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "59/8",
+    "end": "15/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "15/2",
+    "end": "61/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "15/2",
+    "end": "61/8",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "15/2",
+    "end": "31/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "61/8",
+    "end": "31/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "31/4",
+    "end": "63/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "31/4",
+    "end": "63/8",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "31/4",
+    "end": "63/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "31/4",
+    "end": "8",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "63/8",
+    "end": "8",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "63/8",
+    "end": "8",
+    "value": {
+     "s": "oh"
+    }
+   },
+   {
+    "begin": "63/8",
+    "end": "8",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "8",
+    "end": "65/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "8",
+    "end": "65/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "8",
+    "end": "33/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "65/8",
+    "end": "33/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "33/4",
+    "end": "67/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "33/4",
+    "end": "67/8",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "33/4",
+    "end": "17/2",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "33/4",
+    "end": "17/2",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "67/8",
+    "end": "17/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "67/8",
+    "end": "17/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "17/2",
+    "end": "69/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "17/2",
+    "end": "35/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "69/8",
+    "end": "35/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "69/8",
+    "end": "35/4",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "35/4",
+    "end": "71/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "35/4",
+    "end": "71/8",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "35/4",
+    "end": "71/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "35/4",
+    "end": "9",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "71/8",
+    "end": "9",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "71/8",
+    "end": "9",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "9",
+    "end": "73/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "9",
+    "end": "73/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "9",
+    "end": "73/8",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "9",
+    "end": "37/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "73/8",
+    "end": "37/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "37/4",
+    "end": "75/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "37/4",
+    "end": "19/2",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "37/4",
+    "end": "19/2",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "75/8",
+    "end": "19/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "75/8",
+    "end": "19/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "75/8",
+    "end": "19/2",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "19/2",
+    "end": "77/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "19/2",
+    "end": "39/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "77/8",
+    "end": "39/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "39/4",
+    "end": "79/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "39/4",
+    "end": "79/8",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "39/4",
+    "end": "79/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "39/4",
+    "end": "79/8",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "39/4",
+    "end": "10",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "79/8",
+    "end": "10",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "79/8",
+    "end": "10",
+    "value": {
+     "s": "oh"
+    }
+   },
+   {
+    "begin": "10",
+    "end": "81/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "10",
+    "end": "81/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "10",
+    "end": "41/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "81/8",
+    "end": "41/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "81/8",
+    "end": "41/4",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "41/4",
+    "end": "83/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "41/4",
+    "end": "21/2",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "41/4",
+    "end": "21/2",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "83/8",
+    "end": "21/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "83/8",
+    "end": "21/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "21/2",
+    "end": "85/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "21/2",
+    "end": "85/8",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "21/2",
+    "end": "43/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "85/8",
+    "end": "43/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "43/4",
+    "end": "87/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "43/4",
+    "end": "87/8",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "43/4",
+    "end": "87/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "43/4",
+    "end": "11",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "87/8",
+    "end": "11",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "87/8",
+    "end": "11",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "87/8",
+    "end": "11",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "11",
+    "end": "89/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "11",
+    "end": "89/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "11",
+    "end": "45/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "89/8",
+    "end": "45/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "45/4",
+    "end": "91/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "45/4",
+    "end": "91/8",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "45/4",
+    "end": "23/2",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "45/4",
+    "end": "23/2",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "91/8",
+    "end": "23/2",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "91/8",
+    "end": "23/2",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "23/2",
+    "end": "93/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "23/2",
+    "end": "47/4",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "93/8",
+    "end": "47/4",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "93/8",
+    "end": "47/4",
+    "value": {
+     "s": "rim"
+    }
+   },
+   {
+    "begin": "47/4",
+    "end": "95/8",
+    "value": {
+     "s": "bd"
+    }
+   },
+   {
+    "begin": "47/4",
+    "end": "95/8",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "47/4",
+    "end": "95/8",
+    "value": {
+     "s": "hh"
+    }
+   },
+   {
+    "begin": "47/4",
+    "end": "12",
+    "value": {
+     "s": "sleighbells"
+    }
+   },
+   {
+    "begin": "95/8",
+    "end": "12",
+    "value": {
+     "s": "cp"
+    }
+   },
+   {
+    "begin": "95/8",
+    "end": "12",
+    "value": {
+     "s": "oh"
+    }
+   }
+  ]
+ }
+}

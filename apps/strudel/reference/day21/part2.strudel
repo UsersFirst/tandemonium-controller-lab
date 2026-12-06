@@ -1,0 +1,1 @@
+s(wchoose(["hh", 5], ["oh", 2], ["cp", 1]).segment(8))

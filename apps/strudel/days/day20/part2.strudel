@@ -1,0 +1,6 @@
+// Day 20, Part Two: every flake falls, but some become oh. The kick is never touched.
+//   o x x x x o o x  |  x x x o x x o x  |  x x x x x o x o  |  o x x x x x x x
+stack(
+  s("bd*2"),
+  s("hh*8"),
+)

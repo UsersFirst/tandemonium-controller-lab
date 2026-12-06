@@ -1,0 +1,13 @@
+const bells = n("0 2 4 7 4 2 1 0")
+  .scale("<C5:major A4:minor F4:major G4:major>")
+  .s("gm_glockenspiel")
+const choir = chord("<C Am F G7>").voicing().s("piano")
+const bass = n("0 2 4 2 7 4 2 0".add("<0 5 3 4>")).scale("C2:major").s("sawtooth")
+const bakery = s("bd(3,8), ~ cp, hh*8")
+arrange(
+  [4, bells],
+  [4, stack(bells, choir)],
+  [4, stack(bells, choir, bass)],
+  [4, stack(bells, choir, bass, bakery)],
+  [1, note("[c4,e4,g4,c5]").s("gm_glockenspiel")],
+)

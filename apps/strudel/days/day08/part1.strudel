@@ -1,0 +1,3 @@
+// Day 8, Part One: the glazing kettles.   G E C E G G C .
+// The checker listens to the notes, so any instrument is fine.
+note("c d e").s("piano")

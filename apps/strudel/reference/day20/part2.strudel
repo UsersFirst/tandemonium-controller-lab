@@ -1,0 +1,1 @@
+stack(s("bd*2"), s("hh*8").rarely(x => x.s("oh")))

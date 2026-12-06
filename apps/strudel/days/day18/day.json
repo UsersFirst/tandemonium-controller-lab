@@ -1,0 +1,8 @@
+{
+  "title": "The Loud and the Soft",
+  "concepts": [".gain()", "gain patterns with their own steps"],
+  "parts": {
+    "1": { "cycles": 1, "keys": ["s", "gain"] },
+    "2": { "cycles": 1, "keys": ["s", "gain"] }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "title": "Every Third Tray",
+  "concepts": [".firstOf() and .lastOf()", "x => functions", "chained conditions"],
+  "parts": {
+    "1": { "cycles": 4, "keys": ["s"] },
+    "2": { "cycles": 12, "keys": ["s"] }
+  }
+}

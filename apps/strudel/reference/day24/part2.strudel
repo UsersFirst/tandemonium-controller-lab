@@ -1,0 +1,11 @@
+const roaster = s("bd(3,8)")
+const pretzels = s("~ cp ~ [cp cp]")
+const candles = s("hh!7 <hh oh>")
+const toys = s("{rim ~ ~}%8")
+const sleigh = s("sleighbells*4")
+arrange(
+  [2, roaster],
+  [2, stack(roaster, pretzels)],
+  [2, stack(roaster, pretzels, candles)],
+  [6, stack(roaster, pretzels, candles, toys, sleigh)],
+)

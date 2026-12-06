@@ -1,0 +1,1 @@
+s(chooseCycles("bd*2 sd", "bd [~ bd] sd ~", "bd sd*2"))

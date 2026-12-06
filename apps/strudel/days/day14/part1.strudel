@@ -1,0 +1,3 @@
+// Day 14, Part One: the silo answers one slot (1/8 cycle) later, 12 keys higher.
+//   you sing:  C3 . Eb3 . G3 . . .
+note("c3 ~ eb3 ~ g3 ~ ~ ~").s("piano")

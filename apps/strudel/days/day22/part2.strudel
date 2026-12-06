@@ -1,0 +1,4 @@
+// Day 22, Part Two: three gears at four clicks per cycle, plus the hour bell (cr)
+// on the one click (out of 60) where all three sound together.
+//   brass: K . .      iron: . S . .      copper: . . . t .
+s("{bd ~ ~, ~ sd ~ ~}%4")

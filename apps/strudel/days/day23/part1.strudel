@@ -1,0 +1,3 @@
+// Day 23, Part One: the board K S t c. Each cycle, one quarter gets a double chop:
+//   [K K] S t c  |  K [S S] t c  |  K S [t t] c  |  K S t [c c]
+s("bd sd hh cp").ply(2)

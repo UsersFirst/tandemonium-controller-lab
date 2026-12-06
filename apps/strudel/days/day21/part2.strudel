@@ -1,0 +1,3 @@
+// Day 21, Part Two: eight scoops per cycle, each from a jar picked by chance.
+//   mints hh: 5 in 8     toffee oh: 2 in 8     fudge cp: 1 in 8
+s(choose("hh", "oh", "cp").segment(8))

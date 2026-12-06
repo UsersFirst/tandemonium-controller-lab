@@ -1,0 +1,16 @@
+const bells = cat(
+  note("c5 e5 g5 c6 g5 e5 d5 c5"),
+  note("a4 c5 e5 a5 e5 c5 b4 a4"),
+  note("f4 a4 c5 f5 c5 a4 g4 f4"),
+  note("g4 b4 d5 g5 d5 b4 a4 g4"),
+).s("gm_glockenspiel")
+const choir = note("<[e3,c4,e4,g4,c5] [a3,c4,e4,a4,c5] [f3,c4,f4,a4,c5] [g3,d4,f4,g4,b4]>").s("piano")
+const bass = n("0 2 4 2 7 4 2 0").scale("C2:major").scaleTranspose("<0 5 3 4>").s("sawtooth")
+const bakery = stack(s("bd ~ ~ bd ~ ~ bd ~"), s("~ cp"), s("hh*8"))
+arrange(
+  [4, bells],
+  [4, stack(bells, choir)],
+  [4, stack(bells, choir, bass)],
+  [4, stack(bells, choir, bass, bakery)],
+  [1, note("c4,e4,g4,c5").s("gm_glockenspiel")],
+)

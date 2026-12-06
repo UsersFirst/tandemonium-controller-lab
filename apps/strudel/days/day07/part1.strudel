@@ -1,0 +1,4 @@
+// Day 7, Part One: the paddle takes two cycles per turn; the timer doesn't.
+//   paddle (8 positions over 2 cycles):  K . . K  S . K .      timer: t t t t every cycle
+//   K = bd   S = sd   t = hh
+s("bd ~ ~ bd sd ~ bd ~, hh*4")

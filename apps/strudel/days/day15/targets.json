@@ -1,0 +1,264 @@
+{
+ "1": {
+  "cycles": 2,
+  "events": [
+   {
+    "begin": "0",
+    "end": "1/8",
+    "value": {
+     "note": 60
+    }
+   },
+   {
+    "begin": "0",
+    "end": "1/8",
+    "value": {
+     "note": 64
+    }
+   },
+   {
+    "begin": "0",
+    "end": "1/8",
+    "value": {
+     "note": 67
+    }
+   },
+   {
+    "begin": "3/8",
+    "end": "1/2",
+    "value": {
+     "note": 60
+    }
+   },
+   {
+    "begin": "3/8",
+    "end": "1/2",
+    "value": {
+     "note": 64
+    }
+   },
+   {
+    "begin": "3/8",
+    "end": "1/2",
+    "value": {
+     "note": 67
+    }
+   },
+   {
+    "begin": "5/8",
+    "end": "3/4",
+    "value": {
+     "note": 60
+    }
+   },
+   {
+    "begin": "5/8",
+    "end": "3/4",
+    "value": {
+     "note": 64
+    }
+   },
+   {
+    "begin": "5/8",
+    "end": "3/4",
+    "value": {
+     "note": 67
+    }
+   },
+   {
+    "begin": "3/4",
+    "end": "7/8",
+    "value": {
+     "note": 60
+    }
+   },
+   {
+    "begin": "3/4",
+    "end": "7/8",
+    "value": {
+     "note": 64
+    }
+   },
+   {
+    "begin": "3/4",
+    "end": "7/8",
+    "value": {
+     "note": 67
+    }
+   },
+   {
+    "begin": "1",
+    "end": "9/8",
+    "value": {
+     "note": 59
+    }
+   },
+   {
+    "begin": "1",
+    "end": "9/8",
+    "value": {
+     "note": 62
+    }
+   },
+   {
+    "begin": "1",
+    "end": "9/8",
+    "value": {
+     "note": 67
+    }
+   },
+   {
+    "begin": "11/8",
+    "end": "3/2",
+    "value": {
+     "note": 59
+    }
+   },
+   {
+    "begin": "11/8",
+    "end": "3/2",
+    "value": {
+     "note": 62
+    }
+   },
+   {
+    "begin": "11/8",
+    "end": "3/2",
+    "value": {
+     "note": 67
+    }
+   },
+   {
+    "begin": "13/8",
+    "end": "7/4",
+    "value": {
+     "note": 59
+    }
+   },
+   {
+    "begin": "13/8",
+    "end": "7/4",
+    "value": {
+     "note": 62
+    }
+   },
+   {
+    "begin": "13/8",
+    "end": "7/4",
+    "value": {
+     "note": 67
+    }
+   },
+   {
+    "begin": "7/4",
+    "end": "15/8",
+    "value": {
+     "note": 59
+    }
+   },
+   {
+    "begin": "7/4",
+    "end": "15/8",
+    "value": {
+     "note": 62
+    }
+   },
+   {
+    "begin": "7/4",
+    "end": "15/8",
+    "value": {
+     "note": 67
+    }
+   }
+  ]
+ },
+ "2": {
+  "cycles": 1,
+  "events": [
+   {
+    "begin": "0",
+    "end": "1/16",
+    "value": {
+     "note": 60
+    }
+   },
+   {
+    "begin": "1/16",
+    "end": "1/8",
+    "value": {
+     "note": 64
+    }
+   },
+   {
+    "begin": "1/8",
+    "end": "3/16",
+    "value": {
+     "note": 67
+    }
+   },
+   {
+    "begin": "3/16",
+    "end": "1/4",
+    "value": {
+     "note": 72
+    }
+   },
+   {
+    "begin": "3/8",
+    "end": "7/16",
+    "value": {
+     "note": 67
+    }
+   },
+   {
+    "begin": "7/16",
+    "end": "1/2",
+    "value": {
+     "note": 72
+    }
+   },
+   {
+    "begin": "1/2",
+    "end": "9/16",
+    "value": {
+     "note": 60
+    }
+   },
+   {
+    "begin": "9/16",
+    "end": "5/8",
+    "value": {
+     "note": 64
+    }
+   },
+   {
+    "begin": "3/4",
+    "end": "13/16",
+    "value": {
+     "note": 60
+    }
+   },
+   {
+    "begin": "13/16",
+    "end": "7/8",
+    "value": {
+     "note": 64
+    }
+   },
+   {
+    "begin": "7/8",
+    "end": "15/16",
+    "value": {
+     "note": 67
+    }
+   },
+   {
+    "begin": "15/16",
+    "end": "1",
+    "value": {
+     "note": 72
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,4 @@
+// Day 21, Part One: the hopper picks one bag per cycle, by chance.
+//   bag A: bd*2 sd     bag B: bd [~ bd] sd ~     bag C: bd sd*2
+//   last year's log:  A B C A A A B A
+s("bd*2 sd")

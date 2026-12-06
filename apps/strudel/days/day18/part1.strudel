@@ -1,0 +1,2 @@
+// Day 18, Part One: eight hats:  f p mf p f p mf p     (f = 1, mf = 0.7, p = 0.4)
+s("hh*8").gain(1)

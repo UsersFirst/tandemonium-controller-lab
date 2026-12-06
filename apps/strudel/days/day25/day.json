@@ -1,0 +1,8 @@
+{
+  "title": "The Village Square",
+  "concepts": ["the whole score", "the 50th star"],
+  "finalStar": true,
+  "parts": {
+    "1": { "cycles": 17, "keys": ["s", "note"] }
+  }
+}

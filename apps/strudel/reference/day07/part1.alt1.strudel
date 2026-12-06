@@ -1,0 +1,4 @@
+stack(
+  s("bd ~ ~ bd sd ~ bd ~").slow(2),
+  s("hh*4"),
+)

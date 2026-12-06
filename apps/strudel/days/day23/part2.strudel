@@ -1,0 +1,3 @@
+// Day 23, Part Two: the board K t S t K K S o. The knife gets through less each cycle:
+//   the whole board | the first half twice | the first quarter x4 | the first eighth x8
+s("bd hh sd hh bd bd sd oh").linger(0.5)

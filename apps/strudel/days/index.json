@@ -40,5 +40,174 @@
    "stack()",
    "layers with different step counts"
   ]
+ },
+ {
+  "day": 6,
+  "title": "The Sieve",
+  "concepts": [
+   "(k,n) euclidean rhythms",
+   "(k,n,r) rotation"
+  ]
+ },
+ {
+  "day": 7,
+  "title": "The Slow Mixer",
+  "concepts": [
+   "/ slow a step down",
+   ".slow() and .fast()",
+   "patterned speed"
+  ]
+ },
+ {
+  "day": 8,
+  "title": "The Tuning Fork",
+  "concepts": [
+   "note()",
+   "octaves, sharps and flats",
+   "note numbers"
+  ]
+ },
+ {
+  "day": 9,
+  "title": "The Recipe Card",
+  "concepts": [
+   "n() and .scale()",
+   "a scale per cycle"
+  ]
+ },
+ {
+  "day": 10,
+  "title": "The Choir Loft",
+  "concepts": [
+   "chords: notes at once",
+   "chord() and .voicing()"
+  ]
+ },
+ {
+  "day": 11,
+  "title": "The Bass Oven",
+  "concepts": [
+   ".transpose() by keys",
+   ".add() by scale steps"
+  ]
+ },
+ {
+  "day": 12,
+  "title": "The Backwards Clock",
+  "concepts": [
+   ".rev()",
+   ".palindrome()",
+   ".iter()"
+  ]
+ },
+ {
+  "day": 13,
+  "title": "Every Third Tray",
+  "concepts": [
+   ".firstOf() and .lastOf()",
+   "x => functions",
+   "chained conditions"
+  ]
+ },
+ {
+  "day": 14,
+  "title": "The Echo Chamber",
+  "concepts": [
+   ".off()",
+   ".superimpose()",
+   ".echo()"
+  ]
+ },
+ {
+  "day": 15,
+  "title": "The Stencil",
+  "concepts": [
+   ".struct()",
+   ".mask()"
+  ]
+ },
+ {
+  "day": 16,
+  "title": "The Running Order",
+  "concepts": [
+   "const names",
+   "cat() and seq()",
+   "arrange()"
+  ]
+ },
+ {
+  "day": 17,
+  "title": "Left Oven, Right Oven",
+  "concepts": [
+   ".pan()",
+   ".jux()"
+  ]
+ },
+ {
+  "day": 18,
+  "title": "The Loud and the Soft",
+  "concepts": [
+   ".gain()",
+   "gain patterns with their own steps"
+  ]
+ },
+ {
+  "day": 19,
+  "title": "The Wobbly Mixer",
+  "concepts": [
+   "signals: saw, sine, tri",
+   ".range()",
+   ".segment()"
+  ]
+ },
+ {
+  "day": 20,
+  "title": "Chance of Snow",
+  "concepts": [
+   ".degradeBy() and ?",
+   ".sometimes() and friends"
+  ]
+ },
+ {
+  "day": 21,
+  "title": "The Pick-and-Mix",
+  "concepts": [
+   "chooseCycles() and |",
+   "choose() and wchoose()"
+  ]
+ },
+ {
+  "day": 22,
+  "title": "The Gears",
+  "concepts": [
+   "{ } polymeter",
+   "% steps per cycle",
+   "when gears line up"
+  ]
+ },
+ {
+  "day": 23,
+  "title": "The Chopping Board",
+  "concepts": [
+   ".ply()",
+   ".chunk()",
+   ".linger()"
+  ]
+ },
+ {
+  "day": 24,
+  "title": "The Christmas Market",
+  "concepts": [
+   "five layers, five notations",
+   "an arrangement"
+  ]
+ },
+ {
+  "day": 25,
+  "title": "The Village Square",
+  "concepts": [
+   "the whole score",
+   "the 50th star"
+  ]
  }
 ]

@@ -1,0 +1,8 @@
+{
+  "title": "The Wobbly Mixer",
+  "concepts": ["signals: saw, sine, tri", ".range()", ".segment()"],
+  "parts": {
+    "1": { "cycles": 1, "keys": ["s", "gain"] },
+    "2": { "cycles": 1, "keys": ["note"], "playback": { "s": "piano" } }
+  }
+}

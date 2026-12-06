@@ -1,0 +1,124 @@
+{
+ "1": {
+  "cycles": 1,
+  "events": [
+   {
+    "begin": "0",
+    "end": "1/4",
+    "value": {
+     "s": "bd",
+     "pan": 0
+    }
+   },
+   {
+    "begin": "1/4",
+    "end": "1/2",
+    "value": {
+     "s": "hh",
+     "pan": 0.25
+    }
+   },
+   {
+    "begin": "1/2",
+    "end": "3/4",
+    "value": {
+     "s": "sd",
+     "pan": 1
+    }
+   },
+   {
+    "begin": "3/4",
+    "end": "1",
+    "value": {
+     "s": "hh",
+     "pan": 0.75
+    }
+   }
+  ]
+ },
+ "2": {
+  "cycles": 1,
+  "events": [
+   {
+    "begin": "0",
+    "end": "1/8",
+    "value": {
+     "s": "oh",
+     "pan": 1
+    }
+   },
+   {
+    "begin": "0",
+    "end": "1/4",
+    "value": {
+     "s": "bd",
+     "pan": 0
+    }
+   },
+   {
+    "begin": "1/8",
+    "end": "1/4",
+    "value": {
+     "s": "hh",
+     "pan": 1
+    }
+   },
+   {
+    "begin": "1/4",
+    "end": "1/2",
+    "value": {
+     "s": "hh",
+     "pan": 0
+    }
+   },
+   {
+    "begin": "1/4",
+    "end": "1/2",
+    "value": {
+     "s": "sd",
+     "pan": 1
+    }
+   },
+   {
+    "begin": "1/2",
+    "end": "3/4",
+    "value": {
+     "s": "hh",
+     "pan": 1
+    }
+   },
+   {
+    "begin": "1/2",
+    "end": "3/4",
+    "value": {
+     "s": "sd",
+     "pan": 0
+    }
+   },
+   {
+    "begin": "3/4",
+    "end": "7/8",
+    "value": {
+     "s": "hh",
+     "pan": 0
+    }
+   },
+   {
+    "begin": "3/4",
+    "end": "1",
+    "value": {
+     "s": "bd",
+     "pan": 1
+    }
+   },
+   {
+    "begin": "7/8",
+    "end": "1",
+    "value": {
+     "s": "oh",
+     "pan": 0
+    }
+   }
+  ]
+ }
+}

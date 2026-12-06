@@ -1,0 +1,8 @@
+{
+  "title": "The Backwards Clock",
+  "concepts": [".rev()", ".palindrome()", ".iter()"],
+  "parts": {
+    "1": { "cycles": 2, "keys": ["note"], "playback": { "s": "piano" } },
+    "2": { "cycles": 4, "keys": ["note"], "playback": { "s": "piano" } }
+  }
+}
