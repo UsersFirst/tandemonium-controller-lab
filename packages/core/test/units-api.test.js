@@ -17,16 +17,16 @@ async function withRig(opts, fn) {
   try { await fn(rig); } finally { rig.dispose(); }
 }
 
-test('a real Xbox pad beside a pooled Steam Controller (no Steam) still joins: its first press waits twinClaimHoldMs, then claims', async () => {
+test('a real Xbox pad beside a pooled Steam Controller (no Steam) still joins: its first press waits twinClaimHoldMs, then binds a slot', async () => {
   await withRig({ hid: [hidDevice.steamPuck('body-1')] }, (rig) => {
     const x = rig.pads.plug('xbox');
     rig.tick(50);
     const id0 = rig.mgr.unitForPad(x).id;
     rig.tapPad(x, 'A', 40);                   // a quick tap, released before the hold ends
-    assert.equal(rig.seat('P1').state, 'empty', 'held while the Steam Controller might report the same press');
+    assert.equal(rig.slot('P1').state, 'empty', 'held while the Steam Controller might report the same press');
     assert.equal(rig.mgr.unitForPad(x).id, id0, 'the pad keeps its unit (and roster row) while it waits');
     rig.tick(rig.mgr.opts.twinClaimHoldMs + 50);
-    assert.deepEqual(rig.seat('P1'), { id: 'P1', state: 'claimed', hid: null, pad: x }, 'then the tap claims, released or not');
+    assert.deepEqual(rig.slot('P1'), { id: 'P1', state: 'claimed', hid: null, pad: x }, 'then the tap claims, released or not');
     assert.equal(rig.mgr.isTwinPad(x), false);
   });
 });
@@ -83,18 +83,18 @@ test('a pad-only Steam-captured controller carries its Steam slot (so an app can
   });
 });
 
-test('claimPadForSlot on a twin seats its controller over WebHID', async () => {
+test('claimPadForSlot on a twin binds the slot to its controller over WebHID', async () => {
   await withRig({ hid: [hidDevice.steamPuck('body-1')], steam: [{ index: 0, handle: '100', type: '14' }] }, (rig) => {
     rig.mgr.autoClaimSuspended = true;
     const twin = rig.pads.plug('xbox');
     rig.tick(50);
     assert.equal(rig.mgr.isTwinPad(twin), true, 'Steam\'s map names it (counts agree), before any press');
     assert.equal(rig.mgr.claimPadForSlot('P2', rig.pads.snapshot()[twin], rig.pads.snapshot()), true);
-    assert.deepEqual(rig.seat('P2'), { id: 'P2', state: 'claimed', hid: 'body-1', pad: null });
+    assert.deepEqual(rig.slot('P2'), { id: 'P2', state: 'claimed', hid: 'body-1', pad: null });
   });
 });
 
-test('presence: slot emits "presence" on silence and return; ingestFrame says why a seat was released', async () => {
+test('presence: slot emits "presence" on silence and return; ingestFrame says why a slot was unbound', async () => {
   await withRig({ hid: [hidDevice.steamPuck('body-1')] }, (rig) => {
     rig.tapHid('body-1', FACE_A.steam, 60).tick(100);
     const events = [];
@@ -112,23 +112,23 @@ test('presence: slot emits "presence" on silence and return; ingestFrame says wh
   });
 });
 
-test('boot-claim (claimFirstAvailable) never seats a pad that may be Steam\'s twin, before any press', async () => {
+test('bind at boot (claimFirstAvailable) never takes a pad that may be Steam\'s twin, before any press', async () => {
   await withRig({ hid: [hidDevice.steamPuck('body-1')], steam: [] }, (rig) => {
     const x = rig.pads.plug('xbox');            // under Steam: maybe body 1's echo, maybe a real pad
     rig.tick(50);
     assert.equal(rig.mgr.claimFirstAvailable('P1', rig.pads.snapshot()), null, 'no evidence either way: defer to a press');
-    assert.equal(rig.seat('P1').state, 'empty');
+    assert.equal(rig.slot('P1').state, 'empty');
     rig.tapHid('body-1', FACE_A.steam, 8); rig.tapPad(x, 'A', 60); rig.tick(300);
     assert.equal(rig.mgr.isTwinPad(x), true);
-    assert.equal(rig.seat('P1').hid, 'body-1', 'the press seats the controller itself');
+    assert.equal(rig.slot('P1').hid, 'body-1', 'the press seats the controller itself');
   });
 });
 
-test('boot-claim still takes a lone real pad when nothing could be mirrored', async () => {
+test('bind at boot still takes a lone real pad when nothing could be mirrored', async () => {
   await withRig({}, (rig) => {
     const x = rig.pads.plug('xbox');
     rig.tick(50);
     assert.ok(rig.mgr.claimFirstAvailable('P1', rig.pads.snapshot()));
-    assert.equal(rig.seat('P1').pad, x);
+    assert.equal(rig.slot('P1').pad, x);
   });
 });

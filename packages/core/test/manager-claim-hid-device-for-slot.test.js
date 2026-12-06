@@ -29,7 +29,7 @@ class FanoutDriver {}
 FanoutDriver.needsSiblingFanout = true;
 function fanoutEntry(device, opts = {}) { return fakeEntry(device, { ...opts, driver: new FanoutDriver() }); }
 
-test('claimHidDeviceForSlot claims a pooled HID device into a specific empty slot', () => {
+test('claimHidDeviceForSlot binds a specific unbound slot to a pooled HID device', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2', 'P3'] });
   const dev = fakeDevice(0x28de, 0x1304, 'Steam Controller Puck');
   m._hidPool.set(dev, fakeEntry(dev));
@@ -41,7 +41,7 @@ test('claimHidDeviceForSlot claims a pooled HID device into a specific empty slo
   assert.equal(m.getSlot('P1').state, 'empty', 'other seats untouched');
 });
 
-test('claimHidDeviceForSlot rejects missing device / unpooled device / occupied slot', () => {
+test('claimHidDeviceForSlot rejects missing device / unpooled device / bound slot', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   assert.equal(m.claimHidDeviceForSlot('P1', null), null, 'missing device rejected');
   const ds = fakeDevice(0x054c, 0x0ce6, 'DualSense Wireless Controller');
@@ -54,7 +54,7 @@ test('claimHidDeviceForSlot rejects missing device / unpooled device / occupied 
   assert.equal(m.claimHidDeviceForSlot('nope', switchpro), null, 'unknown slot rejected');
 });
 
-test('claimHidDeviceForSlot keeps a streaming fan-out handle (two Steam bodies on one Puck → distinct seats)', () => {
+test('claimHidDeviceForSlot keeps a streaming fan-out handle (two Steam bodies on one Puck → distinct slots)', () => {
   // The 2026 Steam Controller Puck is a multi-receiver: two paired bodies each
   // stream STATE on their OWN same-vid:pid vendor interface. Both handles are
   // streaming, so each must seat as ITSELF — not collapse onto "the first

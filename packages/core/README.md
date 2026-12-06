@@ -22,7 +22,7 @@ Vendor-agnostic gamepad drivers, WebHID sensor fusion, and the slot/claim `Contr
 
 ## What it does
 
-`ControllerManager` owns N player slots (typically P1/P2). WebHID devices live in a separate pool; pairing a device starts its own `SensorFusion` + synthetic-gamepad immediately, and a slot only takes ownership at *claim time* (so "first to press" assignment is preserved). On release, the entry returns to the pool with fusion still running for seamless re-claim. See the original design in Tandemonium issues #222 / #224.
+`ControllerManager` owns N PlayerControllerSlots (typically P1/P2). WebHID devices live in a separate pool; granting a device starts its own `SensorFusion` + synthetic-gamepad immediately, and a slot only takes ownership *when it is bound* (so "first to press" order is preserved). When the slot is unbound, the entry returns to the pool with fusion still running, so the next bind is seamless. See the original design in Tandemonium issues #222 / #224.
 
 `SensorFusion` keeps orientation, gravity, stillness detection, and bias-calibration state internal — replacing ~250 lines of duplicated gyro math that used to live inside each consumer. Its algorithms are derived from [JibbSmart/GamepadMotionHelpers](https://github.com/JibbSmart/GamepadMotionHelpers) by Julian "Jibb" Smart (MIT) and the [GyroWiki](http://gyrowiki.jibbsmart.com/) write-ups; see [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md) for the upstream license.
 
@@ -52,25 +52,30 @@ mgr.unbindPlayerControllerSlot(slot, { reason: 'left' });
 - **Nothing older was removed.** `Slot`, `claim…ForSlot`, `releaseSlotToPool`, `autoClaimSuspended`, `releaseSilentSeats`, `slot.state` and the `'claimed'` / `'released'` / `'orphaned'` / `'presence'` events all still work; each older event is followed by its new one.
 - **One breaking change:** the presence value `'latent'` is now `'discovered'`.
 
+**0.10.1** moves the inside of the manager to these names (private helpers, comments, log lines), with no change in behaviour. The older public names are now thin wrappers marked `@deprecated` in JSDoc; they give no console warning. One addition: every `controllerRoster()` row has an **`availability`** field, `'available'` or `'slotted'` (see *Showing controllers in a UI*).
+
 ## One controller, one unit (0.7)
 
-A pad can reach the page through WebHID, a live or **frozen** Gamepad-API pad, and Steam's virtual XInput twin at once. `ControllerManager` folds those into one `ControllerUnit` per physical controller, every frame, and claims, the roster and `units()` work on units: one controller is one row, one card, one seat. Each unit also has a **presence** (`discovered` / `present` / `silent` / `gone`), so a Steam Controller switched off on a Puck that stays plugged in is `silent` (its slot reads `connected === false`, and by default its seat is freed) instead of JOINED forever.
+A pad can reach the page through WebHID, a live or **frozen** Gamepad-API pad, and Steam's virtual XInput twin at once. `ControllerManager` folds those into one `ControllerUnit` per physical controller, every frame, and binding, the roster and `units()` work on units: one controller is one row, one card, one slot. Each unit also has a **presence** (`discovered` / `present` / `silent` / `gone`), so a Steam Controller switched off on a Puck that stays connected is `silent` (its slot reads `connected === false`, and by default its slot is unbound) instead of JOINED forever.
 
 ```js
 const mgr = new ControllerManager({ slotIds: ['P1', 'P2', 'P3', 'P4'] });
 // each frame, before ingestFrame (only under Steam; null otherwise):
 mgr.setSteamInputMap(window.steam?.input?.getXInputMap?.() ?? null);
 const { claimed, released, why } = mgr.ingestFrame(navigator.getGamepads(), performance.now());
-// why: { P2: 'silent' | 'twin' | 'gesture' }: tell the seat screen who stood up and why
+// claimed / released: the ids of the slots bound / unbound this frame (the older field names)
+// why: { P2: 'silent' | 'twin' | 'gesture' }: tell the lobby screen whose slot was unbound and why
 
-for (const u of mgr.units()) {          // one per physical controller, seated ones included
+for (const u of mgr.units()) {          // one per physical controller, slotted ones included
   u.key; u.identity.shortName; u.presence; u.slot;
   u.sources;                            // [{ kind: 'webhid' | 'gamepad' | 'steam-xinput', … }]
   u.frame();                            // its input as ONE gamepad (OR of live sources)
 }
-mgr.claimUnitForSlot('P2', unit);       // a seat screen seats a unit, never a raw source
+mgr.bindPlayerControllerSlot('P2', unit);   // a navigator screen binds a slot to a unit, never a raw source
+                                        // (older name: claimUnitForSlot)
 mgr.isTwinPad(gp);                      // Steam's echo of a controller we already read
-mgr.releaseSilentSeats = state === 'lobby';   // keep seats mid-game, free them on seat screens
+mgr.unbindPlayerControllerSlotWhenSilent = state === 'lobby';   // keep slot bindings mid-game, unbind on lobby
+                                        // screens (older name: releaseSilentSeats)
 ```
 
 The model, the platform facts it encodes and the 0.6 → 0.7 migration: [`docs/controller-units.md`](../../docs/controller-units.md).
@@ -102,15 +107,15 @@ const lean = fusion.rollRelativeRadians();
 
 ## Showing controllers in a UI: identity and roster
 
-Seat screens, controller lists and button prompts all need the same three things about a controller. Core answers them once, so the lab lobby and Tandemonium stop naming controllers per screen (see [`docs/UI-KIT-TV-COMPONENTS.md`](../../docs/UI-KIT-TV-COMPONENTS.md) §1–2).
+Lobby screens, controller lists and button prompts all need the same three things about a controller. Core answers them once, so the lab lobby and Tandemonium stop naming controllers per screen (see [`docs/UI-KIT-TV-COMPONENTS.md`](../../docs/UI-KIT-TV-COMPONENTS.md) §1–2).
 
 ```js
 import { identifyGamepadId } from '@usersfirst/controller-core/device-identity';
 identifyGamepadId(gp.id);
 // → { name: 'Sony DualSense', shortName: 'DualSense', glyphFamily: 'playstation', swapAB: false, entry }
 
-manager.slotIdentity('P1');   // same shape; prefers the bound HID driver's entry (a GameSir
-                              // Super Nova reads as a Sony pad until its HID handle is bound)
+manager.slotIdentity('P1');   // same shape; prefers the attached HID driver's entry (a GameSir
+                              // Super Nova reads as a Sony pad until its HID handle is attached)
 
 manager.controllerRoster(navigator.getGamepads(), {
   // The app's own words: core passes `seat` through and never reads its names.
@@ -119,16 +124,19 @@ manager.controllerRoster(navigator.getGamepads(), {
 });
 // → one row per controller the page can see:
 //   { key, kind: 'slot'|'pool'|'pad'|'keyboard', slotId, gamepadIndex,
-//     state: 'connected'|'joined'|'seated'|'ready', player, seat,
+//     state: 'connected'|'joined'|'seated'|'ready',
+//     availability: 'available'|'slotted',          (0.10.1)
+//     player, seat,
 //     name, shortName, glyphFamily, swapAB,
 //     connection: 'usb'|'bluetooth'|'puck'|'webhid'|'gamepad'|'keyboard',
-//     vendorId, productId, hwName, active, device }
+//     vendorId, productId, hwName, active, device, connected, unitKey }
 ```
 
-- **`shortName`** is what a seat or chip shows. **`glyphFamily`** (`playstation` · `xbox` · `nintendo` · `steam` · `generic` · `keyboard`) picks the button prompts. It comes from the entry's protocol unless the entry sets `glyphFamily`.
-- **States:** a claimed slot is `joined`. The app's `seatOf` makes it `seated` or `ready`. Pooled WebHID devices and unclaimed pads are `connected`.
-- **What the roster filters:** one row per unit (0.7): a pad that belongs to a WebHID controller (live or frozen) is that controller's row, Steam's XInput twins are never rows, and latent receiver interfaces, silent (switched-off) controllers, stuck-stick Bluetooth ghost pads and pads the host's `padFilter` rejects are left out. Rows carry `connected` and `unitKey`.
-- **Seats belong to the app.** Core only reports what the app tells it through `seatOf`, and it has no vocabulary for seats: `team` and `role` are whatever the game calls them, and `label` / `tone` tell a UI what to print on the seat badge and how to colour it. Tandemonium passes captain and stoker; another game would pass its own.
+- **`shortName`** is what a player card or chip shows. **`glyphFamily`** (`playstation` · `xbox` · `nintendo` · `steam` · `generic` · `keyboard`) picks the button prompts. It comes from the entry's protocol unless the entry sets `glyphFamily`.
+- **Availability (0.10.1):** a row is `'slotted'` when its controller is in a PlayerControllerSlot and `'available'` when it is present and in no slot (it is listed, but it doesn't play until a press binds a slot). A slotted controller that goes silent while its slot keeps its binding stays `'slotted'` with `connected: false`. The keyboard row, which core has no slot for, is `'slotted'` when the app gives it a player or a seat.
+- **States:** a bound slot is `joined`. The app's `seatOf` makes it `seated` or `ready`. Pooled WebHID devices and pads in no slot are `connected`. `state` is unchanged; `availability` sits beside it.
+- **What the roster filters:** one row per unit (0.7): a pad that belongs to a WebHID controller (live or frozen) is that controller's row, Steam's XInput twins are never rows, and discovered receiver interfaces, silent (switched-off) controllers in no slot, stuck-stick Bluetooth ghost pads and pads the host's `padFilter` rejects are left out. Rows carry `connected` and `unitKey`.
+- **A player's position in the game belongs to the app.** The roster's `seat` field and `seatOf` option carry it (a team, a role, a place on the bike). Core only reports what the app tells it through `seatOf`, and it has no vocabulary for positions: `team` and `role` are whatever the game calls them, and `label` / `tone` tell a UI what to print on the row's badge and how to colour it. Tandemonium passes captain and stoker; another game would pass its own.
 
 ## Pairing a second controller (host HID picker)
 
@@ -182,7 +190,7 @@ All controller identity lives in [`src/devices.js`](./src/devices.js). Driver cl
 ```js
 {
   name:             'Sony DualSense',           // full display name (logs, pickers)
-  shortName:        'DualSense',                // what a seat / chip / roster row shows
+  shortName:        'DualSense',                // what a player card / chip / roster row shows
   glyphFamily:      'playstation',              // optional — button prompts, when they differ
                                                 //   from the protocol default
   vendorId:         0x054c,

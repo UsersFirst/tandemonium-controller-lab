@@ -5,7 +5,7 @@
 // Ported from Tandemonium's scripts/lib/fake-webhid.mjs (the headless-Chrome
 // smoke fake), so the same scenarios run here against the REAL drivers and
 // the real ControllerManager: registry connect → driver init (BT feature read,
-// IMU probe, Puck lizard-mode handshake) → HidEntry parsing → pool → seat.
+// IMU probe, Puck lizard-mode handshake) → HidEntry parsing → pool → slot.
 //
 // Differences from the browser fake: nothing streams on its own. The rig
 // (./rig.js) calls `emitAll()` on its virtual clock, so a test is a plain
