@@ -20,19 +20,21 @@
 // controller line. `hint` is authored HTML (so it can hold a
 // <uf-controller-glyph>) and replaces `dev` when set.
 //
-// States, in the words of docs/CONTROLLERS-AND-PLAYERS.md:
+// `state` is how the element looks. In the words of
+// docs/CONTROLLERS-AND-PLAYERS.md:
 //
-//   state      player (participation)   controller (availability)
-//   open       none yet                 none: waiting for a press on any Available controller
-//   candidate  none yet                 Available: connected, in no PlayerControllerSlot, offered here; its press joins
-//   joined     joined                   Slotted: its PlayerControllerSlot is bound and connected
-//   ready      joined, and ready        Slotted ("ready" is the game's own flag, not a participation)
-//   locked     none: the game has closed this position (solo ride…)
+//   state      what it shows
+//   open       no player here yet: any Available controller with no slot can press to join
+//   candidate  no player here yet, and one Available controller with no slot is offered; its press joins
+//   joined     a player, with a PlayerControllerSlot
+//   ready      the same, and the game's own "ready" flag is set
+//   locked     the game has closed this position (solo ride…)
 //
 // Open and candidate take focus (FocusController picks them up via
-// uf-step.focusables()); the rest are read-only. A player who is `waiting`
-// (its controller silent or gone, the slot binding kept) has no state of its
-// own yet: the app keeps `joined` and says so in `dev` / `hint`.
+// uf-step.focusables()); the rest are read-only. A player has no state of its
+// own, so there is none here for "its controller is Unavailable": the slot
+// still exists, the element stays `joined`, and the app says so in `dev` or
+// `hint` ("Unavailable").
 //
 // Deprecated, kept until the kit's next major (lab #176 step 8):
 //   <uf-seat>          the older tag. Same class body (UfSeat extends

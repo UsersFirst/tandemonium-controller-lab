@@ -19,7 +19,7 @@ Typed, build-free Web Components and design tokens shared by Tandemonium and the
 | `uf-step` / `uf-flow` | a screen / one active screen with history; `attachFocus()` also scopes any linked `uf-system-bar` |
 | `uf-player-controller` | a player and its controller in a lobby: open · candidate · joined · ready · locked; `position` is the game's word for the place (Captain, Player 3…); `hint` may hold a glyph. Was `uf-seat`, which still works (deprecated) |
 | `uf-team` | the team box around `uf-player-controller`s (`tone` team-a · team-b · coop); `playerControllers()` lists them |
-| `uf-controller-roster` | every connected controller: `variant="strip"` under the players, `"list"` in a Controls sheet; `rows` = core's `controllerRoster()`; a row's `availability` is `available` or `slotted`, `active` is input in the last second |
+| `uf-controller-roster` | every connected controller: `variant="strip"` under the players, `"list"` in a Controls sheet; `rows` = core's `controllerRoster()`; a row is `available` (the controller's) and `slotted` (a slot exists for it), `active` is input in the last second; `labels` are the game's own words for slots |
 | `uf-controller-glyph` | a button prompt matching the controller (`button` role/position, `family` or page default via `UfControllerGlyph.setDefault`) |
 | `uf-sheet` | one shell for panels and dialogs; Back/Esc/scrim close; `attachFocus()` |
 | `uf-system-bar` | the bottom bar: Back + pills, linked to a `uf-flow` |
@@ -37,34 +37,45 @@ Typed, build-free Web Components and design tokens shared by Tandemonium and the
 | `uf-ledger` | earnings: line items, total, balance (coins, points…) |
 | `uf-pips` | a level as dots (3 of 10) |
 
-0.7 moves the kit to the vocabulary of [`docs/CONTROLLERS-AND-PLAYERS.md`](../../docs/CONTROLLERS-AND-PLAYERS.md) (Player, Controller, PlayerControllerSlot; lab #176). Nothing older breaks: a page written for 0.6 needs no change.
+0.8 brings the kit to the model of [`docs/CONTROLLERS-AND-PLAYERS.md`](../../docs/CONTROLLERS-AND-PLAYERS.md) (lab #176): a controller is Available or Unavailable, a PlayerControllerSlot exists from bind to unbind, a player has no state, and a position belongs to the game.
 
-- **`<uf-player-controller>`** is the lobby element (was `<uf-seat>`). Its label is `position` (was `seat`): the game's own word for the place a player fills. The five states look and mean what they did:
+- **`<uf-controller-roster>` reads two row fields:** `available` (the controller's) and `slotted` (a slot exists for it). They are what controller-core 0.11's `controllerRoster()` sends. Rows in the older shape (`state: 'connected' | 'joined' | 'seated' | 'ready'`) are read as before: `connected` has no slot, the other three are slotted.
+- **Its default words are slot words:** "2 of 4 slots taken", "slots full", SLOTTED, AVAILABLE. Every slotted row takes a place.
+- **A game passes its own words through `labels`:**
 
-  | `state` | player participation | controller availability |
+  ```js
+  roster.labels = { slots: 'seats', slotted: 'JOINED', positioned: 'SEATED', takePosition: 'take a seat' };   // Tandemonium
+  ```
+
+  | Label | Default | Where it shows |
   |---|---|---|
-  | `open` | no player yet | none here: waiting for a press on any Available controller |
-  | `candidate` | no player yet | Available (present, in no PlayerControllerSlot), offered for this position |
-  | `joined` | joined | Slotted (its slot is bound and connected) |
-  | `ready` | joined, and ready (the game's flag) | Slotted |
-  | `locked` | none: the game has closed this position | none |
+  | `slots` | `slots` | "2 of 4 slots taken", "slots full" |
+  | `slotted` | `SLOTTED` | the list chip of a slotted row |
+  | `available` | `AVAILABLE` | the list chip of a row with no slot |
+  | `positioned` | (none) | the list chip of a row whose player has a position, in place of `slotted` |
+  | `ready` | `READY` | a ready player |
+  | `unavailable` | `Unavailable` | a slotted row whose controller is Unavailable |
+  | `takePosition` | (none) | Set it when players pick a position after they join ("take a seat"). Places are then counted by position: a slotted row with no position hasn't taken one, and its strip chip says "joined · ✕ take a seat" (the `slotted` word, then this one). |
 
-- **`<uf-controller-roster>`** rows say `availability: 'available' | 'slotted'`, and the list's chips read AVAILABLE and SLOTTED (they read CONNECTED and JOINED). `active` still means input in the last second, so an Available controller can be active. A row's `position` is the game's position for its player.
-- **`uf-team.playerControllers()`** lists a team box's players.
+- **A slotted controller that is Unavailable says so:** the strip chip reads "Unavailable" and the list row gets an UNAVAILABLE chip. A row needs `available: false` for that. It is not a new state, and nothing else is listed while Unavailable.
+- **The empty list** says "press a button on one, or connect it".
+- **`<uf-player-controller>`** is unchanged. Its `position` is the game's label, and its five `state` values are looks (open · candidate · joined · ready · locked), not states of a player. When a joined player's controller is Unavailable the app says so in `dev` or `hint`.
 
-### Deprecated in 0.7, removed with the next major
+### What changes for a page written for 0.6
 
-| Deprecated | Use | Still works how |
+The roster's words. A page that wants "seats taken", "seats full", "take a seat" and SEATED back sets `labels` as above (which also counts places by position, as 0.6 did). With those labels the list's chips read AVAILABLE, JOINED or SEATED (0.6: CONNECTED, JOINED, and JOINED + SEATED), plus READY. Everything else in this table still works:
+
+| Deprecated (removed with the next major) | Use | Still works how |
 |---|---|---|
-| `<uf-seat>`, `UfSeat`, `@usersfirst/ui/elements/uf-seat` | `<uf-player-controller>`, `UfPlayerController`, `…/elements/uf-player-controller` | `UfSeat` is a thin subclass on the old tag: same attributes, properties and looks. It warns once in the console. |
+| `<uf-seat>`, `UfSeat`, `@usersfirst/ui/elements/uf-seat` | `<uf-player-controller>`, `UfPlayerController`, `…/elements/uf-player-controller` | `UfSeat` is a thin subclass on the old tag: same attributes, properties and looks. |
 | `seat` attribute and property | `position` | Either name works on either tag. On `<uf-seat>` the reflected attribute is still `seat`. |
 | class names `uf-seat__role`, `__who`, `__dev`, `__badge`, `__check` | `uf-player-controller__position`, `__who`, `__dev`, `__badge`, `__check` | `<uf-seat>` prints both sets, so page CSS for `uf-seat …` still matches. `<uf-player-controller>` prints the new set only. |
 | keyframes `uf-seat-pop`, `uf-seat-bob` | `uf-player-controller-pop`, `-bob` | Both are defined. |
 | `uf-team.seats()` | `playerControllers()` | Same list (both tags). |
-| roster row `state: 'connected' | 'joined' | 'seated' | 'ready'` with no `availability` | add `availability` | `connected` reads as available; the other three as slotted. |
+| roster row `state` with no `slotted` | `slotted` (and `available`) | `connected` reads as no slot; the other three as slotted. |
 | roster row `seat` | `position` | Read when `position` is absent. |
 
-The roster still says "seats taken", "seats full", "take a seat" and SEATED about the game's positions; that wording is not settled (lab #176).
+0.7 was the first step of the same move (the element `<uf-player-controller>`, `position`, `uf-team.playerControllers()`). Its roster row field `availability` followed an earlier draft of the model and is gone; it was never on `main`.
 
 0.6.1 adds `uf-achievement-detail` `.footHtml` (a game's own line under the status and its bar: Tandemonium's "Best: Daily Ride · date, time") and an item's own `kicker` / `status` for the card (Tandemonium's "Earned with a friend").
 
