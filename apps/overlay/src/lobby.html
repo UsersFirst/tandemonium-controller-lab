@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Tandemonium · Seat-Select Navigator</title>
+<title>Tandemonium · Player Navigator</title>
 <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
 <!-- @usersfirst/ui: tokens first (so nothing paints without them), elements via the importmap below. -->
 <link rel="stylesheet" href="./lib/ui/tokens.css">
@@ -35,20 +35,20 @@
   /* mode buttons: full-width two-line uf-buttons */
   #mode > uf-button { width: 100%; }
 
-  /* seats: <uf-team> boxes of <uf-seat>s, then a <uf-controller-roster> strip of every controller (layout only here) */
+  /* positions: <uf-team> boxes of <uf-seat> elements, then a <uf-controller-roster> strip of every controller (layout only here) */
   .teams { display: flex; align-items: stretch; justify-content: center; gap: 14px; width: 100%; margin: 4px 0; }
   .teams > uf-team { flex: 1 1 0; }
   .vs { align-self: center; font: 800 var(--uf-size-lg)/1 inherit; opacity: .5; letter-spacing: 1px; }
-  #seat-area { display: grid; gap: 14px; }
+  #player-area { display: grid; gap: 14px; }
 
   #btn-choose-level { margin-top: 4px; }
   .summary { text-align: center; font-size: var(--uf-size-md); line-height: 1.6; }
   .summary .level-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(14em, 1fr)); gap: 10px; margin-top: 14px; text-align: left; }
   .summary .big { font-size: var(--uf-size-xl); color: var(--accent); display: block; margin-bottom: 4px; }
 
-  #pairbar { position: fixed; top: 7px; right: 12px; z-index: 101; display: flex; align-items: center; gap: 10px; -webkit-app-region: no-drag; }
+  #connectbar { position: fixed; top: 7px; right: 12px; z-index: 101; display: flex; align-items: center; gap: 10px; -webkit-app-region: no-drag; }
   #ctrl-count { font: var(--uf-size-xs)/1 var(--mono); color: var(--muted); letter-spacing: .3px; }
-  #pairbar uf-button { font-family: var(--mono); }
+  #connectbar uf-button { font-family: var(--mono); }
   #btn-close-app { width: 32px; padding: 0; }
   @media (hover: hover) { #btn-close-app:hover { background: var(--uf-color-danger); border-color: var(--uf-color-danger); filter: none; } }
 
@@ -66,17 +66,17 @@
 </head>
 <body>
 <div id="drag-bar"></div>
-<div id="app-title">TANDEM<b>ONIUM</b> · SEAT-SELECT NAVIGATOR</div>
-<div id="pairbar">
+<div id="app-title">TANDEM<b>ONIUM</b> · PLAYER NAVIGATOR</div>
+<div id="connectbar">
   <span id="ctrl-count">no controllers</span>
-  <uf-button size="sm" id="btn-ctrl-list" title="Show every controller — active, paired, and open" aria-expanded="false">Controllers ▾</uf-button>
-  <uf-button size="sm" id="btn-pair-global" title="Approve a controller for this app (WebHID). Steam Controller needs this; DualSense too for lightbar/gyro.">🎮 Pair controller</uf-button>
+  <uf-button size="sm" id="btn-ctrl-list" title="Show every controller: available and slotted" aria-expanded="false">Controllers ▾</uf-button>
+  <uf-button size="sm" id="btn-connect-global" title="Approve a controller for this app (WebHID). Steam Controller needs this; DualSense too for lightbar/gyro.">🎮 Connect controller</uf-button>
   <uf-button size="sm" id="btn-close-app" title="Close application">&times;</uf-button>
 </div>
 <div id="ctrl-panel" hidden>
   <div class="cp-head">CONTROLLERS <span id="cp-note"></span></div>
   <div id="cp-list"></div>
-  <div class="cp-legend"><uf-chip tone="info">CONNECTED</uf-chip> paired, idle · <uf-chip tone="warn">JOINED</uf-chip> pressed a button · <uf-chip>SEATED</uf-chip> Captain / Stoker · <uf-chip tone="accent">READY</uf-chip> locked in · <b class="cp-live">●</b> being used now</div>
+  <div class="cp-legend"><uf-chip tone="info">CONNECTED</uf-chip> Available · <uf-chip tone="warn">JOINED</uf-chip> Slotted: pressed a button · <uf-chip>SEATED</uf-chip> in a position: Captain / Stoker · <uf-chip tone="accent">READY</uf-chip> locked in · <b class="cp-live">●</b> being used now</div>
 </div>
 
 <div class="stage">
@@ -90,10 +90,10 @@
         <uf-button size="lg" data-mode="solo">SOLO RIDE<small>Just you</small></uf-button>
       </uf-step>
 
-      <!-- STEP 2: unified seat lobby (prompt + hint are set per mode by lobby-app.js) -->
-      <uf-step id="lobby" prompt="Local multiplayer" hint="Press a button to join a seat · <b>A</b> ready · <b>B</b> leave">
-        <div id="seat-area" style="width:100%"></div>
-        <uf-button size="sm" id="btn-pair">Pair a controller for gyro + lightbar (WebHID)…</uf-button>
+      <!-- STEP 2: unified player lobby (prompt + hint are set per mode by lobby-app.js) -->
+      <uf-step id="lobby" prompt="Local multiplayer" hint="Press a button to join · <b>A</b> ready · <b>B</b> leave">
+        <div id="player-area" style="width:100%"></div>
+        <uf-button size="sm" id="btn-connect">Connect a controller for gyro + lightbar (WebHID)…</uf-button>
         <uf-button size="lg" variant="accent" id="btn-choose-level" disabled>CHOOSE LEVEL</uf-button>
         <uf-button variant="ghost" size="sm" id="btn-back-mode">← Back</uf-button>
       </uf-step>

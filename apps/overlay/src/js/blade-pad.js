@@ -3,7 +3,7 @@
 // ============================================================
 //
 // Opened from the QR on the blade page. Joins the room on the phone-pad relay
-// (see blade-net.js for the pairing and the frame), then sends the blade's aim
+// (see blade-net.js for how a phone gets in, and the frame), then sends the blade's aim
 // and whether it is lit, 50 times a second.
 //
 //   Touch:  hold a finger on the pad to light; where it is aims the blade.
@@ -12,7 +12,7 @@
 //           ahead" (set once; the button sets it again).
 
 import {
-  COLORS, cssColor, SEATS, SEND_MS, encodeFrame, parsePadLink, socketUrl, isSecret,
+  COLORS, cssColor, RELAY_SEATS, SEND_MS, encodeFrame, parsePadLink, socketUrl, isSecret,
 } from './blade-net.js';
 import { phoneQuat, motionAim, pointerAim } from './blade-motion.js';
 
@@ -53,7 +53,7 @@ function setStatus(text, kind = '') {
 function loadKey() {
   try {
     const v = JSON.parse(sessionStorage.getItem(store) || 'null');
-    if (v && SEATS.includes(v.seat) && isSecret(v.key)) return v;
+    if (v && RELAY_SEATS.includes(v.seat) && isSecret(v.key)) return v;
   } catch { /* none */ }
   return null;
 }
@@ -63,7 +63,7 @@ function attempts() {
   const list = [];
   const own = loadKey();
   if (own) list.push({ seat: own.seat, key: own.key });
-  if (link.secret) for (const seat of SEATS) list.push({ seat, key: link.secret });
+  if (link.secret) for (const seat of RELAY_SEATS) list.push({ seat, key: link.secret });
   return list;
 }
 

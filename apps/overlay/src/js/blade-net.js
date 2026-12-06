@@ -4,17 +4,22 @@
 //
 // The blade page (the "host": a laptop or TV everyone watches) shows a QR. A
 // phone that scans it opens blade-pad.html, which swings one blade. Up to four
-// phones, each on its own seat.
+// phone controllers, each on its own relay seat.
 //
-// Transport: the House Tandem phone-pad relay that Tandemonium's phone remote
+// Transport: the House Tandem phone-pad relay that Tandemonium's phone controller
 // already uses (tandemonium/worker/pad-relay.js; one host and seats pad-1..pad-4
 // per room code; frames from a phone are forwarded to the host unread, with the
 // seat number in front). Moving that relay into the lab is lab #140 / #137;
 // until then the blade dials the deployed one. Nothing in the frames below is
 // Tandemonium's: the relay only checks their length (at most 64 bytes).
 //
-// Pairing (the relay's rules): the host claims the room with its own key, and
-// registers SHA-256 of a secret per seat. The QR carries one shared secret in
+// "Seat" in this file is always the relay's word: its connection number 1..4
+// for a phone (role pad-1..pad-4). It is not a player and not a
+// PlayerControllerSlot; the relay's wire format (seat, allow, pair, pad-joined)
+// is Tandemonium's and is used as deployed.
+//
+// Getting in (the relay's rules): the host takes the room with its own key, and
+// registers SHA-256 of a secret per relay seat. The QR carries one shared secret in
 // the link's #fragment (never sent to a server), so it opens every free seat;
 // the phone tries the seats in order. When a phone takes a seat the host gives
 // it a private key of its own and closes that seat to the QR, so a reload of
@@ -47,10 +52,10 @@ export const COLORS = [
 export const cssColor = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
 export const BLADE_FRAME = 0x61;
 export const FRAME_BYTES = 8;
-export const SEATS = [1, 2, 3, 4];
+export const RELAY_SEATS = [1, 2, 3, 4];    // the relay's seat numbers (its connections for phones)
 export const SEND_MS = 20;              // 50 frames a second; the relay allows 90
 export const STALE_MS = 1500;           // no frame for this long: the phone's blade goes out
-export const SEAT_GRACE_MS = 30000;     // a phone that left keeps its seat this long
+export const BINDING_GRACE_MS = 30000;  // a phone that went away keeps its relay seat (and so its player) this long
 
 /** @param {{seq:number, yaw:number, pitch:number, lit:boolean, valid:boolean, color:number}} f */
 export function encodeFrame(f) {
@@ -133,7 +138,7 @@ export function socketUrl(code, role, key) {
 }
 
 /**
- * The host side: holds the room, pairs phones, and keeps each seat's latest
+ * The host side: holds the room, lets phones in, and keeps each relay seat's latest
  * aim. The game reads `seats` every frame and gets callbacks for changes.
  *
  *   const host = new PhoneHost({ onJoin(seat), onLeave(seat), onFrame(seat, frame, t) });
@@ -214,7 +219,7 @@ export class PhoneHost {
   /** Free seats go back to the QR; seats away too long are freed first. Call now and then. */
   tick(now = performance.now()) {
     for (const [seat, s] of this.seats) {
-      if (s.state === 'away' && now - s.since > SEAT_GRACE_MS) { this.seats.delete(seat); this._allow(seat); }
+      if (s.state === 'away' && now - s.since > BINDING_GRACE_MS) { this.seats.delete(seat); this._allow(seat); }
     }
   }
 
@@ -247,11 +252,11 @@ export class PhoneHost {
       // The phones already here are announced right after this; wait for
       // them, then open the other seats to the QR.
       this._timers.push(setTimeout(() => {
-        for (const seat of SEATS) if (!this.seats.has(seat)) this._allow(seat);
+        for (const seat of RELAY_SEATS) if (!this.seats.has(seat)) this._allow(seat);
       }, 400));
     } else if (m.type === 'pad-joined') {
       const seat = Number(m.seat);
-      if (!SEATS.includes(seat)) return;
+      if (!RELAY_SEATS.includes(seat)) return;
       if (m.via === 'qr') {
         if (!this.canJoin(seat)) {
           this.send(seat, { type: 'full' });

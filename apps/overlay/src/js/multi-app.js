@@ -3,20 +3,20 @@
 // ============================================================
 //
 // Thin view on top of controller-core's ControllerManager. The manager owns all
-// slot state, claim/release lifecycle, HID pairing, and sensor fusion. This file
+// PlayerControllerSlot state, binding and unbinding, WebHID access, and sensor fusion. This file
 // only renders it.
 //
 // DESIGN (dynamic roster): there are no fixed "Press to join" panels. The
 // manager holds a generous pool of empty slots (MAX_PLAYERS); a PLAYER n panel
-// is created the moment a controller CLAIMS a slot (goes ACTIVE) and disposed
-// when it releases — so the grid grows/shrinks with the number of active
+// is created the moment a slot is BOUND to a controller (it is SLOTTED) and disposed
+// when the slot is unbound — so the grid grows/shrinks with the number of
 // players. Every connected-but-idle controller shows in the AVAILABLE list
 // (toggled by the List button); pressing a button on one promotes it to its own
 // PLAYER panel. The slot ordinal is the player number, so numbers are sticky
-// across a brief drop (the manager's orphan→reconnect keeps the seat).
+// across a brief drop (the slot keeps its binding until its controller reconnects).
 //
 // WebHID-first: controllers are pooled over WebHID (autoPoolApprovedHid, gate-
-// free) and the manager's ingestFrame claims them; the Gamepad API / XInput is
+// free) and the manager's ingestFrame binds a slot to them on a press; the Gamepad API / XInput is
 // the fallback for pads without a WebHID driver (Xbox). A periodic re-pool picks
 // up a controller powered on AFTER launch. See [[multi-steam-controller]].
 // ============================================================
@@ -25,7 +25,7 @@ import { ControllerOverlay, detectControllerType } from '@usersfirst/controller-
 import { ControllerRegistry, ControllerManager, MAX_CONTROLLERS, playerSlotIds } from '@usersfirst/controller-core';
 
 // Pre-allocated slot cap (shared core constant). Panels/canvases are only created
-// for CLAIMED slots, so the real cost scales with active players, not this number.
+// for BOUND slots, so the real cost scales with the players, not this number.
 const MAX_PLAYERS = MAX_CONTROLLERS;
 const SLOT_IDS = playerSlotIds();
 
@@ -49,7 +49,7 @@ function applyPlayerColor(root, titleEl, playerNum) {
 }
 
 /**
- * Tell the main-process HID picker what we already hold, so a pairing prompt
+ * Tell the main-process HID picker what we already hold, so a device prompt
  * grants a controller we do NOT have. Cheap; call right before prompting.
  */
 function publishHeldHidDevices() {
@@ -58,7 +58,7 @@ function publishHeldHidDevices() {
   try { api.setHeldHidDevices(manager.heldHidDescriptors()); } catch { /* not fatal */ }
 }
 
-// ── View: per-slot DOM wiring (created on claim, disposed on release) ──
+// ── View: per-slot DOM wiring (created when the slot is bound, disposed when it is unbound) ──
 
 class SlotView {
   constructor(slot, root, playerNum) {
@@ -123,11 +123,11 @@ class SlotView {
     }
 
     this._unsub = slot.on((s, reason, data) => this._onSlotChange(reason, data));
-    // The view is created the frame AFTER the claim, so we missed the initial
-    // 'claimed'/'hid-bound' events — render current state directly instead.
-    this._renderClaimed();
+    // The view is created the frame AFTER the slot was bound, so we missed the initial
+    // 'player-controller-slot-bound'/'hid-bound' events — render current state directly instead.
+    this._renderBound();
     this._renderHidBadge(!!slot._hidEntry);
-    if (slot.state === 'orphan') { this.root.classList.add('orphan'); this.hintEl.textContent = 'Reconnecting…'; }
+    if (slot.bound && !slot.connected) { this.root.classList.add('disconnected'); this.hintEl.textContent = 'Reconnecting…'; }
   }
 
   async initOverlay(controllerType) {
@@ -159,13 +159,16 @@ class SlotView {
   _onSlotChange(reason, data) {
     const s = this.slot;
     switch (reason) {
-      case 'claimed':
-        this.root.classList.remove('orphan');
-        this._renderClaimed();
+      // The older 'claimed' / 'orphaned' events are still sent beside these;
+      // this view listens to the PlayerControllerSlot events only.
+      case 'player-controller-slot-bound':
+      case 'player-controller-slot-reconnected':
+        this.root.classList.remove('disconnected');
+        this._renderBound();
         break;
-      case 'orphaned':
+      case 'player-controller-slot-disconnected':
         this.hintEl.textContent = 'Reconnecting…';
-        this.root.classList.add('orphan');
+        this.root.classList.add('disconnected');
         break;
       case 'hid-bound':
         this._renderHidBadge(true);
@@ -181,16 +184,16 @@ class SlotView {
           this.overlay.updateTouchpad(data.touchpad, data.touchpadButton);
         }
         break;
-      // 'released' is handled by the loop's view reconciliation (disposes us).
+      // 'player-controller-slot-unbound' is handled by the loop's view reconciliation (disposes us).
     }
   }
 
-  _renderClaimed() {
+  _renderBound() {
     const s = this.slot;
-    this.root.classList.remove('empty', 'orphan');
-    this.root.classList.add('claimed');
+    this.root.classList.remove('unbound', 'disconnected');
+    this.root.classList.add('bound');
     this.promptEl.textContent = labelForGamepad(s.controllerLabel);
-    this.hintEl.textContent = 'Hold PS/Home 2s to release';
+    this.hintEl.textContent = 'Hold PS/Home 2s to leave';
     this.subEl.textContent = (s.controllerId || '').slice(0, 28);
 
     const idInfo = ControllerRegistry.identifyFromGamepadId(s.controllerLabel || '');
@@ -224,12 +227,12 @@ class SlotView {
     const isCalibrating = !!(s.fusion && s.fusion.calibrating);
     if (s._wasCalibrating && !isCalibrating) {
       s.fusion?.reset();
-      this.hintEl.textContent = s.state === 'claimed' ? 'Hold PS/Home 2s to release' : '';
+      this.hintEl.textContent = s.connected ? 'Hold PS/Home 2s to leave' : '';
     }
     s._wasCalibrating = isCalibrating;
 
     const gp = s.effectiveGamepad(pads);
-    const gyroQ = (s.state === 'claimed' && s.fusion) ? s.fusion.orientation : null;
+    const gyroQ = (s.connected && s.fusion) ? s.fusion.orientation : null;
     if (this.overlay) this.overlay.update(gp, gyroQ);
   }
 }
@@ -245,8 +248,8 @@ function labelForGamepad(gamepadIdString) {
 }
 
 // ── Dynamic view lifecycle ──
-// A PLAYER panel exists iff its slot is non-empty. Reconciled each frame so it
-// stays correct however the slot got claimed/released (button press, PS-hold,
+// A PLAYER panel exists iff its slot is bound. Reconciled each frame so it
+// stays correct however the slot got bound or unbound (button press, PS-hold,
 // hot-plug, reconnect) without threading events through view creation.
 
 const slotsContainer = document.getElementById('slots');
@@ -254,7 +257,7 @@ const slotTemplate = document.getElementById('slot-template');
 const emptyState = document.getElementById('empty-state');
 const views = new Map(); // slotId -> SlotView
 
-function playerNumFor(slot) { return manager.slots.indexOf(slot) + 1; }
+function playerNumFor(slot) { return manager.playerControllerSlots.indexOf(slot) + 1; }
 
 function ensureView(slot) {
   if (views.has(slot.id)) return views.get(slot.id);
@@ -263,7 +266,7 @@ function ensureView(slot) {
   slotsContainer.appendChild(fragment);
   const view = new SlotView(slot, root, playerNumFor(slot));
   views.set(slot.id, view);
-  // Model + gyro: derive the profile from the controller that just claimed.
+  // Model + gyro: derive the profile from the controller the slot was just bound to.
   const idInfo = ControllerRegistry.identifyFromGamepadId(slot.controllerLabel || '');
   const type = idInfo?.controllerProfile || detectControllerType(slot.controllerLabel || '') || 'dualsense';
   view.initOverlay(type).catch((err) => console.error(`[${slot.id}] overlay init failed`, err));
@@ -278,8 +281,8 @@ function disposeView(slot) {
 }
 
 function reconcileViews() {
-  for (const slot of manager.slots) {
-    const shouldShow = slot.state !== 'empty';
+  for (const slot of manager.playerControllerSlots) {
+    const shouldShow = slot.bound;
     if (shouldShow && !views.has(slot.id)) ensureView(slot);
     else if (!shouldShow && views.has(slot.id)) disposeView(slot);
   }
@@ -322,18 +325,18 @@ function escapeHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
 
-// Build the roster: every claimed controller (as PLAYER n) + every pooled,
+// Build the roster: every slotted controller (as PLAYER n) + every pooled,
 // streaming controller (as AVAILABLE). Fan-out (Steam Puck) idle sibling
 // interfaces are hidden — only a streaming interface is a real controller.
 function rosterRows() {
   const rows = [];
-  for (const slot of manager.slots) {
-    if (slot.state === 'empty') continue;
+  for (const slot of manager.playerControllerSlots) {
+    if (!slot.bound) continue;
     const d = slot._hidEntry?.device || null;
     rows.push({
       name: d ? ctrlName(d) : (labelForGamepad(slot.controllerLabel) || 'Controller'),
       vp: d ? vpStr(d) : '—',
-      state: slot.state === 'orphan' ? `PLAYER ${playerNumFor(slot)} (reconnecting)` : `PLAYER ${playerNumFor(slot)}`,
+      state: slot.bound && !slot.connected ? `PLAYER ${playerNumFor(slot)} (reconnecting)` : `PLAYER ${playerNumFor(slot)}`,
       active: slot._hidEntry ? synthActive(slot._hidEntry.synthetic) : false,
       sort: playerNumFor(slot),
     });
@@ -413,12 +416,12 @@ const debugEl = document.getElementById('debug-readout');
 
 function renderDebugStrip(pads) {
   if (!debugEl || debugEl.classList.contains('hidden')) return;
-  const lines = [`slots claimed: ${views.size}/${MAX_PLAYERS}`];
+  const lines = [`slots bound: ${views.size}/${MAX_PLAYERS}`];
   for (const v of views.values()) {
     const s = v.slot;
     const pressed = [];
     if (s.synthetic) for (let b = 0; b < s.synthetic.buttons.length; b++) if (s.synthetic.buttons[b].pressed) pressed.push(b);
-    lines.push(`  Player ${v.playerNum} [${s.state}] ${s.hidDevice?.productName || '?'} pressed=[${pressed.join(',')}]`);
+    lines.push(`  Player ${v.playerNum} [${s.connected ? "connected" : "binding kept"}] ${s.hidDevice?.productName || '?'} pressed=[${pressed.join(',')}]`);
   }
   lines.push(`pool (available): ${manager._hidPool.size}`);
   for (const entry of manager._hidPool.values()) {

@@ -11,11 +11,12 @@
 // site is public. Sounds are synthesized in blade-audio.js.)
 //
 // Players (co-op, up to four, one team score):
-//  - Each gyro controller is a player (ControllerManager, four slots; a press
-//    on a controller seats it). Each calibrates on its own.
+//  - Each gyro controller is a player (ControllerManager, four
+//    PlayerControllerSlots; a press on a controller binds a slot to it). Each
+//    calibrates on its own.
 //  - Each phone that scans the "Phone as controller" QR is a player
-//    (blade-net.js: pairing over the phone-pad relay; blade-pad.html: the
-//    phone's page, Touch or Motion).
+//    (blade-net.js: joining over the phone-pad relay; blade-pad.html: the
+//    phone-as-controller page, Touch or Motion).
 //  - With no controller and no phone, the page itself is the one player:
 //    mouse, touch or this phone's motion (below).
 //  With more than one player they stand in a row, seen from behind, and the
@@ -89,7 +90,7 @@ const MODES = [
   { id: 'endless', name: 'Endless' },
 ];
 const SLOT_IDS = ['p1', 'p2', 'p3', 'p4'];
-const PLAYER_LIGHTBARS = [   // the manager's defaults per seat, put back when we leave
+const PLAYER_LIGHTBARS = [   // the manager's defaults per PlayerControllerSlot, put back when we leave
   { r: 0, g: 64, b: 255 }, { r: 255, g: 0, b: 32 }, { r: 0, g: 200, b: 64 }, { r: 255, g: 0, b: 200 },
 ];
 // The QR's page. A desktop build (file://) can't send a phone to itself, so it uses the site.
@@ -502,7 +503,7 @@ function setPlayerColor(p, i) {
   renderJoin();
 }
 
-/** Who is playing now: seated controllers, then phones; the page itself if nobody else. */
+/** Who is playing now: slotted controllers, then phones; the page itself if nobody else. */
 function syncPlayers() {
   const want = [];
   for (const pad of pads) if (pad.session) want.push({ kind: 'pad', pad });
@@ -550,11 +551,12 @@ function layoutPlayers() {
   if (n === 1 && S.soloView != null) { S.view = S.soloView; S.soloView = null; }
   setView(S.view);
   setPlayerColor(players[0], players[0].colorIdx);   // the colour chip follows player 1
-  manager.autoClaimSuspended = n >= MAX_PLAYERS && !players.some((p) => p.kind === 'local');
+  // A press on a controller binds a slot (its player joins) while there is room.
+  manager.bindPlayerControllerSlotOnPress = !(n >= MAX_PLAYERS && !players.some((p) => p.kind === 'local'));
 }
 
 // ============================================================
-// Controllers (one Pad per manager slot)
+// Controllers (one Pad per PlayerControllerSlot of the manager)
 // ============================================================
 
 const manager = new ControllerManager({ slotIds: SLOT_IDS });
@@ -564,10 +566,10 @@ class Pad {
     this.slot = slot;
     this.index = index;
     this.player = null;
-    this.session = false;     // a gyro controller holds the slot
+    this.session = false;     // the slot is bound to a gyro controller
     this.grip = null;         // fusion orientation in the "point at the screen" pose
     this.yawOffset = 0;
-    this.unitKey = null;
+    this.controllerKey = null;
     // flow: 'safety' | 'bias' | 'point' | 'check' | 'recenter' | 'play'
     this.flow = 'play';
     this.biasStartedAt = 0;
@@ -596,7 +598,7 @@ class Pad {
     slot.on((s, reason, data) => { if (reason === 'hid-report' && data) this.onReport(data); });
   }
 
-  get ready() { return this.slot.state === 'claimed' && !!this.slot.fusion; }
+  get ready() { return this.slot.connected && !!this.slot.fusion; }
   get calibrating() { return this.session && this.flow !== 'play'; }
 
   // HID reports (report rate, not frame rate)
@@ -640,7 +642,7 @@ class Pad {
     }
   }
 }
-const pads = manager.slots.map((slot, i) => new Pad(slot, i));
+const pads = manager.playerControllerSlots.map((slot, i) => new Pad(slot, i));
 const sessionPads = () => pads.filter((p) => p.session);
 const firstPad = () => pads.find((p) => p.session) || null;
 window.__blade = { manager, pads, get players() { return players; }, get state() { return S; }, setInputMode: (m) => setInputMode(m) };   // DevTools
@@ -935,7 +937,7 @@ function finishRecording() {
 // Calibration flow (per controller) + cards
 // ============================================================
 
-function unitKeyOf(pad) {
+function controllerKeyOf(pad) {
   const d = pad.slot.hidDevice;
   if (!d) return null;
   return identityKey({ serialNumber: d.serialNumber || null, vendorId: d.vendorId, productId: d.productId, productName: d.productName });
@@ -972,7 +974,7 @@ function showCard({ step = '', title = '', body = '', meter = null, status = '',
 function hideCard() { ui.card.hidden = true; card.actions.dataset.sig = ''; }
 
 function beginFlow(pad) {
-  pad.unitKey = unitKeyOf(pad);
+  pad.controllerKey = controllerKeyOf(pad);
   if (!S.safetyDone) { pad.flow = 'safety'; return; }
   beginBias(pad);
 }
@@ -991,7 +993,7 @@ function afterBias(pad, reset = true) {
   // Lying still on the table, identity is the true pose, so start the fusion
   // fresh there. After a skip it is in the hand: keep what it has.
   if (reset) pad.slot.fusion?.reset();
-  const saved = pad.unitKey ? loadGrip(pad.unitKey) : null;
+  const saved = pad.controllerKey ? loadGrip(pad.controllerKey) : null;
   if (saved) { pad.grip = saved; pad.flow = 'recenter'; } else { pad.flow = 'point'; }
   pad.touchRise = false;
 }
@@ -1001,7 +1003,7 @@ function capturePointing(pad) {
   const q = fusionQuat(f);
   if (pad.flow === 'point') {
     pad.grip = q;
-    if (pad.unitKey) saveGrip(pad.unitKey, q);
+    if (pad.controllerKey) saveGrip(pad.controllerKey, q);
     pad.yawOffset = recenterYaw(q, q);
     pad.flow = 'check';
   } else {
@@ -1036,7 +1038,7 @@ function renderFlow(now) {
   const local = localMode();
   const solo = playerCount() === 1;
   ui.input.textContent = inputLabel();
-  ui.connect.hidden = !navigator.hid || !pads.some((p) => p.slot.state === 'empty') || (!local && playerCount() >= MAX_PLAYERS);
+  ui.connect.hidden = !navigator.hid || !pads.some((p) => !p.slot.bound) || (!local && playerCount() >= MAX_PLAYERS);
   if (navigator.hid) ui.connect.textContent = sessionPads().length ? 'Add controller' : 'Connect controller';
   ui.inputSeg.hidden = !local || !MOTION_POSSIBLE;
   ui.recenter.hidden = !(solo && (players[0].kind === 'pad' || (local && S.inputMode === 'motion')));
@@ -1284,7 +1286,7 @@ function beginFlowFromMenu(pad = firstPad()) {
   S.modeIdx = 0; ui.mode.textContent = MODES[0].name;
   pad.grip = null;
   pad.flow = 'point';
-  if (pad.unitKey) try { localStorage.removeItem(`blade.grip.${pad.unitKey}`); } catch {}
+  if (pad.controllerKey) try { localStorage.removeItem(`blade.grip.${pad.controllerKey}`); } catch {}
   beginBias(pad);
 }
 function togglePip() {
@@ -1371,8 +1373,8 @@ ui.connect.addEventListener('click', () => {
   audio.unlock(); updateSoundChip();
   const api = window.electronAPI;
   if (api && typeof api.setHeldHidDevices === 'function') { try { api.setHeldHidDevices(manager.heldHidDescriptors()); } catch {} }
-  const free = pads.find((p) => p.slot.state === 'empty');
-  if (!free) { flashHint('Every controller seat is taken.'); return; }
+  const free = pads.find((p) => !p.slot.bound);
+  if (!free) { flashHint('There is no room for another controller.'); return; }
   manager.connectHidForSlot(free.slot.id).catch((err) => flashHint(`Couldn't connect: ${err.message}`, 4000));
 });
 function updateSoundChip() {
@@ -1434,15 +1436,16 @@ let lastFrame = performance.now();
 function syncPads() {
   for (const pad of pads) {
     if (pad.ready && !pad.session) {
-      // A gyro controller just took a seat: start its safety → calibration flow.
+      // A slot was just bound to a gyro controller: start its safety → calibration flow.
       pad.session = true;
       stopRun();
       S.modeIdx = 0; ui.mode.textContent = MODES[0].name;
       if (S.flow === 'results') S.flow = 'play';
       beginFlow(pad);
-      // The manager sets the player colour on claim; put the blade colour back after it.
+      // The manager sets the player colour when it binds the slot; put the blade colour back after it.
       setTimeout(() => { pad.lightbarSent = null; syncLightbar(pad); }, 700);
-    } else if (!pad.ready && pad.session && pad.slot.state !== 'orphan') {
+    } else if (!pad.ready && pad.session && !(pad.slot.bound && !pad.slot.connected)) {
+      // (A slot that keeps its binding while its controller is gone keeps its player.)
       pad.session = false;
       pad.grip = null;
       pad.flow = 'play';
