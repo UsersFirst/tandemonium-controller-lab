@@ -63,6 +63,8 @@ Any report from a connected controller makes it Available. A button press is a r
 | Unavailable, `stopped-reporting` (switched off) | Its first report after it is switched on. A controller that reports continuously sends one without any press. |
 | Unavailable, `disconnected` | It reconnects. A Gamepad API pad may again need a press before the browser shows it. |
 
+**In the desktop app (Electron)** controllers are Available sooner. The app grants itself every WebHID device, so a known controller that is connected at start, or connected later, is read straight away with no pick and no press. A browser page can do that only for devices the person has picked before. The one thing neither can do without a click or press is ask for a device it has never been granted.
+
 Becoming Available does not bind a slot. What happens next depends on the slot:
 
 - **A slot still holds it:** it plays at once for the same player. No press is needed.
