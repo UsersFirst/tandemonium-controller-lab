@@ -100,7 +100,7 @@ const dragOffsets = new Map(); // BrowserWindow.id -> { dx, dy }
 // The renderer's WebHID can't read serial numbers (Chromium blocklists the
 // MAC/serial feature reports), but the MAIN process's HID device events DO
 // carry `serialNumber` — over Bluetooth that's the controller's MAC, a stable
-// per-unit id (and its OUI reveals a spoofed clone). We capture those events
+// per-controller id (and its OUI reveals a spoofed clone). We capture those events
 // into a map and push it to the inventory window. No native module needed
 // (avoids the node-hid/Electron-ABI rebuild); inventory degrades to the
 // Gamepad API if serials don't come through.
@@ -108,7 +108,7 @@ const INVENTORY_VIDS = new Set([0x054c, 0x057e, 0x28de, 0x045e, 0x3537, 0x2dc8, 
 const hidControllers = new Map(); // key -> { vendorId, productId, name, serialNumber, connected }
 
 // Drop XInput slot indices ("01"/"02") and other too-short non-serials so they
-// aren't mistaken for a per-unit id.
+// aren't mistaken for a per-controller id.
 function sanitizeSerial(s) {
   const t = s ? String(s).trim() : '';
   return t.length >= 6 ? t : null;
@@ -136,7 +136,7 @@ function hidControllerList() { return [...hidControllers.values()]; }
 function broadcastHidControllers() {
   const list = hidControllerList();
   // The inventory window and the lobby both render this (the lobby shows each
-  // seat's per-unit serial/MAC — see its Controllers panel).
+  // controller's own serial/MAC — see its Controllers panel).
   for (const w of [inventoryWindow, mainWindow]) {
     if (w && !w.isDestroyed()) w.webContents.send('hid-controllers-snapshot', list);
   }
@@ -537,8 +537,8 @@ app.on('web-contents-created', (_, contents) => {
     broadcastHidControllers();
     if (details.deviceList && details.deviceList.length > 0) {
       if (selectTimeout) { clearTimeout(selectTimeout); selectTimeout = null; }
-      // Shared policy: serials prove which units we already hold, and per-model
-      // counts cover the rest — so two identical pads still pair. The
+      // Shared policy: serials prove which controllers we already hold, and per-model
+      // counts cover the rest — so a second identical pad can still be granted. The
       // already-picked set only breaks ties within a rank.
       const chosen = pickNewHidDevice
         ? pickNewHidDevice(details.deviceList, { held: heldHidDevices, grantedIds: alreadyPicked })

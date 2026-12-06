@@ -11,11 +11,16 @@
 // site is public. Sounds are synthesized in blade-audio.js.)
 //
 // Players (co-op, up to four, one team score):
-//  - Each gyro controller is a player (ControllerManager, four slots; a press
-//    on a controller seats it). Each calibrates on its own.
-//  - Each phone that scans the "Phone as controller" QR is a player
-//    (blade-net.js: pairing over the phone-pad relay; blade-pad.html: the
-//    phone's page, Touch or Motion).
+//  - Each gyro controller is a player (ControllerManager, four
+//    PlayerControllerSlots; a press on a controller binds a slot to it). Each
+//    calibrates on its own.
+//  - A phone that scans the "Phone as controller" QR is an Available phone
+//    controller; pressing Join on it makes it a player, and in Motion that
+//    press also sets straight ahead (blade-net.js: the phone-pad relay;
+//    blade-pad.html: the phone-as-controller page, Touch or Motion).
+//  The players are this page's own (blade-players.js): each Player holds
+//  playerControllerSlots, and a slot is bound to a gyro controller, a phone
+//  controller or the page itself. Input is read per player.
 //  - With no controller and no phone, the page itself is the one player:
 //    mouse, touch or this phone's motion (below).
 //  With more than one player they stand in a row, seen from behind, and the
@@ -59,7 +64,8 @@ import {
   TouchGate, SwipeDetector,
 } from '@usersfirst/controller-core/swing';
 import { BladeAudio } from './blade-audio.js';
-import { COLORS, cssColor, MAX_PLAYERS, STALE_MS, PhoneHost } from './blade-net.js';
+import { COLORS, cssColor, MAX_PLAYERS, STALE_MS, BINDING_GRACE_MS, PhoneHost } from './blade-net.js';
+import { PlayerTable, controllerAvailability, participation } from './blade-players.js';
 import { phoneQuat, motionAim, pointerAim, aimRotation } from './blade-motion.js';
 import '../lib/ui/elements/uf-qr.js';
 
@@ -89,7 +95,7 @@ const MODES = [
   { id: 'endless', name: 'Endless' },
 ];
 const SLOT_IDS = ['p1', 'p2', 'p3', 'p4'];
-const PLAYER_LIGHTBARS = [   // the manager's defaults per seat, put back when we leave
+const PLAYER_LIGHTBARS = [   // the manager's defaults per PlayerControllerSlot, put back when we leave
   { r: 0, g: 64, b: 255 }, { r: 255, g: 0, b: 32 }, { r: 0, g: 200, b: 64 }, { r: 255, g: 0, b: 200 },
 ];
 // The QR's page. A desktop build (file://) can't send a phone to itself, so it uses the site.
@@ -454,14 +460,15 @@ function poseHilt(rig, r) {
 // ============================================================
 
 /**
- * One blade. `kind`: 'local' (the page's own mouse / touch / motion),
- * 'pad' (a gyro controller; `pad` is its Pad) or 'phone' (`seat` on the relay).
+ * One blade. The player holds PlayerControllerSlots (one today; a list, so a
+ * player can later have two controllers), and knows its controllers only
+ * through them. A slot's controller is a Pad (kind 'pad': a gyro controller), a
+ * phone controller (kind 'phone') or the page itself (kind 'local').
  */
 class Player {
-  constructor(kind, { pad = null, seat = 0 } = {}) {
-    this.kind = kind;
-    this.pad = pad;
-    this.seat = seat;
+  constructor() {
+    /** @type {{player: Player, controller: any, binding: {how: string, boundAt: number}|null, connected: boolean}[]} set by the PlayerTable */
+    this.playerControllerSlots = [];
     this.rig = takeRig();
     this.offsetX = 0;
     this.colorIdx = 0;
@@ -475,10 +482,34 @@ class Player {
     /** The wrist in world space (the player's spot in the row added). */
     this.pivot = (r) => { const w = wristAt(r); return { x: w.x + this.offsetX, y: w.y, z: w.z }; };
   }
+
+  /** The controller of one kind among this player's slots, or null. */
+  controllerOfKind(kind) {
+    for (const s of this.playerControllerSlots) if (s.binding && s.controller.kind === kind) return s.controller;
+    return null;
+  }
+  /** Its gyro controller (a Pad), if it has one. */
+  get pad() { return this.controllerOfKind('pad'); }
+  /** Its phone controller, if it has one. */
+  get phone() { return this.controllerOfKind('phone'); }
+  /** Is it played from the page itself? */
+  get local() { return !!this.controllerOfKind('local'); }
 }
 
+/** The page itself as a controller: mouse, touch or this phone's motion. It plays while nobody else does. */
+const screenController = { kind: 'local', presence: 'present', playerControllerSlot: null };
+
+/** Who is playing: a controller joins (its slot is bound) and its player leaves when the slot is unbound. */
+const table = new PlayerTable({
+  max: MAX_PLAYERS,
+  screen: screenController,
+  createPlayer: () => new Player(),
+  onPlayerJoined: (p, controller) => setPlayerColor(p, controller === screenController ? S.localColor : freeColor(p)),
+  onPlayerLeft: (p) => { releaseRig(p.rig); if (p.lit) audio.retract(); },
+  onChange: () => layoutPlayers(),
+});
 /** @type {Player[]} in row order (left to right); index + 1 is the player number */
-let players = [];
+const players = table.players;
 const playerCount = () => players.length;
 
 function freeColor(except = null) {
@@ -493,8 +524,8 @@ function setPlayerColor(p, i) {
   p.rig.glow.material.color.setHex(c.hex);
   p.rig.halo.material.color.setHex(c.hex);
   p.rig.light.color.setHex(c.hex);
-  if (p.kind === 'local') S.localColor = p.colorIdx;
-  if (p.kind === 'pad') syncLightbar(p.pad);
+  if (p.local) S.localColor = p.colorIdx;
+  if (p.pad) syncLightbar(p.pad);
   if (players[0] === p) {
     ui.color.textContent = c.name;
     ui.color.style.borderColor = cssColor(c.hex);
@@ -502,47 +533,16 @@ function setPlayerColor(p, i) {
   renderJoin();
 }
 
-/** Who is playing now: seated controllers, then phones; the page itself if nobody else. */
-function syncPlayers() {
-  const want = [];
-  for (const pad of pads) if (pad.session) want.push({ kind: 'pad', pad });
-  for (const [seat, ph] of phones) if (ph.here) want.push({ kind: 'phone', seat });
-  if (!want.length) want.push({ kind: 'local' });
-
-  const same = (p, w) => p.kind === w.kind && p.pad === (w.pad || null) && p.seat === (w.seat || 0);
-  const next = want.map((w) => players.find((p) => same(p, w)) || null);
-  const changed = next.some((p) => !p) || players.length !== want.length || players.some((p, i) => p !== next[i]);
-  if (!changed) return;
-
-  for (const p of players) if (!next.includes(p)) {
-    releaseRig(p.rig);
-    if (p.lit) audio.retract();
-    if (p.pad) p.pad.player = null;
-  }
-  const result = [];
-  want.forEach((w, i) => {
-    let p = next[i];
-    if (!p) {
-      p = new Player(w.kind, { pad: w.pad || null, seat: w.seat || 0 });
-      if (w.pad) w.pad.player = p;
-      // freeColor looks at everyone already placed or staying.
-      players = [...result, p, ...next.slice(i + 1).filter(Boolean)];
-      setPlayerColor(p, w.kind === 'local' ? S.localColor : freeColor(p));
-    }
-    result.push(p);
-  });
-  players = result;
-  layoutPlayers();
-}
-
+let toldFull = false;
 function layoutPlayers() {
   const n = players.length;
   players.forEach((p, i) => {
     p.offsetX = (i - (n - 1) / 2) * ROW_SPACING;
     p.rig.root.position.x = p.offsetX;
     const number = i + 1;
-    if (p.kind === 'phone' && p.number !== number) phoneHost.send(p.seat, { type: 'welcome', player: number, color: p.colorIdx });
+    const renumbered = p.number !== number;
     p.number = number;
+    if (p.phone && renumbered) tellPhone(p.phone);   // it shows "Player n"
   });
   placeRearCam(n);
   // A team plays seen from behind; back to one player, the view they had returns.
@@ -550,24 +550,33 @@ function layoutPlayers() {
   if (n === 1 && S.soloView != null) { S.view = S.soloView; S.soloView = null; }
   setView(S.view);
   setPlayerColor(players[0], players[0].colorIdx);   // the colour chip follows player 1
-  manager.autoClaimSuspended = n >= MAX_PLAYERS && !players.some((p) => p.kind === 'local');
+  // A press on a controller binds a slot (its player joins) while there is room.
+  manager.bindPlayerControllerSlotOnPress = !table.full;
+  // Available phone controllers show whether Join can work.
+  if (toldFull !== table.full) {
+    toldFull = table.full;
+    for (const ph of phones.values()) if (controllerAvailability(ph) === 'available') tellPhone(ph);
+  }
 }
 
 // ============================================================
-// Controllers (one Pad per manager slot)
+// Controllers (one Pad per PlayerControllerSlot of the manager)
 // ============================================================
 
 const manager = new ControllerManager({ slotIds: SLOT_IDS });
 
 class Pad {
   constructor(slot, index) {
-    this.slot = slot;
+    this.kind = 'pad';
+    /** The manager's PlayerControllerSlot for this controller (controller-core). */
+    this.coreSlot = slot;
     this.index = index;
-    this.player = null;
-    this.session = false;     // a gyro controller holds the slot
+    /** This page's PlayerControllerSlot it is in, or null (blade-players.js). */
+    this.playerControllerSlot = null;
+    this.session = false;     // the slot is bound to a gyro controller
     this.grip = null;         // fusion orientation in the "point at the screen" pose
     this.yawOffset = 0;
-    this.unitKey = null;
+    this.controllerKey = null;
     // flow: 'safety' | 'bias' | 'point' | 'check' | 'recenter' | 'play'
     this.flow = 'play';
     this.biasStartedAt = 0;
@@ -596,13 +605,16 @@ class Pad {
     slot.on((s, reason, data) => { if (reason === 'hid-report' && data) this.onReport(data); });
   }
 
-  get ready() { return this.slot.state === 'claimed' && !!this.slot.fusion; }
+  get ready() { return this.coreSlot.connected && !!this.coreSlot.fusion; }
+  get presence() { return this.coreSlot.connected ? 'present' : 'gone'; }
+  /** The player whose slot it is in, or null. */
+  get player() { return this.playerControllerSlot ? this.playerControllerSlot.player : null; }
   get calibrating() { return this.session && this.flow !== 'play'; }
 
   // HID reports (report rate, not frame rate)
   onReport(data) {
     const now = performance.now();
-    const f = this.slot.fusion;
+    const f = this.coreSlot.fusion;
     if (f) f.yawReturnHalfLife = 0;   // a blade held to one side must stay there
 
     this.lastReportAt = now;
@@ -640,10 +652,10 @@ class Pad {
     }
   }
 }
-const pads = manager.slots.map((slot, i) => new Pad(slot, i));
+const pads = manager.playerControllerSlots.map((slot, i) => new Pad(slot, i));
 const sessionPads = () => pads.filter((p) => p.session);
 const firstPad = () => pads.find((p) => p.session) || null;
-window.__blade = { manager, pads, get players() { return players; }, get state() { return S; }, setInputMode: (m) => setInputMode(m) };   // DevTools
+window.__blade = { manager, pads, table, get phones() { return phones; }, get players() { return players; }, get state() { return S; }, setInputMode: (m) => setInputMode(m) };   // DevTools
 
 function fusionQuat(f) { const o = f.orientation; return { x: o.x, y: o.y, z: o.z, w: o.w }; }
 
@@ -651,27 +663,86 @@ function fusionQuat(f) { const o = f.orientation; return { x: o.x, y: o.y, z: o.
 // Phones (blade-net.js)
 // ============================================================
 
-/** @type {Map<number, {here: boolean, lit: boolean, lastAt: number, pending: {t: number, r: object}[], color: number|null}>} */
+/**
+ * Phone controllers, by the relay's seat number (its connection number for the
+ * phone, 1..4: not a player number). A phone that scanned the QR is here and
+ * Available; it is Slotted once it pressed Join.
+ * @type {Map<number, {kind: 'phone', relaySeat: number, presence: 'present'|'gone', playerControllerSlot: any, lit: boolean, lastAt: number, pending: {t: number, r: object}[], color: number|null}>}
+ */
 const phones = new Map();
+
+/** Tell a phone controller what it is now: Player n, or Available. */
+function tellPhone(ph) {
+  const p = table.playerOf(ph);
+  phoneHost.send(ph.relaySeat, p ? { type: 'welcome', player: p.number, color: p.colorIdx } : { type: 'available', full: table.full });
+}
+
 const phoneHost = new PhoneHost({
-  canJoin: (seat) => players.filter((p) => p.kind !== 'local' && !(p.kind === 'phone' && p.seat === seat)).length < MAX_PLAYERS,
-  onJoin: (seat) => {
-    phones.set(seat, { here: true, lit: false, lastAt: 0, pending: [], color: null });
-    syncPlayers();
-    const p = players.find((q) => q.kind === 'phone' && q.seat === seat);
-    if (p) flashHint(`Player ${p.number} joined with a phone.`);   // layoutPlayers sent it its welcome
+  // Scanned the QR and connected (or came back): present. A new one is Available.
+  onConnected: (relaySeat) => {
+    let ph = phones.get(relaySeat);
+    if (!ph) {
+      ph = { kind: 'phone', relaySeat, presence: 'present', playerControllerSlot: null, lit: false, lastAt: 0, pending: [], color: null };
+      phones.set(relaySeat, ph);
+    }
+    ph.presence = 'present';
+    table.refreshConnected();
+    const p = table.playerOf(ph);
+    tellPhone(ph);   // a slot that kept its binding: the same player, no new Join press
+    if (p) flashHint(`Player ${p.number}'s phone controller is back.`);
     renderJoin();
   },
-  onLeave: (seat) => {
-    const p = players.find((q) => q.kind === 'phone' && q.seat === seat);
-    phones.delete(seat);
-    syncPlayers();
-    if (p) flashHint(`Player ${p.number}'s phone left.`);
-    renderJoin();
-  },
-  onFrame: (seat, f, t) => {
-    const ph = phones.get(seat);
+  // Locked, or left the page: gone for now. Its slot keeps its binding for the grace.
+  onDisconnected: (relaySeat) => {
+    const ph = phones.get(relaySeat);
     if (!ph) return;
+    ph.presence = 'gone';
+    ph.lit = false;
+    ph.pending = [];
+    table.refreshConnected();
+    const p = table.playerOf(ph);
+    if (p) flashHint(`Player ${p.number}'s phone controller disconnected. Its place is kept for ${Math.round(BINDING_GRACE_MS / 1000)} s.`, 3000);
+    renderJoin();
+  },
+  // The grace ran out: unbind its slot (its player leaves) and forget the controller.
+  onGone: (relaySeat) => {
+    const ph = phones.get(relaySeat);
+    if (!ph) return;
+    phones.delete(relaySeat);
+    const p = table.playerOf(ph);
+    if (p) {
+      const n = p.number;
+      table.unbindController(ph, { reason: 'gone' });
+      flashHint(`Player ${n} left.`);
+    }
+    renderJoin();
+  },
+  onControl: (relaySeat, op) => {
+    const ph = phones.get(relaySeat);
+    if (!ph) return;
+    if (op === 'join') {
+      if (table.playerOf(ph)) { tellPhone(ph); return; }   // already slotted: say so again
+      const p = table.joinPlayerWithController(ph, { how: 'press', now: performance.now() });
+      if (!p) { phoneHost.send(relaySeat, { type: 'full' }); return; }   // four players: it stays Available
+      ph.color = null;
+      ph.pending = [];
+      ph.lit = false;
+      flashHint(`Player ${p.number} joined with a phone controller.`);   // layoutPlayers sent it its welcome
+    } else if (op === 'leave') {
+      const p = table.playerOf(ph);
+      if (p) {
+        const n = p.number;
+        table.unbindController(ph, { reason: 'left' });
+        flashHint(`Player ${n} left.`);
+      }
+      tellPhone(ph);   // Available again
+    }
+    renderJoin();
+  },
+  onFrame: (relaySeat, f, t) => {
+    const ph = phones.get(relaySeat);
+    const p = ph ? table.playerOf(ph) : null;
+    if (!p) return;   // an Available phone controller is not game input
     ph.lastAt = t;
     ph.lit = f.lit;
     if (f.valid) {
@@ -680,8 +751,7 @@ const phoneHost = new PhoneHost({
     }
     if (ph.color !== f.color && COLORS[f.color]) {
       ph.color = f.color;
-      const p = players.find((q) => q.kind === 'phone' && q.seat === seat);
-      if (p && p.colorIdx !== f.color) setPlayerColor(p, f.color);
+      if (p.colorIdx !== f.color) setPlayerColor(p, f.color);
     }
   },
   onStatus: () => renderJoin(),
@@ -696,23 +766,32 @@ function openJoin() {
 function closeJoin() { ui.join.hidden = true; }
 function renderJoin() {
   if (ui.join.hidden) return;
-  const others = players.filter((p) => p.kind !== 'local');
-  const full = others.length >= MAX_PLAYERS;
+  const full = table.full;
   const link = phoneHost.link(PAD_PAGE);
   if (ui.joinQr.value !== link) ui.joinQr.value = link;
-  ui.joinQr.hidden = full || !link;
+  ui.joinQr.hidden = !link;
   const st = phoneHost.status;
-  ui.joinText.textContent = full
-    ? `Full: ${MAX_PLAYERS} players.`
-    : st === 'open' ? `Scan with a phone camera to join. Up to ${MAX_PLAYERS} players, phones and controllers together; everyone scores for the team.`
-      : st === 'retrying' ? 'Can’t reach the phone relay. Retrying…' : 'Connecting…';
-  ui.joinPlayers.replaceChildren(...players.map((p) => {
+  ui.joinText.textContent = st === 'retrying' ? 'Can’t reach the phone relay. Retrying…'
+    : st !== 'open' ? 'Connecting…'
+      : full ? 'The game has four players. A phone that scans now waits as an Available phone controller.'
+        : `Scan with a phone camera, then press Join on the phone. Up to ${MAX_PLAYERS} players, phone controllers and other controllers together; everyone scores for the team.`;
+  const row = (hex, text) => {
     const li = document.createElement('li');
     const sw = document.createElement('i');
-    sw.style.background = cssColor(COLORS[p.colorIdx].hex);
-    li.append(sw, `Player ${p.number}: ${p.kind === 'phone' ? 'phone' : p.kind === 'pad' ? (p.pad.slot.hidDevice?.productName || 'controller') : 'this screen'}`);
+    if (hex == null) sw.className = 'none'; else sw.style.background = cssColor(hex);
+    li.append(sw, text);
     return li;
-  }));
+  };
+  // Players (their controllers are Slotted), then the phone controllers that are Available.
+  const rows = players.map((p) => {
+    const name = p.phone ? 'phone controller' : p.pad ? (p.pad.coreSlot.hidDevice?.productName || 'controller') : 'this screen';
+    const state = p.local ? '' : participation(p) === 'waiting' ? ' · reconnecting' : ' · Slotted';
+    return row(COLORS[p.colorIdx].hex, `Player ${p.number}: ${name}${state}`);
+  });
+  for (const ph of phones.values()) {
+    if (controllerAvailability(ph) === 'available') rows.push(row(null, full ? 'Phone controller · Available · the game has four players' : 'Phone controller · Available · press Join on the phone'));
+  }
+  ui.joinPlayers.replaceChildren(...rows);
 }
 
 // ============================================================
@@ -846,8 +925,9 @@ function onHit(p, t, qA, qB) {
   p.hits++;
   S.score += 10 * (1 + Math.floor(S.combo / 5));
   audio.hit();
-  if (p.kind === 'pad') rumble(p.pad, 0.35, 0.9, 70);
-  if (p.kind === 'phone') phoneHost.send(p.seat, { type: 'hit' });
+  // Feedback goes to the player's controllers that can do it.
+  if (p.pad) rumble(p.pad, 0.35, 0.9, 70);
+  if (p.phone) phoneHost.send(p.phone.relaySeat, { type: 'hit' });
 }
 
 function onMiss() {
@@ -863,14 +943,14 @@ function onMiss() {
 // ============================================================
 
 function rumble(pad, strong, weak, ms) {
-  const d = pad.slot.driver;
+  const d = pad.coreSlot.driver;
   if (!d || typeof d.setRumble !== 'function') return;
-  pad.slot.fusion?.suppressCalibrationFor?.(ms + 80);
+  pad.coreSlot.fusion?.suppressCalibrationFor?.(ms + 80);
   d.setRumble(strong, weak, ms).catch?.(() => {});
 }
 
 function syncLightbar(pad) {
-  const d = pad.slot.driver;
+  const d = pad.coreSlot.driver;
   if (!d || typeof d.setPlayerFeedback !== 'function' || !pad.player) return;
   const c = new THREE.Color(COLORS[pad.player.colorIdx].hex);
   const lb = { r: Math.round(c.r * 255), g: Math.round(c.g * 255), b: Math.round(c.b * 255) };
@@ -882,7 +962,7 @@ function syncLightbar(pad) {
 
 function resetFeedback() {
   for (const pad of pads) {
-    const d = pad.slot.driver;
+    const d = pad.coreSlot.driver;
     if (!d) continue;
     try { d.setRumble?.(0, 0, 10); } catch {}
     try { d.setPlayerFeedback?.({ lightbar: PLAYER_LIGHTBARS[pad.index] }); } catch {}
@@ -892,7 +972,7 @@ function resetFeedback() {
 window.addEventListener('pagehide', resetFeedback);
 window.addEventListener('beforeunload', resetFeedback);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) for (const pad of pads) { try { pad.slot.driver?.setRumble?.(0, 0, 10); } catch {} }
+  if (document.hidden) for (const pad of pads) { try { pad.coreSlot.driver?.setRumble?.(0, 0, 10); } catch {} }
 });
 
 // ============================================================
@@ -901,8 +981,8 @@ document.addEventListener('visibilitychange', () => {
 
 function startRecording() {
   const pad = firstPad();
-  if (!pad || !pad.slot.driver) { flashHint('Connect a controller to record a trace.'); return; }
-  S.recording = { pad, startedAt: performance.now(), samples: [], gyroScale: null, accelScale: null, conn: pad.slot.driver.connectionType };
+  if (!pad || !pad.coreSlot.driver) { flashHint('Connect a controller to record a trace.'); return; }
+  S.recording = { pad, startedAt: performance.now(), samples: [], gyroScale: null, accelScale: null, conn: pad.coreSlot.driver.connectionType };
   flashHint('Recording 10 s: put the pad down for 2 s, then pick it up and swing.', 3000);
 }
 function recordSample(data, now) {
@@ -935,8 +1015,8 @@ function finishRecording() {
 // Calibration flow (per controller) + cards
 // ============================================================
 
-function unitKeyOf(pad) {
-  const d = pad.slot.hidDevice;
+function controllerKeyOf(pad) {
+  const d = pad.coreSlot.hidDevice;
   if (!d) return null;
   return identityKey({ serialNumber: d.serialNumber || null, vendorId: d.vendorId, productId: d.productId, productName: d.productName });
 }
@@ -972,7 +1052,7 @@ function showCard({ step = '', title = '', body = '', meter = null, status = '',
 function hideCard() { ui.card.hidden = true; card.actions.dataset.sig = ''; }
 
 function beginFlow(pad) {
-  pad.unitKey = unitKeyOf(pad);
+  pad.controllerKey = controllerKeyOf(pad);
   if (!S.safetyDone) { pad.flow = 'safety'; return; }
   beginBias(pad);
 }
@@ -984,24 +1064,24 @@ function safetyDone() {
 function beginBias(pad) {
   pad.flow = 'bias';
   pad.biasStartedAt = performance.now();
-  pad.slot.startGyroCalibration();
+  pad.coreSlot.startGyroCalibration();
   pad.wasCalibrating = true;
 }
 function afterBias(pad, reset = true) {
   // Lying still on the table, identity is the true pose, so start the fusion
   // fresh there. After a skip it is in the hand: keep what it has.
-  if (reset) pad.slot.fusion?.reset();
-  const saved = pad.unitKey ? loadGrip(pad.unitKey) : null;
+  if (reset) pad.coreSlot.fusion?.reset();
+  const saved = pad.controllerKey ? loadGrip(pad.controllerKey) : null;
   if (saved) { pad.grip = saved; pad.flow = 'recenter'; } else { pad.flow = 'point'; }
   pad.touchRise = false;
 }
 function capturePointing(pad) {
-  const f = pad.slot.fusion;
+  const f = pad.coreSlot.fusion;
   if (!f) return;
   const q = fusionQuat(f);
   if (pad.flow === 'point') {
     pad.grip = q;
-    if (pad.unitKey) saveGrip(pad.unitKey, q);
+    if (pad.controllerKey) saveGrip(pad.controllerKey, q);
     pad.yawOffset = recenterYaw(q, q);
     pad.flow = 'check';
   } else {
@@ -1013,8 +1093,8 @@ function capturePointing(pad) {
   pad.pending.length = 0;
 }
 function recenterNow(pad) {
-  if (!pad || !pad.grip || !pad.slot.fusion) return;
-  pad.yawOffset = recenterYaw(fusionQuat(pad.slot.fusion), pad.grip);
+  if (!pad || !pad.grip || !pad.coreSlot.fusion) return;
+  pad.yawOffset = recenterYaw(fusionQuat(pad.coreSlot.fusion), pad.grip);
   pad.recenteredAt = performance.now();
   pad.restYaw = null;
   pad.pending.length = 0;
@@ -1024,10 +1104,10 @@ function recenterNow(pad) {
 function inputLabel() {
   if (playerCount() > 1) return `${playerCount()} players · co-op`;
   const p = players[0];
-  if (p.kind === 'phone') return 'Phone controller';
-  if (p.kind === 'pad') {
-    const conn = p.pad.slot.driver?.connectionType;
-    return `${p.pad.slot.hidDevice?.productName || 'Controller'}${conn ? ` · ${conn === 'bluetooth' ? 'Bluetooth' : 'USB'}` : ''}`;
+  if (p.phone) return 'Phone controller';
+  if (p.pad) {
+    const conn = p.pad.coreSlot.driver?.connectionType;
+    return `${p.pad.coreSlot.hidDevice?.productName || 'Controller'}${conn ? ` · ${conn === 'bluetooth' ? 'Bluetooth' : 'USB'}` : ''}`;
   }
   return S.inputMode === 'motion' ? 'Motion' : COARSE ? 'Touch' : 'Mouse (no controller)';
 }
@@ -1036,11 +1116,11 @@ function renderFlow(now) {
   const local = localMode();
   const solo = playerCount() === 1;
   ui.input.textContent = inputLabel();
-  ui.connect.hidden = !navigator.hid || !pads.some((p) => p.slot.state === 'empty') || (!local && playerCount() >= MAX_PLAYERS);
+  ui.connect.hidden = !navigator.hid || !pads.some((p) => !p.coreSlot.bound) || (!local && playerCount() >= MAX_PLAYERS);
   if (navigator.hid) ui.connect.textContent = sessionPads().length ? 'Add controller' : 'Connect controller';
   ui.inputSeg.hidden = !local || !MOTION_POSSIBLE;
-  ui.recenter.hidden = !(solo && (players[0].kind === 'pad' || (local && S.inputMode === 'motion')));
-  ui.color.hidden = !solo || players[0].kind === 'phone';
+  ui.recenter.hidden = !(solo && (players[0].pad || (local && S.inputMode === 'motion')));
+  ui.color.hidden = !solo || !!players[0].phone;
 
   const pad = pads.find((p) => p.calibrating);
   if (S.flow === 'results') { renderResults(); return; }
@@ -1066,7 +1146,7 @@ function renderFlow(now) {
 
 function renderCalibration(pad, now) {
   const who = playerCount() > 1 && pad.player ? `Player ${pad.player.number} · ` : '';
-  const conn = pad.slot.driver?.connectionType;
+  const conn = pad.coreSlot.driver?.connectionType;
   switch (pad.flow) {
     case 'safety':
       showCard({
@@ -1078,7 +1158,7 @@ function renderCalibration(pad, now) {
       });
       break;
     case 'bias': {
-      const f = pad.slot.fusion;
+      const f = pad.coreSlot.fusion;
       const win = pad.gyroWindow.slice(-60);
       const mean = win.reduce((a, b) => a + b, 0) / Math.max(1, win.length);
       const quiet = win.length > 20 && mean < 2.5;
@@ -1090,7 +1170,7 @@ function renderCalibration(pad, now) {
         meter: Math.min(1, elapsed / (conn === 'bluetooth' ? 2.6 : 1.8)),
         status: !f ? 'Waiting for the gyro…' : quiet ? `Quiet (${mean.toFixed(1)}°/s)` : `Not quiet yet (${mean.toFixed(1)}°/s): let go of it`,
         statusKind: quiet ? 'ok' : 'bad',
-        actions: [{ label: 'Skip', ghost: true, run: () => { pad.slot.fusion?.cancelCalibration(); afterBias(pad, false); } }],
+        actions: [{ label: 'Skip', ghost: true, run: () => { pad.coreSlot.fusion?.cancelCalibration(); afterBias(pad, false); } }],
         keys: '✕ skip (keeps the current gyro zero)',
       });
       if (f && pad.wasCalibrating && !f.calibrating) { pad.wasCalibrating = false; afterBias(pad); }
@@ -1229,7 +1309,7 @@ function flashHint(text, ms = 2200) { ui.hint.textContent = text; _hintUntil = p
 // ============================================================
 
 /** The page's own input is the player (no controller, no phone). */
-function localMode() { return players.length === 1 && players[0].kind === 'local'; }
+function localMode() { return players.length === 1 && players[0].local; }
 
 function confirmAction(pad = null) {
   if (S.flow === 'results') { startRun(); return; }
@@ -1237,7 +1317,7 @@ function confirmAction(pad = null) {
   if (!p) return;
   switch (p.flow) {
     case 'safety': safetyDone(); break;
-    case 'bias': p.slot.fusion?.cancelCalibration(); afterBias(p, false); break;
+    case 'bias': p.coreSlot.fusion?.cancelCalibration(); afterBias(p, false); break;
     case 'point': case 'recenter': capturePointing(p); break;
     case 'check': p.flow = 'play'; break;
   }
@@ -1250,7 +1330,7 @@ function backAction(pad = null) {
 
 function readButtons(pad, gamepads, now) {
   if (!pad.session) { pad.prev = []; pad.r2 = false; return; }
-  const gp = pad.slot.effectiveGamepad(gamepads);
+  const gp = pad.coreSlot.effectiveGamepad(gamepads);
   if (!gp) return;
   const pressed = gp.buttons.map((b) => !!(b && (b.pressed || (b.value || 0) > 0.5)));
   const edge = (i) => pressed[i] && !pad.prev[i];
@@ -1284,7 +1364,7 @@ function beginFlowFromMenu(pad = firstPad()) {
   S.modeIdx = 0; ui.mode.textContent = MODES[0].name;
   pad.grip = null;
   pad.flow = 'point';
-  if (pad.unitKey) try { localStorage.removeItem(`blade.grip.${pad.unitKey}`); } catch {}
+  if (pad.controllerKey) try { localStorage.removeItem(`blade.grip.${pad.controllerKey}`); } catch {}
   beginBias(pad);
 }
 function togglePip() {
@@ -1371,9 +1451,9 @@ ui.connect.addEventListener('click', () => {
   audio.unlock(); updateSoundChip();
   const api = window.electronAPI;
   if (api && typeof api.setHeldHidDevices === 'function') { try { api.setHeldHidDevices(manager.heldHidDescriptors()); } catch {} }
-  const free = pads.find((p) => p.slot.state === 'empty');
-  if (!free) { flashHint('Every controller seat is taken.'); return; }
-  manager.connectHidForSlot(free.slot.id).catch((err) => flashHint(`Couldn't connect: ${err.message}`, 4000));
+  const free = pads.find((p) => !p.coreSlot.bound);
+  if (!free) { flashHint('There is no room for another controller.'); return; }
+  manager.connectHidForSlot(free.coreSlot.id).catch((err) => flashHint(`Couldn't connect: ${err.message}`, 4000));
 });
 function updateSoundChip() {
   const on = audio.ready;
@@ -1405,19 +1485,19 @@ function renderDebug(now) {
   if (!S.debug || now - _debugAt < 120) return;
   _debugAt = now;
   const p0 = players[0];
-  const pad = p0.kind === 'pad' ? p0.pad : null;
-  const f = pad?.slot.fusion;
+  const pad = p0.pad;
+  const f = pad?.coreSlot.fusion;
   const hp = headingPitch(p0.lastR);
   const deg = THREE.MathUtils.radToDeg;
   const lines = [
-    `input      ${pad ? `${pad.slot.hidDevice?.productName || '?'} (${pad.slot.driver?.connectionType || '?'})` : p0.kind}   players ${playerCount()}`,
+    `input      ${pad ? `${pad.coreSlot.hidDevice?.productName || '?'} (${pad.coreSlot.driver?.connectionType || '?'})` : p0.phone ? 'phone controller' : 'this screen'}   players ${playerCount()}`,
     `flow       ${S.flow}${pad ? ` · pad ${pad.flow}` : ''}${f?.calibrating ? ' · gyro calibrating' : ''}`,
     `heading    ${deg(hp.yaw).toFixed(1)}°   pitch ${deg(hp.pitch).toFixed(1)}°`,
     `gyro       ${pad ? pad.gyroDps.toFixed(1) : '-'} °/s   swing ${p0.speed.toFixed(1)} rad/s`,
     `reports    ${pad ? pad.reportTimes.length : '-'} Hz   age ${pad?.lastReportAt ? (now - pad.lastReportAt).toFixed(1) : '-'} ms`,
     `drift      ${pad ? pad.driftDegPerMin.toFixed(2) : '-'} °/min at rest   recentered ${pad?.recenteredAt ? ((now - pad.recenteredAt) / 1000).toFixed(0) + ' s ago' : 'never'}`,
     `bias       ${f ? `${f.bias.x.toFixed(1)}, ${f.bias.y.toFixed(1)}, ${f.bias.z.toFixed(1)} raw` : '-'}`,
-    `phones     ${phones.size}   relay ${phoneHost.status}${phoneHost.code ? ` · ${phoneHost.code}` : ''}`,
+    `phones     ${phones.size} (${[...phones.values()].filter((ph) => controllerAvailability(ph) === 'available').length} available)   relay ${phoneHost.status}${phoneHost.code ? ` · ${phoneHost.code}` : ''}`,
     `targets    ${targets.length}   hits ${S.hits}   missed ${S.misses}`,
     `${S.recording ? `REC ${((now - S.recording.startedAt) / 1000).toFixed(1)} s  ${S.recording.samples.length} samples` : 'T: record a 10 s IMU trace'}`,
   ];
@@ -1434,34 +1514,46 @@ let lastFrame = performance.now();
 function syncPads() {
   for (const pad of pads) {
     if (pad.ready && !pad.session) {
-      // A gyro controller just took a seat: start its safety → calibration flow.
+      // The manager just bound a slot to a gyro controller (a press): its player joins here.
+      if (!table.joinPlayerWithController(pad, { how: 'press', now: performance.now() })) {
+        // Four players already: unbind the manager's slot, so the controller stays Available.
+        manager.unbindPlayerControllerSlot(pad.coreSlot, { reason: 'game' });
+        flashHint('The game has four players.');
+        continue;
+      }
+      // Start its safety → calibration flow.
       pad.session = true;
       stopRun();
       S.modeIdx = 0; ui.mode.textContent = MODES[0].name;
       if (S.flow === 'results') S.flow = 'play';
       beginFlow(pad);
-      // The manager sets the player colour on claim; put the blade colour back after it.
+      // The manager sets the player colour when it binds the slot; put the blade colour back after it.
       setTimeout(() => { pad.lightbarSent = null; syncLightbar(pad); }, 700);
-    } else if (!pad.ready && pad.session && pad.slot.state !== 'orphan') {
+    } else if (!pad.ready && pad.session && !(pad.coreSlot.bound && !pad.coreSlot.connected)) {
+      // The manager unbound the slot: unbind ours, and its player leaves.
+      // (A slot that keeps its binding while its controller is gone keeps its player.)
       pad.session = false;
       pad.grip = null;
       pad.flow = 'play';
       pad.pending.length = 0;
-      if (!pads.some((p) => p.session) && !phones.size) stopRun();
+      table.unbindController(pad, { reason: 'gone' });
+      if (!table.count) stopRun();
     }
   }
+  // A controller that is gone for now: its slot keeps its binding, not connected.
+  if (table.refreshConnected()) renderJoin();
 }
 
-/** This frame's held rotation for a player, the samples since the last frame, and whether it wants light. */
-function readPlayer(p, now, dt) {
+/** This frame's held rotation from one of a player's controllers, the samples since the last frame, and whether it wants light. */
+function readController(c, p, now, dt) {
   const latch = S.lightMode === 'latch';
-  if (p.kind === 'local') {
+  if (c.kind === 'local') {
     const r = S.inputMode === 'motion' && S.motion.grip && S.motion.q ? motionRotation() : mouseRotation();
     const want = (latch ? pointerLatch.on : S.mouse.down) || S.spaceLit;
     return { r, samples: [{ t: p.lastT || now - dt * 1000, r: p.lastR }, { t: now, r }], want, canLight: S.flow === 'play' };
   }
-  if (p.kind === 'pad') {
-    const pad = p.pad;
+  if (c.kind === 'pad') {
+    const pad = c;
     let r, samples;
     if (pad.grip && pad.pending.length) {
       samples = [{ t: p.lastT || pad.pending[0].t, r: p.lastR }, ...pad.pending];
@@ -1475,15 +1567,29 @@ function readPlayer(p, now, dt) {
     const want = (latch ? pad.latch.on : pad.gate.on) || pad.r2 || S.spaceLit || pad.flow === 'check';
     return { r, samples, want, canLight: S.flow === 'play' && (pad.flow === 'play' || pad.flow === 'check') };
   }
-  const ph = phones.get(p.seat);
+  const ph = c;   // a phone controller
   let r = p.lastR, samples = [];
-  if (ph && ph.pending.length) {
+  if (ph.pending.length) {
     samples = [{ t: p.lastT || ph.pending[0].t, r: p.lastR }, ...ph.pending];
     r = ph.pending[ph.pending.length - 1].r;
     ph.pending = [];
   }
-  const want = !!ph && ph.lit && now - ph.lastAt < STALE_MS;
+  const want = ph.presence === 'present' && ph.lit && now - ph.lastAt < STALE_MS;
   return { r, samples, want, canLight: S.flow === 'play' };
+}
+
+/**
+ * Input is read per player, from the controllers in its slots. With several,
+ * the one that moved last swings the blade (a player has one today).
+ */
+function readPlayer(p, now, dt) {
+  let best = null;
+  for (const slot of p.playerControllerSlots) {
+    if (!slot.binding) continue;
+    const input = readController(slot.controller, p, now, dt);
+    if (!best || (input.samples.length && !best.samples.length)) best = input;
+  }
+  return best || { r: p.lastR, samples: [], want: false, canLight: false };
 }
 
 function frame() {
@@ -1494,7 +1600,6 @@ function frame() {
   const gamepads = (navigator.getGamepads && navigator.getGamepads()) || [];
   manager.ingestFrame(gamepads, now);
   syncPads();
-  syncPlayers();
   for (const pad of pads) readButtons(pad, gamepads, now);
 
   // Touch confirms a controller's calibration steps.
@@ -1522,7 +1627,7 @@ function frame() {
     }
     p.speed = THREE.MathUtils.lerp(p.speed, speed, speed > p.speed ? 0.6 : 0.15);
 
-    if (S.flow === 'play' && (p.kind !== 'pad' || p.pad.flow === 'play')) processHits(p, samples);
+    if (S.flow === 'play' && (!p.pad || p.pad.flow === 'play')) processHits(p, samples);
     p.lastR = r;
     p.lastT = samples.length ? samples[samples.length - 1].t : now;
 
@@ -1531,7 +1636,7 @@ function frame() {
     p.rig.bladeGroup.visible = p.extension > 0.001;
     p.rig.bladeGroup.scale.set(1, 1, Math.max(0.001, p.extension));
     p.rig.light.intensity = 2.2 * p.extension;
-    if (p.kind === 'pad') updateDrift(p.pad, now, r);
+    if (p.pad) updateDrift(p.pad, now, r);
     maxExt = Math.max(maxExt, p.extension);
     maxSpeed = Math.max(maxSpeed, p.speed);
   }
@@ -1589,20 +1694,24 @@ function renderHud(now) {
   if (now < _hintUntil) return;
   const local = localMode();
   const room = manager.presentablePoolEntries().length && playerCount() < MAX_PLAYERS;
+  const phoneWaiting = !table.full && [...phones.values()].some((ph) => controllerAvailability(ph) === 'available');
   let h;
   if (playerCount() > 1) {
     h = room ? 'Controller found: press ✕ on it to join · ' : '';
+    if (phoneWaiting) h += 'Phone controller connected: press Join on the phone · ';
     h += 'Co-op: everyone swings at the same targets, one team score · M mode · Phone as controller (Q) adds players';
   } else if (local && room) {
     h = 'Controller found: press ✕ on it to start';
-  } else if (players[0].kind === 'phone') {
-    h = 'Playing from a phone · M mode · Phone as controller (Q) adds players · press ✕ on a controller to join';
+  } else if (local && phoneWaiting) {
+    h = 'Phone controller connected: press Join on the phone to play';
+  } else if (players[0].phone) {
+    h = 'Playing with a phone controller · M mode · Phone as controller (Q) adds players · press ✕ on a controller to join';
   } else if (local && S.inputMode === 'motion') {
     h = (S.lightMode === 'latch' ? 'Tap to light, tap again to put it out' : 'Hold anywhere to light') + ' · tilt the phone like a wheel to swing · Recenter: point ahead and tap it · tap the chips for view, mode and colour';
   } else if (local && COARSE) {
     h = (S.lightMode === 'latch' ? 'Tap to light, tap again to put it out' : 'Hold anywhere to light') + ' · drag to swing · tap the chips for view, mode and colour';
   } else if (local) {
-    h = 'No controller: move the mouse to aim, ' + (S.lightMode === 'latch' ? 'click to light, click again to put it out,' : 'hold the button') + ' or press Space to light the blade · Connect a DualSense, or use your phone (Q) · V view · M mode · P inset · I hilt · L light · H readout';
+    h = 'No controller: move the mouse to aim, ' + (S.lightMode === 'latch' ? 'click to light, click again to put it out,' : 'hold the button') + ' or press Space to light the blade · Connect a DualSense, or use a phone as controller (Q) · V view · M mode · P inset · I hilt · L light · H readout';
   } else if (!pads.some((p) => p.calibrating)) {
     h = (S.lightMode === 'latch' ? 'Tap the touchpad to light, tap again to put it out' : 'Touch the touchpad to light') + ' · swipe for colour · D-pad ←→ view, ↑↓ mode · hold Options: recenter · □ inset · L1 hilt · R1 light · △ readout · Create: calibrate';
   } else {
@@ -1698,7 +1807,7 @@ function motionRotation() {
 // ============================================================
 
 async function boot() {
-  syncPlayers();
+  table.start();   // with no controller yet, the page itself is the one player
   setView(0);
   setShowHilt(S.showHilt);
   ui.hilt.addEventListener('click', () => setShowHilt(!S.showHilt));
@@ -1712,7 +1821,7 @@ async function boot() {
   for (const b of ui.inputSeg.querySelectorAll('button')) b.addEventListener('click', () => setInputMode(b.dataset.mode));
   ui.recenter.addEventListener('click', () => {
     const p0 = players[0];
-    if (p0.kind === 'pad') recenterNow(p0.pad);
+    if (p0.pad) recenterNow(p0.pad);
     else if (S.motion.q) { setMotionAhead(); flashHint('Recentered: straight ahead is where the phone points now.'); }
   });
   renderInputSeg();
@@ -1723,7 +1832,8 @@ async function boot() {
     renderInputSeg();
   }
   ui.mode.textContent = MODES[0].name;
-  // A reload keeps the phones: if this tab already had a room, open it again.
+  // A reload keeps the room: if this tab already had one, open it again. Phones that
+  // had joined ask to join again when they hear from this page (no new press).
   if (sessionStorage.getItem('blade.room')) phoneHost.connect();
   if (navigator.hid) {
     await manager.autoPoolApprovedHid().catch(() => {});

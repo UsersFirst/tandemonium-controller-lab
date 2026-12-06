@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Energy Blade · Phone controller</title>
+<title>Energy Blade · Phone as controller</title>
 <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./lib/ui/tokens.css">
 <style>
@@ -46,20 +46,37 @@
   #pad .small { margin-top: var(--uf-space-2); font-size: var(--uf-size-sm); color: var(--uf-color-fg-muted); line-height: 1.45; }
   #dot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; pointer-events: none; background: var(--_blade, var(--uf-color-accent)); }
   #dot[hidden] { display: none; }
+  #pad[hidden] { display: none; }
+  /* Join: one big button where the pad will be. */
+  #join {
+    flex: 1; min-height: 0; display: grid; place-items: center; align-content: center; gap: var(--uf-space-2); text-align: center;
+    border-radius: var(--uf-radius-lg); border: 2px solid var(--uf-color-accent-line); background: var(--uf-color-accent-soft);
+    padding: var(--uf-space-4); touch-action: manipulation;
+  }
+  #join[hidden] { display: none; }
+  #join:disabled { border-color: var(--uf-color-line-soft); background: var(--uf-color-surface); color: var(--uf-color-fg-muted); cursor: default; }
+  #join .big { font-size: var(--uf-size-xl); font-weight: 650; line-height: 1.2; }
+  #join .small { font-size: var(--uf-size-sm); color: var(--uf-color-fg-muted); line-height: 1.45; }
+  #leave { margin-left: auto; }
   #msg { font-size: var(--uf-size-sm); color: var(--uf-color-fg-muted); text-align: center; min-height: 1.3em; }
 </style>
 </head>
 <body>
 <header>
-  <div class="title"><b>Energy Blade</b> · phone</div>
+  <div class="title"><b>Energy Blade</b> · phone as controller</div>
   <div id="status">Connecting…</div>
 </header>
 <div class="row">
   <button id="color" type="button"><i></i><span>Cyan</span></button>
   <span class="seg" id="input-seg"><button type="button" data-mode="touch">Touch</button><button type="button" data-mode="motion">Motion</button></span>
   <button id="ahead" type="button" hidden>Set straight ahead</button>
+  <button id="leave" type="button" hidden>Leave</button>
 </div>
-<div id="pad">
+<button id="join" type="button" disabled>
+  <span class="big" id="join-big">Connecting…</span>
+  <span class="small" id="join-small"></span>
+</button>
+<div id="pad" hidden>
   <div>
     <div class="big" id="pad-big">Hold to light</div>
     <div class="small" id="pad-small">Hold a finger here to light your blade. Drag to swing it.</div>
