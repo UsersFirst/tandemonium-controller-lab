@@ -52,15 +52,26 @@ Controller state and slot existence are independent, because they belong to diff
 | `stopped-reporting` | Still attached to the computer, but its reports stopped: switched off or asleep. Only controllers that report continuously can be caught this way. |
 | `disconnected` | The browser told us the device is gone. |
 
+### Two timers
+
+| Timer | Decides | Setting |
+|---|---|---|
+| **Detection** | An Available controller becomes Unavailable after this long without a report. Only for controllers that report continuously; a disconnect the browser reports is immediate. | `controllerUnavailableAfterMs` (4000) |
+| **Slot kept** | A slot is unbound after its controller has been Unavailable this long. | `unbindPlayerControllerSlotAfterUnavailableMs` (see *PlayerControllerSlot*) |
+
+During the detection time a controller may already be switched off and we can't know yet. That is not a third state: the controller is Available until we decide otherwise. A game that wants to react sooner reads `controller.msSinceLastReport` (for example, to dim a blade after half a second of nothing).
+
+**Keyboard and mouse** are one kind of controller. They never report as disconnected, so they are always Available.
+
 **Before a controller exists.** A device the browser hasn't shown us is not a controller yet: WebHID needs the person to pick the device once, and a Gamepad API pad appears only after its first button press. The interface asks for that with the word **connect** ("Connect a controller"). "Pair" is kept for real Bluetooth and Steam Puck radio pairing.
 
-**Recognising the same controller.** A slot remembers its controller's identity, so the controller is recognised when it is Available again. A browser can't always tell two identical controllers apart (WebHID gives no serial number). When it can't, the first of them to return takes the first waiting slot.
+**Recognising the same controller.** A slot remembers its controller's identity, so the controller is recognised when it is Available again. A browser can't always tell two identical controllers apart (WebHID gives no serial number). When it can't, the first of them to return takes the first waiting slot, so two players with identical controllers that both drop could come back swapped. This is a known limit and a rare case.
 
 **"Active" is a different thing.** In a controller list, `active` and the "in use now" dot mean "has had input in the last second". An Available controller with no slot can be active.
 
 ## PlayerControllerSlot
 
-A slot holds: its player, its controller, when it was bound, how (`'press'`, `'qr'`, `'code'`), and optionally a **position**.
+A slot holds: its player, its controller, when it was bound, and how (`'press'`, `'qr'`, `'code'`).
 
 **Bind slot** creates it: `bindPlayerControllerSlot(player, controller)`.
 
@@ -86,13 +97,12 @@ One setting: `unbindPlayerControllerSlotAfterUnavailableMs`.
 
 A controller that becomes Available after its slot was unbound is Available with no slot. It needs a press to bind a new one.
 
-### Position
+### Position belongs to the game
 
-The lab has slots. A game may give each slot a **position** and name it: Captain and Stoker in Tandemonium, a place in the row in Energy Blade. The lab stores the position and shows it; only the game knows what it means.
+The lab has slots and nothing more. A **position** (Captain and Stoker in Tandemonium, a place in the row in Energy Blade) is the game's own attribute of its own entities. The lab doesn't store it or know what it means.
 
-- A controller list says "slots" and SLOTTED by default ("2 of 4 slots taken"). A game with positions supplies its word ("2 of 2 seats taken", SEATED).
+- A controller list says "slots" and SLOTTED by default ("2 of 4 slots taken"). A game with positions passes its own labels to the list ("2 of 2 seats taken", SEATED, "Captain").
 - How many slots can exist is a limit the game sets (`maxPlayerControllerSlots`). There are no empty slots waiting.
-- Changing position (a Tandemonium player moving from Captain to Stoker) changes the slot's position. It is not an unbind.
 
 ## Player
 
@@ -157,17 +167,19 @@ On a TV, **Join** makes the player and binds its slot in one step. In a Discord 
 | Name | What it does |
 |---|---|
 | `controller.available` | `true` or `false`. |
+| `controller.msSinceLastReport` | Time since its last report. |
 | `controller.unavailableBecause` | `'never-reported'`, `'stopped-reporting'`, `'disconnected'`, or `null` while Available. |
 | `mgr.controllers()` | Every Available controller, and every Unavailable one a slot holds. |
 | `mgr.players` | The players. Each has `playerControllerSlots`. |
-| `mgr.playerControllerSlots` | Every slot that exists. Each has `player`, `controller`, `how`, `boundAt`, `position`. |
-| `mgr.bindPlayerControllerSlot(player, controller, { how, position })` | Creates the slot and returns it. Refused when the controller is already in a slot, or the game's limit is reached. |
+| `mgr.playerControllerSlots` | Every slot that exists. Each has `player`, `controller`, `how`, `boundAt`. |
+| `mgr.bindPlayerControllerSlot(player, controller, { how })` | Creates the slot and returns it. Refused when the controller is already in a slot, or the game's limit is reached. |
 | `mgr.unbindPlayerControllerSlot(slot, { reason })` | Removes the slot. `reason`: `'gesture'`, `'unavailable'`, `'left'`, `'duplicate'`, `'game'`. |
 | `mgr.joinPlayerWithController(controller, { how })` | The lobby's one step: makes a player and binds its slot. Returns the player. |
 | `mgr.addPlayer(…)`, `mgr.removePlayer(player)` | For a game that makes players itself (a Discord Activity). |
 | `mgr.playerControllerSlotOf(controller)` | The slot that holds it, or `null`. |
 | `mgr.bindPlayerControllerSlotOnPress` | Setting: does a fresh press bind a slot? |
-| `mgr.unbindPlayerControllerSlotAfterUnavailableMs` | Setting: see above. |
+| `mgr.controllerUnavailableAfterMs` | Setting: the detection time. |
+| `mgr.unbindPlayerControllerSlotAfterUnavailableMs` | Setting: how long a slot is kept. |
 | `mgr.maxPlayerControllerSlots` | Setting: the game's limit. |
 | event `'player-controller-slot-bound'` | `{ slot }` |
 | event `'player-controller-slot-unbound'` | `{ slot, reason }` |
@@ -185,7 +197,7 @@ controller-core 0.10 (on `main`) was written to an earlier draft of this page. I
 | The player has no state | `player.participation` (`joined`, `waiting`, `left`). To be removed. |
 | `controller.available` | `controller.presence` (`discovered`, `present`, `silent`, `gone`) and `mgr.controllerAvailability(controller)` (`unavailable`, `available`, `slotted`). Available is `presence === 'present'`; the other three are the causes of Unavailable. |
 | One time setting | A yes/no: `unbindPlayerControllerSlotWhenSilent`. A disconnected controller's slot is always kept. |
-| `slot.position` | Not in core; the lobby keeps it. |
+| `controllerUnavailableAfterMs` | `silentAfterMs` (4000). |
 | Events carry `{ slot }` | Slot events `'player-controller-slot-bound'`, `'-unbound'`, `'-disconnected'`, `'-reconnected'` on each slot's own listeners. |
 
 Older names that still work, and are removed at the end of #176: `Slot`, `slot.state` (`'empty'`, `'claimed'`, `'orphan'`), `claimUnitForSlot`, `claimPadForSlot`, `claimHidDeviceForSlot`, `claimFirstAvailable`, `releaseSlotToPool`, `autoClaimSuspended`, `releaseSilentSeats`, the events `'claimed'`, `'released'`, `'orphaned'`, `'presence'`, and "unit" for a controller (`mgr.units()`). `'rebound'` on a slot means it moved from Steam's XInput copy of a controller onto the controller's own WebHID source.
