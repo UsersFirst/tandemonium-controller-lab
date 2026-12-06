@@ -52,6 +52,22 @@ Controller state and slot existence are independent, because they belong to diff
 | `stopped-reporting` | Still attached to the computer, but its reports stopped: switched off or asleep. Only controllers that report continuously can be caught this way. |
 | `disconnected` | The browser told us the device is gone. |
 
+### How a controller becomes Available
+
+Any report from a connected controller makes it Available. A button press is a report, so a press always does it; it is not the only thing that does.
+
+| It was | It becomes Available when |
+|---|---|
+| Not yet a controller (a Gamepad API pad the browser hasn't shown the page) | Its first button press. The browser hides a pad until then. |
+| Unavailable, `never-reported` | Its first report. |
+| Unavailable, `stopped-reporting` (switched off) | Its first report after it is switched on. A controller that reports continuously sends one without any press. |
+| Unavailable, `disconnected` | It reconnects. A Gamepad API pad may again need a press before the browser shows it. |
+
+Becoming Available does not bind a slot. What happens next depends on the slot:
+
+- **A slot still holds it:** it plays at once for the same player. No press is needed.
+- **No slot holds it:** it is Available and listed. A fresh press binds a slot, and the press that made it Available counts as that press.
+
 ### Two timers
 
 | Timer | Decides | Setting |
