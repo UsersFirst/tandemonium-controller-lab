@@ -50,6 +50,11 @@ jobs:
       - name: Site build test
         run: node --test test/site-build.test.mjs
 
+      # Energy Blade: the phone-controller frame and pairing link, and the phone aim
+      # maths (pure modules, no install).
+      - name: Energy Blade tests
+        run: node --test "apps/overlay/test/*.test.mjs"
+
   ui:
     name: ui kit (typecheck + test)
     runs-on: ubuntu-latest

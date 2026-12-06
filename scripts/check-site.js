@@ -5,7 +5,7 @@
 const base = (process.argv[2] || '').replace(/\/$/, '');
 const waitArg = process.argv.indexOf('--wait');
 const waitS = waitArg > 0 ? Number(process.argv[waitArg + 1]) || 0 : 0;
-const OK = ['/', '/overlay/', '/overlay/multi', '/overlay/lobby', '/overlay/js/app.js',
+const OK = ['/', '/overlay/', '/overlay/multi', '/overlay/lobby', '/overlay/js/app.js', '/overlay/blade', '/overlay/blade-pad', '/overlay/js/blade-net.js',
   '/overlay/lib/controller-core/index.js', '/overlay/lib/controller-visualizer/index.js', '/overlay/lib/ui/index.js',
   '/ui/gallery', '/ui/src/index.js', '/ui/src/tokens.css', '/design-system/', '/design-system/inventory.json',
   '/brand/favicon.svg', '/strudel/', '/strudel/app.js', '/strudel/lib/check.mjs', '/strudel/days/index.json',

@@ -10,11 +10,22 @@
 // ("Light saber" in the issue; the page says "energy blade" because the lab
 // site is public. Sounds are synthesized in blade-audio.js.)
 //
+// Players (co-op, up to four, one team score):
+//  - Each gyro controller is a player (ControllerManager, four slots; a press
+//    on a controller seats it). Each calibrates on its own.
+//  - Each phone that scans the "Phone as controller" QR is a player
+//    (blade-net.js: pairing over the phone-pad relay; blade-pad.html: the
+//    phone's page, Touch or Motion).
+//  - With no controller and no phone, the page itself is the one player:
+//    mouse, touch or this phone's motion (below).
+//  With more than one player they stand in a row, seen from behind, and the
+//  targets come at all of them.
+//
 // How the parts fit:
-//  - ControllerManager (one slot) owns WebHID pooling, the driver and the
-//    per-controller SensorFusion. Its 'hid-report' event arrives after the
-//    fusion has ingested each report, so we keep every orientation sample
-//    (250 Hz over Bluetooth) for the hit test, not one per frame.
+//  - ControllerManager owns WebHID pooling, the driver and the per-controller
+//    SensorFusion. Its 'hid-report' event arrives after the fusion has
+//    ingested each report, so we keep every orientation sample (250 Hz over
+//    Bluetooth) for the hit test, not one per frame.
 //  - Grip calibration and the swept hit test are controller-core's swing.js:
 //    the pose at "point at the screen and touch" is the grip, so any way of
 //    holding the pad works and there is no axis-flip step.
@@ -37,21 +48,24 @@
 //   L1 · I  hilt shown / blade only (first person; saved)
 //   hold Options · R  recenter         Create · C   calibrate again
 //   ✕ / Enter  confirm                 T  record a 10 s IMU trace (JSON)
+//   Q  phone as controller (QR)
 // ============================================================
 
 import * as THREE from 'three';
 import { ControllerManager, identityKey } from '@usersfirst/controller-core';
 import {
-  FORWARD, quat, qYaw, qFromAxisAngle, qMul, qRotate, qSlerp,
+  FORWARD, quat, qRotate, qSlerp,
   heldRotation, recenterYaw, headingPitch, sweepSegment, cutNormal, angularSpeed,
   TouchGate, SwipeDetector,
 } from '@usersfirst/controller-core/swing';
 import { BladeAudio } from './blade-audio.js';
+import { COLORS, cssColor, MAX_PLAYERS, STALE_MS, PhoneHost } from './blade-net.js';
+import { phoneQuat, motionAim, pointerAim, aimRotation } from './blade-motion.js';
+import '../lib/ui/elements/uf-qr.js';
 
 // ── Tunables ──
 const BLADE_R0 = 0.17;            // hilt top (blade base), metres from the wrist pivot
 const BLADE_LEN = 1.3;
-const BLADE_R1 = BLADE_R0 + BLADE_LEN;
 const BLADE_THICKNESS = 0.03;     // capsule radius for hits
 const ELBOW = new THREE.Vector3(0.2, 1.08, -0.08);
 const SHOULDER = new THREE.Vector3(0.21, 1.42, 0.02);
@@ -64,22 +78,24 @@ const TRAINING_SECONDS = 60;
 const RECENTER_HOLD_MS = 500;
 const SAMPLE_KEEP = 96;
 const TRAIL_LEN = 14;
+const ROW_SPACING = 1.5;          // metres between players standing side by side
+const SPAWN_PER_PLAYER = 0.6;     // each extra player adds this much to the spawn rate
 
-const COLORS = [
-  { name: 'Cyan', hex: 0x3fe0ff },
-  { name: 'Amber', hex: 0xffa526 },
-  { name: 'Magenta', hex: 0xff4fd8 },
-  { name: 'Lime', hex: 0x8dff4a },
-  { name: 'Violet', hex: 0x9b7bff },
-  { name: 'White', hex: 0xeef3ff },
-];
 const VIEWS = ['First person', 'Behind', 'Side'];
+const VIEW_BEHIND = 1;
 const MODES = [
   { id: 'free', name: 'Free swing' },
   { id: 'training', name: 'Training · 60 s' },
   { id: 'endless', name: 'Endless' },
 ];
-const PLAYER1_LIGHTBAR = { r: 0, g: 64, b: 255 };   // manager default for P1
+const SLOT_IDS = ['p1', 'p2', 'p3', 'p4'];
+const PLAYER_LIGHTBARS = [   // the manager's defaults per seat, put back when we leave
+  { r: 0, g: 64, b: 255 }, { r: 255, g: 0, b: 32 }, { r: 0, g: 200, b: 64 }, { r: 255, g: 0, b: 200 },
+];
+// The QR's page. A desktop build (file://) can't send a phone to itself, so it uses the site.
+const PAD_PAGE = /^https?:$/.test(location.protocol)
+  ? new URL('blade-pad.html', location.href).href
+  : 'https://lab.housetandem.com/overlay/blade-pad.html';
 
 // ── DOM ──
 const $ = (id) => document.getElementById(id);
@@ -90,6 +106,8 @@ const ui = {
   hint: $('hint'), debug: $('debug'), flash: $('flash'), pipFrame: $('pip-frame'), countdown: $('countdown'),
   connect: $('btn-connect'), sound: $('btn-sound'), hilt: $('btn-hilt'), light: $('btn-light'),
   inputSeg: $('input-seg'), recenter: $('btn-recenter'), quit: $('btn-quit'),
+  phone: $('btn-phone'), join: $('join'), joinQr: $('join-qr'), joinText: $('join-text'),
+  joinPlayers: $('join-players'), joinClose: $('join-close'),
   card: $('card'),
 };
 const card = {
@@ -103,14 +121,7 @@ const card = {
   link: ui.card.querySelector('[data-role="link"]'),
 };
 
-// ── Controller ──
-const manager = new ControllerManager({ slotIds: ['p1'] });
-const slot = manager.slots[0];
-window.__blade = { manager, get state() { return S; }, setInputMode: (m) => setInputMode(m) };   // DevTools
-
 const audio = new BladeAudio();
-const gate = new TouchGate({ releaseMs: 50 });
-const swipe = new SwipeDetector({ distance: 520 });
 
 // Always-on light: a tap (down then up, quick and nearly still) flips it.
 // A drag or a swipe is not a tap, so aiming and colour swipes leave it alone.
@@ -128,12 +139,12 @@ class TapLatch {
   }
   reset() { this.on = false; this._down = null; }
 }
-const padLatch = new TapLatch(140);      // DualSense touchpad units (x 0..1919)
 const pointerLatch = new TapLatch(14);   // CSS pixels
 
-// ── State ──
+// ── State (the page, the run, and the page's own input) ──
 const S = {
   view: 0,
+  soloView: null,       // the view before more players joined
   pip: false,
   // Setting: show the hilt in first person. Off = "blade only". The other views
   // always show it, because the figure is holding it.
@@ -143,29 +154,11 @@ const S = {
   tapPointers: new Map(),   // pointerId → started on the canvas (only those can tap)
   debug: false,
   modeIdx: 0,
-  colorIdx: 0,
-  lit: false,
-  extension: 0,
-  grip: null,           // fusion orientation in the "point at the screen" pose
-  yawOffset: 0,
-  unitKey: null,
-  // flow: 'safety' | 'bias' | 'point' | 'check' | 'recenter' | 'play' | 'results'
-  // (mouse mode is always 'play' or 'results')
+  localColor: 0,        // the page's own blade colour (when it is the player)
+  // flow: 'play' | 'results' | 'motion-aim'. Each controller also has its own
+  // calibration flow (Pad.flow).
   flow: 'play',
-  padSession: false,    // a gyro controller holds the slot
-  biasStartedAt: 0,
-  wasCalibrating: false,
   safetyDone: sessionStorage.getItem('blade.safety') === '1',
-  // touch, from the latest report
-  touching: false,
-  touchRise: false,
-  clicked: false,
-  r2: false,
-  // samples since the last frame: { t, r } held rotations
-  pending: [],
-  lastR: quat(),
-  lastT: 0,
-  speed: 0,
   // run
   running: false,
   countdownUntil: 0,
@@ -176,15 +169,7 @@ const S = {
   combo: 0,
   hits: 0,
   misses: 0,
-  // diagnostics
-  reportTimes: [],
-  lastReportAt: 0,
-  gyroDps: 0,
-  gyroWindow: [],
-  restYaw: null,
-  restSince: 0,
-  driftDegPerMin: 0,
-  recenteredAt: 0,
+  runPlayers: 1,
   recording: null,
   // mouse fallback
   mouse: { x: 0.5, y: 0.55, down: false, inside: false, touch: false },
@@ -193,11 +178,12 @@ const S = {
   inputMode: localStorage.getItem('blade.input') === 'motion' ? 'motion' : 'touch',
   motion: { q: null, grip: null, listening: false, events: 0 },
   spaceLit: false,
-  optionsDownAt: 0,
 };
 
-const gp = { prev: [] };
-function bestKey() { return `blade.best.${MODES[S.modeIdx].id}`; }
+/** Best scores are kept per mode, and per team size for more than one player. */
+function bestKey(n = S.runPlayers) {
+  return `blade.best.${MODES[S.modeIdx].id}${n > 1 ? `.${n}p` : ''}`;
+}
 
 // ============================================================
 // Scene
@@ -246,43 +232,40 @@ scene.add(key);
   scene.add(ring);
 }
 
-// Mannequin (layer 1: hidden in first person)
+// A player's figure, hilt, blade and trail ("rig"), all in one group placed
+// at the player's spot in the row. Layers: the figure on MANNEQUIN_LAYER
+// (hidden in first person), the hilt's meshes on HILT_LAYER (first person can
+// hide them, "blade only"), the blade and trail on layer 0.
 const MANNEQUIN_LAYER = 1;
-const mannequin = new THREE.Group();
-const limbMat = new THREE.MeshStandardMaterial({ color: 0x6b7385, roughness: 0.7 });
-const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 1, 10), limbMat);
-const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.045, 1, 10), limbMat);
-const hand = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), limbMat);
-{
-  const add = (m, x, y, z) => { m.position.set(x, y, z); mannequin.add(m); return m; };
-  add(new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.5, 6, 12), limbMat), 0, 1.12, 0.04);
-  add(new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), limbMat), 0, 1.66, 0.04);
-  for (const x of [-0.09, 0.09]) add(new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.62, 4, 10), limbMat), x, 0.42, 0.04);
-  const leftArm = add(new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.55, 4, 10), limbMat), -0.24, 1.12, 0.04);
-  leftArm.rotation.z = -0.12;
-  mannequin.add(upperArm, forearm, hand);
-}
-mannequin.traverse((o) => o.layers.set(MANNEQUIN_LAYER));
-scene.add(mannequin);
-
-function placeLimb(mesh, a, b) {
-  const mid = a.clone().add(b).multiplyScalar(0.5);
-  mesh.position.copy(mid);
-  const dir = b.clone().sub(a);
-  mesh.scale.set(1, dir.length(), 1);
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-}
-
-// Hilt + blade. The group's origin is the wrist pivot; the hilt runs along -Z.
-// The hilt's own meshes sit on HILT_LAYER so first person can hide them
-// ("blade only") while the blade, a child group on layer 0, stays visible.
 const HILT_LAYER = 2;
-const hilt = new THREE.Group();
-scene.add(hilt);
-{
-  const brass = new THREE.MeshStandardMaterial({ color: 0xb08a4a, metalness: 0.85, roughness: 0.35 });
-  const wood = new THREE.MeshStandardMaterial({ color: 0x4a2c1c, roughness: 0.75 });
-  const steel = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.9, roughness: 0.3 });
+const limbMat = new THREE.MeshStandardMaterial({ color: 0x6b7385, roughness: 0.7 });
+const brass = new THREE.MeshStandardMaterial({ color: 0xb08a4a, metalness: 0.85, roughness: 0.35 });
+const wood = new THREE.MeshStandardMaterial({ color: 0x4a2c1c, roughness: 0.75 });
+const steel = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.9, roughness: 0.3 });
+
+function makeRig() {
+  const root = new THREE.Group();
+  scene.add(root);
+
+  const mannequin = new THREE.Group();
+  const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 1, 10), limbMat);
+  const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.045, 1, 10), limbMat);
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), limbMat);
+  {
+    const add = (m, x, y, z) => { m.position.set(x, y, z); mannequin.add(m); return m; };
+    add(new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.5, 6, 12), limbMat), 0, 1.12, 0.04);
+    add(new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), limbMat), 0, 1.66, 0.04);
+    for (const x of [-0.09, 0.09]) add(new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.62, 4, 10), limbMat), x, 0.42, 0.04);
+    const leftArm = add(new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.55, 4, 10), limbMat), -0.24, 1.12, 0.04);
+    leftArm.rotation.z = -0.12;
+    mannequin.add(upperArm, forearm, hand);
+  }
+  mannequin.traverse((o) => o.layers.set(MANNEQUIN_LAYER));
+  root.add(mannequin);
+
+  // Hilt + blade. The group's origin is the wrist pivot; the hilt runs along -Z.
+  const hilt = new THREE.Group();
+  root.add(hilt);
   const along = (geo, mat, z0, z1) => {
     geo.rotateX(-Math.PI / 2);
     const m = new THREE.Mesh(geo, mat);
@@ -296,49 +279,65 @@ scene.add(hilt);
   for (const z of [-0.03, 0.03, 0.09]) along(new THREE.CylinderGeometry(0.023, 0.023, 0.008, 16), brass, z, z + 0.008);
   along(new THREE.CylinderGeometry(0.024, 0.02, 0.05, 16), steel, 0.12, BLADE_R0);
   along(new THREE.TorusGeometry(0.026, 0.005, 6, 18).rotateX(Math.PI / 2), brass, BLADE_R0 - 0.004, BLADE_R0);
-}
-const bladeGroup = new THREE.Group();
-bladeGroup.position.z = -BLADE_R0;
-hilt.add(bladeGroup);
-function bladeMesh(radius, color, opacity, additive) {
-  const geo = new THREE.CapsuleGeometry(radius, BLADE_LEN - radius * 2, 4, 16);
-  geo.translate(0, BLADE_LEN / 2, 0);
-  geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshBasicMaterial({
-    color, transparent: opacity < 1, opacity,
-    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: !additive,
-  });
-  const m = new THREE.Mesh(geo, mat);
-  bladeGroup.add(m);
-  return m;
-}
-const bladeCore = bladeMesh(0.011, 0xffffff, 1, false);
-const bladeGlow = bladeMesh(0.03, COLORS[0].hex, 0.55, true);
-const bladeHalo = bladeMesh(0.075, COLORS[0].hex, 0.16, true);
-const bladeLight = new THREE.PointLight(COLORS[0].hex, 0, 4, 1.6);
-bladeLight.position.z = -BLADE_LEN / 2;
-bladeGroup.add(bladeLight);
 
-// Swing trail: a ribbon between the recent base and tip positions.
-const trailGeo = new THREE.BufferGeometry();
-const trailPos = new Float32Array(TRAIL_LEN * 2 * 3);
-const trailCol = new Float32Array(TRAIL_LEN * 2 * 3);
-trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
-trailGeo.setAttribute('color', new THREE.BufferAttribute(trailCol, 3));
-{
+  const bladeGroup = new THREE.Group();
+  bladeGroup.position.z = -BLADE_R0;
+  hilt.add(bladeGroup);
+  const bladeMesh = (radius, color, opacity, additive) => {
+    const geo = new THREE.CapsuleGeometry(radius, BLADE_LEN - radius * 2, 4, 16);
+    geo.translate(0, BLADE_LEN / 2, 0);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({
+      color, transparent: opacity < 1, opacity,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: !additive,
+    });
+    const m = new THREE.Mesh(geo, mat);
+    bladeGroup.add(m);
+    return m;
+  };
+  bladeMesh(0.011, 0xffffff, 1, false);
+  const glow = bladeMesh(0.03, COLORS[0].hex, 0.55, true);
+  const halo = bladeMesh(0.075, COLORS[0].hex, 0.16, true);
+  const light = new THREE.PointLight(COLORS[0].hex, 0, 4, 1.6);
+  light.position.z = -BLADE_LEN / 2;
+  bladeGroup.add(light);
+
+  // Swing trail: a ribbon between the recent base and tip positions.
+  const trailGeo = new THREE.BufferGeometry();
+  const trailPos = new Float32Array(TRAIL_LEN * 2 * 3);
+  const trailCol = new Float32Array(TRAIL_LEN * 2 * 3);
+  trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+  trailGeo.setAttribute('color', new THREE.BufferAttribute(trailCol, 3));
   const idx = [];
   for (let i = 0; i < TRAIL_LEN - 1; i++) {
     const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
     idx.push(a, b, c, b, d, c);
   }
   trailGeo.setIndex(idx);
+  const trail = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  trail.frustumCulled = false;
+  root.add(trail);
+
+  return { root, upperArm, forearm, hand, hilt, bladeGroup, glow, halo, light, trailGeo, trailPos, trailCol, trailHist: [] };
 }
-const trail = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({
-  vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-}));
-trail.frustumCulled = false;
-scene.add(trail);
-const trailHist = [];   // [{ base: Vector3, tip: Vector3 }]
+const rigPool = [];
+function takeRig() {
+  const rig = rigPool.pop() || makeRig();
+  rig.root.visible = true;
+  rig.trailHist.length = 0;
+  return rig;
+}
+function releaseRig(rig) { rig.root.visible = false; rigPool.push(rig); }
+
+function placeLimb(mesh, a, b) {
+  const mid = a.clone().add(b).multiplyScalar(0.5);
+  mesh.position.copy(mid);
+  const dir = b.clone().sub(a);
+  mesh.scale.set(1, dir.length(), 1);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+}
 
 // Sparks
 const SPARKS = 240;
@@ -385,10 +384,15 @@ const fpCam = new THREE.PerspectiveCamera(FP_FOV, 1, 0.02, 60);
 fpCam.position.set(0.04, 1.4, 0.3);
 fpCam.lookAt(0.08, 0.95, -4);
 const rearCam = new THREE.PerspectiveCamera(48, 1, 0.05, 80);
-rearCam.position.set(1.7, 2.45, 2.5);
-rearCam.lookAt(-0.1, 1.15, -1.8);
 rearCam.layers.enable(MANNEQUIN_LAYER);
 rearCam.layers.enable(HILT_LAYER);
+/** Behind one player (over the right shoulder), or behind the whole row. */
+function placeRearCam(n) {
+  if (n <= 1) { rearCam.position.set(1.7, 2.45, 2.5); rearCam.lookAt(-0.1, 1.15, -1.8); return; }
+  rearCam.position.set(0, 2.6 + 0.25 * n, 3.2 + 0.8 * n);
+  rearCam.lookAt(0, 1.1, -2);
+}
+placeRearCam(1);
 const SIDE_HEIGHT = 3.2;
 const sideCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 40);
 sideCam.position.set(9, 1.3, -1.5);
@@ -428,21 +432,287 @@ resize();
 const _v = new THREE.Vector3();
 function bladeDir(r) { const d = qRotate(r, FORWARD); return _v.set(d.x, d.y, d.z); }
 
-/** The wrist swings on the elbow a little with the blade, so swings read naturally. */
+/** The wrist swings on the elbow a little with the blade, so swings read naturally (player space). */
 function wristAt(r) {
   const d = bladeDir(r);
   const f = REST_DIR.clone().lerp(d, WRIST_FOLLOW).normalize();
   return { x: ELBOW.x + f.x * FOREARM, y: ELBOW.y + f.y * FOREARM, z: ELBOW.z + f.z * FOREARM };
 }
 
-function poseHilt(r) {
+function poseHilt(rig, r) {
   const w = wristAt(r);
-  hilt.position.set(w.x, w.y, w.z);
-  hilt.quaternion.set(r.x, r.y, r.z, r.w);
+  rig.hilt.position.set(w.x, w.y, w.z);
+  rig.hilt.quaternion.set(r.x, r.y, r.z, r.w);
   const wv = new THREE.Vector3(w.x, w.y, w.z);
-  placeLimb(upperArm, SHOULDER, ELBOW);
-  placeLimb(forearm, ELBOW, wv);
-  hand.position.copy(wv);
+  placeLimb(rig.upperArm, SHOULDER, ELBOW);
+  placeLimb(rig.forearm, ELBOW, wv);
+  rig.hand.position.copy(wv);
+}
+
+// ============================================================
+// Players
+// ============================================================
+
+/**
+ * One blade. `kind`: 'local' (the page's own mouse / touch / motion),
+ * 'pad' (a gyro controller; `pad` is its Pad) or 'phone' (`seat` on the relay).
+ */
+class Player {
+  constructor(kind, { pad = null, seat = 0 } = {}) {
+    this.kind = kind;
+    this.pad = pad;
+    this.seat = seat;
+    this.rig = takeRig();
+    this.offsetX = 0;
+    this.colorIdx = 0;
+    this.lit = false;
+    this.extension = 0;
+    this.lastR = quat();
+    this.lastT = 0;
+    this.speed = 0;
+    this.hits = 0;
+    this.number = 0;
+    /** The wrist in world space (the player's spot in the row added). */
+    this.pivot = (r) => { const w = wristAt(r); return { x: w.x + this.offsetX, y: w.y, z: w.z }; };
+  }
+}
+
+/** @type {Player[]} in row order (left to right); index + 1 is the player number */
+let players = [];
+const playerCount = () => players.length;
+
+function freeColor(except = null) {
+  const used = new Set(players.filter((p) => p !== except).map((p) => p.colorIdx));
+  for (let i = 0; i < COLORS.length; i++) if (!used.has(i)) return i;
+  return players.length % COLORS.length;
+}
+
+function setPlayerColor(p, i) {
+  p.colorIdx = (i + COLORS.length) % COLORS.length;
+  const c = COLORS[p.colorIdx];
+  p.rig.glow.material.color.setHex(c.hex);
+  p.rig.halo.material.color.setHex(c.hex);
+  p.rig.light.color.setHex(c.hex);
+  if (p.kind === 'local') S.localColor = p.colorIdx;
+  if (p.kind === 'pad') syncLightbar(p.pad);
+  if (players[0] === p) {
+    ui.color.textContent = c.name;
+    ui.color.style.borderColor = cssColor(c.hex);
+  }
+  renderJoin();
+}
+
+/** Who is playing now: seated controllers, then phones; the page itself if nobody else. */
+function syncPlayers() {
+  const want = [];
+  for (const pad of pads) if (pad.session) want.push({ kind: 'pad', pad });
+  for (const [seat, ph] of phones) if (ph.here) want.push({ kind: 'phone', seat });
+  if (!want.length) want.push({ kind: 'local' });
+
+  const same = (p, w) => p.kind === w.kind && p.pad === (w.pad || null) && p.seat === (w.seat || 0);
+  const next = want.map((w) => players.find((p) => same(p, w)) || null);
+  const changed = next.some((p) => !p) || players.length !== want.length || players.some((p, i) => p !== next[i]);
+  if (!changed) return;
+
+  for (const p of players) if (!next.includes(p)) {
+    releaseRig(p.rig);
+    if (p.lit) audio.retract();
+    if (p.pad) p.pad.player = null;
+  }
+  const result = [];
+  want.forEach((w, i) => {
+    let p = next[i];
+    if (!p) {
+      p = new Player(w.kind, { pad: w.pad || null, seat: w.seat || 0 });
+      if (w.pad) w.pad.player = p;
+      // freeColor looks at everyone already placed or staying.
+      players = [...result, p, ...next.slice(i + 1).filter(Boolean)];
+      setPlayerColor(p, w.kind === 'local' ? S.localColor : freeColor(p));
+    }
+    result.push(p);
+  });
+  players = result;
+  layoutPlayers();
+}
+
+function layoutPlayers() {
+  const n = players.length;
+  players.forEach((p, i) => {
+    p.offsetX = (i - (n - 1) / 2) * ROW_SPACING;
+    p.rig.root.position.x = p.offsetX;
+    const number = i + 1;
+    if (p.kind === 'phone' && p.number !== number) phoneHost.send(p.seat, { type: 'welcome', player: number, color: p.colorIdx });
+    p.number = number;
+  });
+  placeRearCam(n);
+  // A team plays seen from behind; back to one player, the view they had returns.
+  if (n > 1 && S.soloView == null) { S.soloView = S.view; S.pip = false; }
+  if (n === 1 && S.soloView != null) { S.view = S.soloView; S.soloView = null; }
+  setView(S.view);
+  setPlayerColor(players[0], players[0].colorIdx);   // the colour chip follows player 1
+  manager.autoClaimSuspended = n >= MAX_PLAYERS && !players.some((p) => p.kind === 'local');
+}
+
+// ============================================================
+// Controllers (one Pad per manager slot)
+// ============================================================
+
+const manager = new ControllerManager({ slotIds: SLOT_IDS });
+
+class Pad {
+  constructor(slot, index) {
+    this.slot = slot;
+    this.index = index;
+    this.player = null;
+    this.session = false;     // a gyro controller holds the slot
+    this.grip = null;         // fusion orientation in the "point at the screen" pose
+    this.yawOffset = 0;
+    this.unitKey = null;
+    // flow: 'safety' | 'bias' | 'point' | 'check' | 'recenter' | 'play'
+    this.flow = 'play';
+    this.biasStartedAt = 0;
+    this.wasCalibrating = false;
+    // touch, from the latest report
+    this.touching = false;
+    this.touchRise = false;
+    this.clicked = false;
+    this.r2 = false;
+    this.pending = [];        // samples since the last frame: { t, r } held rotations
+    this.gate = new TouchGate({ releaseMs: 50 });
+    this.swipe = new SwipeDetector({ distance: 520 });
+    this.latch = new TapLatch(140);   // DualSense touchpad units (x 0..1919)
+    this.prev = [];
+    this.optionsDownAt = 0;
+    // diagnostics
+    this.reportTimes = [];
+    this.lastReportAt = 0;
+    this.gyroDps = 0;
+    this.gyroWindow = [];
+    this.restYaw = null;
+    this.restSince = 0;
+    this.driftDegPerMin = 0;
+    this.recenteredAt = 0;
+    this.lightbarSent = null;
+    slot.on((s, reason, data) => { if (reason === 'hid-report' && data) this.onReport(data); });
+  }
+
+  get ready() { return this.slot.state === 'claimed' && !!this.slot.fusion; }
+  get calibrating() { return this.session && this.flow !== 'play'; }
+
+  // HID reports (report rate, not frame rate)
+  onReport(data) {
+    const now = performance.now();
+    const f = this.slot.fusion;
+    if (f) f.yawReturnHalfLife = 0;   // a blade held to one side must stay there
+
+    this.lastReportAt = now;
+    this.reportTimes.push(now);
+    while (this.reportTimes.length && now - this.reportTimes[0] > 1000) this.reportTimes.shift();
+
+    // Touch (DualSense touchpad; any driver that reports `touchpad`).
+    const tp = data.touchpad && data.touchpad[0];
+    const touching = !!(tp && tp.active);
+    if (touching && !this.touching) this.touchRise = true;
+    if (touching && !this.touching) this.latch.down(tp.x, tp.y || 0, now);
+    else if (touching) this.latch.move(tp.x, tp.y || 0);
+    else if (this.touching && S.lightMode === 'latch') this.latch.up(now, this.flow === 'play' && S.flow === 'play');
+    this.touching = touching;
+    this.clicked = !!data.touchpadButton;
+    if (this.player && this.player.lit && this.flow === 'play') {
+      const dir = this.swipe.update(touching, tp ? tp.x : 0);
+      if (dir) setPlayerColor(this.player, this.player.colorIdx + dir);
+    } else {
+      this.swipe.update(false, 0);
+    }
+
+    if (data.gyro) {
+      const scale = data.gyroScale || (2000 / 32768);
+      this.gyroDps = Math.hypot(data.gyro.x - (f?.bias?.x || 0), data.gyro.y - (f?.bias?.y || 0), data.gyro.z - (f?.bias?.z || 0)) * scale;
+      this.gyroWindow.push(this.gyroDps);
+      if (this.gyroWindow.length > 125) this.gyroWindow.shift();
+      if (S.recording && S.recording.pad === this) recordSample(data, now);
+    }
+
+    if (f && this.grip && !f.calibrating) {
+      const r = heldRotation(fusionQuat(f), this.grip, this.yawOffset);
+      this.pending.push({ t: now, r });
+      if (this.pending.length > SAMPLE_KEEP) this.pending.shift();
+    }
+  }
+}
+const pads = manager.slots.map((slot, i) => new Pad(slot, i));
+const sessionPads = () => pads.filter((p) => p.session);
+const firstPad = () => pads.find((p) => p.session) || null;
+window.__blade = { manager, pads, get players() { return players; }, get state() { return S; }, setInputMode: (m) => setInputMode(m) };   // DevTools
+
+function fusionQuat(f) { const o = f.orientation; return { x: o.x, y: o.y, z: o.z, w: o.w }; }
+
+// ============================================================
+// Phones (blade-net.js)
+// ============================================================
+
+/** @type {Map<number, {here: boolean, lit: boolean, lastAt: number, pending: {t: number, r: object}[], color: number|null}>} */
+const phones = new Map();
+const phoneHost = new PhoneHost({
+  canJoin: (seat) => players.filter((p) => p.kind !== 'local' && !(p.kind === 'phone' && p.seat === seat)).length < MAX_PLAYERS,
+  onJoin: (seat) => {
+    phones.set(seat, { here: true, lit: false, lastAt: 0, pending: [], color: null });
+    syncPlayers();
+    const p = players.find((q) => q.kind === 'phone' && q.seat === seat);
+    if (p) flashHint(`Player ${p.number} joined with a phone.`);   // layoutPlayers sent it its welcome
+    renderJoin();
+  },
+  onLeave: (seat) => {
+    const p = players.find((q) => q.kind === 'phone' && q.seat === seat);
+    phones.delete(seat);
+    syncPlayers();
+    if (p) flashHint(`Player ${p.number}'s phone left.`);
+    renderJoin();
+  },
+  onFrame: (seat, f, t) => {
+    const ph = phones.get(seat);
+    if (!ph) return;
+    ph.lastAt = t;
+    ph.lit = f.lit;
+    if (f.valid) {
+      ph.pending.push({ t, r: aimRotation(f) });
+      if (ph.pending.length > SAMPLE_KEEP) ph.pending.shift();
+    }
+    if (ph.color !== f.color && COLORS[f.color]) {
+      ph.color = f.color;
+      const p = players.find((q) => q.kind === 'phone' && q.seat === seat);
+      if (p && p.colorIdx !== f.color) setPlayerColor(p, f.color);
+    }
+  },
+  onStatus: () => renderJoin(),
+});
+setInterval(() => phoneHost.tick(), 2000);
+
+function openJoin() {
+  phoneHost.connect();
+  ui.join.hidden = false;
+  renderJoin();
+}
+function closeJoin() { ui.join.hidden = true; }
+function renderJoin() {
+  if (ui.join.hidden) return;
+  const others = players.filter((p) => p.kind !== 'local');
+  const full = others.length >= MAX_PLAYERS;
+  const link = phoneHost.link(PAD_PAGE);
+  if (ui.joinQr.value !== link) ui.joinQr.value = link;
+  ui.joinQr.hidden = full || !link;
+  const st = phoneHost.status;
+  ui.joinText.textContent = full
+    ? `Full: ${MAX_PLAYERS} players.`
+    : st === 'open' ? `Scan with a phone camera to join. Up to ${MAX_PLAYERS} players, phones and controllers together; everyone scores for the team.`
+      : st === 'retrying' ? 'Can’t reach the phone relay. Retrying…' : 'Connecting…';
+  ui.joinPlayers.replaceChildren(...players.map((p) => {
+    const li = document.createElement('li');
+    const sw = document.createElement('i');
+    sw.style.background = cssColor(COLORS[p.colorIdx].hex);
+    li.append(sw, `Player ${p.number}: ${p.kind === 'phone' ? 'phone' : p.kind === 'pad' ? (p.pad.slot.hidDevice?.productName || 'controller') : 'this screen'}`);
+    return li;
+  }));
 }
 
 // ============================================================
@@ -461,11 +731,12 @@ function spawnTarget(difficulty) {
   const mesh = kind === 'orb'
     ? new THREE.Mesh(new THREE.SphereGeometry(radius, 20, 14), orbMat)
     : new THREE.Mesh(new THREE.BoxGeometry(radius * 1.6, radius * 1.6, radius * 1.6), crateMat);
-  // Aim at a point the blade can reach: a shell around the wrist.
+  // Aim at a point one player's blade can reach: a shell around their wrist.
+  const who = players[Math.floor(Math.random() * players.length)];
   const yaw = (Math.random() * 2 - 1) * 0.95;
   const pitch = -0.35 + Math.random() * 1.0;
   const reach = 0.6 + Math.random() * 0.75;
-  const wrist = wristAt(quat());
+  const wrist = who ? who.pivot(quat()) : wristAt(quat());
   const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
   const aim = new THREE.Vector3(wrist.x, wrist.y, wrist.z).addScaledVector(dir, reach);
   const start = new THREE.Vector3((Math.random() * 2 - 1) * 3, 0.7 + Math.random() * 2, SPAWN_Z);
@@ -509,7 +780,7 @@ function sliceTarget(t, normal, color) {
   removeTarget(t);
 }
 
-function updateTargets(dt, now) {
+function updateTargets(dt) {
   for (const t of targets) {
     if (!t.alive) continue;
     t.vel.addScaledVector(GRAVITY, dt);
@@ -517,7 +788,7 @@ function updateTargets(dt, now) {
     t.mesh.rotation.x += t.spin.x * dt;
     t.mesh.rotation.y += t.spin.y * dt;
     if (t.mesh.position.z > 0.15 || t.mesh.position.y < -0.5) {
-      // Missed: it reaches the player.
+      // Missed: it reaches the players.
       if (t.mesh.position.z > 0.15) onMiss();
       removeTarget(t);
     }
@@ -549,32 +820,34 @@ function clearTargets() {
 // Hits
 // ============================================================
 
-/** Sweep every pair of consecutive samples this frame against every target. */
-function processHits(samples) {
-  if (S.extension < 0.6 || targets.length === 0) return;
-  const r1 = BLADE_R0 + BLADE_LEN * S.extension;
+/** Sweep every pair of a player's consecutive samples this frame against every target. */
+function processHits(p, samples) {
+  if (p.extension < 0.6 || targets.length === 0) return;
+  const r1 = BLADE_R0 + BLADE_LEN * p.extension;
   for (let i = 1; i < samples.length; i++) {
     const qA = samples[i - 1].r, qB = samples[i].r;
     for (const t of targets) {
       if (!t.alive) continue;
-      const p = t.mesh.position;
+      const c = t.mesh.position;
       const res = sweepSegment({
-        qA, qB, pivot: wristAt, r0: BLADE_R0, r1, thickness: BLADE_THICKNESS,
-        center: { x: p.x, y: p.y, z: p.z }, radius: t.radius,
+        qA, qB, pivot: p.pivot, r0: BLADE_R0, r1, thickness: BLADE_THICKNESS,
+        center: { x: c.x, y: c.y, z: c.z }, radius: t.radius,
       });
-      if (res.hit) onHit(t, qA, qB);
+      if (res.hit) onHit(p, t, qA, qB);
     }
   }
 }
 
-function onHit(t, qA, qB) {
+function onHit(p, t, qA, qB) {
   const n = cutNormal(qA, qB) || { x: 0, y: 1, z: 0 };
-  sliceTarget(t, n, COLORS[S.colorIdx].hex);
+  sliceTarget(t, n, COLORS[p.colorIdx].hex);
   S.combo++;
   S.hits++;
+  p.hits++;
   S.score += 10 * (1 + Math.floor(S.combo / 5));
   audio.hit();
-  rumble(0.35, 0.9, 70);
+  if (p.kind === 'pad') rumble(p.pad, 0.35, 0.9, 70);
+  if (p.kind === 'phone') phoneHost.send(p.seat, { type: 'hit' });
 }
 
 function onMiss() {
@@ -589,81 +862,37 @@ function onMiss() {
 // Controller feedback
 // ============================================================
 
-function rumble(strong, weak, ms) {
-  const d = slot.driver;
+function rumble(pad, strong, weak, ms) {
+  const d = pad.slot.driver;
   if (!d || typeof d.setRumble !== 'function') return;
-  slot.fusion?.suppressCalibrationFor?.(ms + 80);
+  pad.slot.fusion?.suppressCalibrationFor?.(ms + 80);
   d.setRumble(strong, weak, ms).catch?.(() => {});
 }
 
-let _lightbarSent = null;
-function syncLightbar() {
-  const d = slot.driver;
-  if (!d || typeof d.setPlayerFeedback !== 'function') return;
-  const c = new THREE.Color(COLORS[S.colorIdx].hex);
+function syncLightbar(pad) {
+  const d = pad.slot.driver;
+  if (!d || typeof d.setPlayerFeedback !== 'function' || !pad.player) return;
+  const c = new THREE.Color(COLORS[pad.player.colorIdx].hex);
   const lb = { r: Math.round(c.r * 255), g: Math.round(c.g * 255), b: Math.round(c.b * 255) };
   const keyStr = `${lb.r},${lb.g},${lb.b}`;
-  if (_lightbarSent === keyStr) return;
-  _lightbarSent = keyStr;
+  if (pad.lightbarSent === keyStr) return;
+  pad.lightbarSent = keyStr;
   d.setPlayerFeedback({ lightbar: lb }).catch?.(() => {});
 }
 
 function resetFeedback() {
-  const d = slot.driver;
-  if (!d) return;
-  try { d.setRumble?.(0, 0, 10); } catch {}
-  try { d.setPlayerFeedback?.({ lightbar: PLAYER1_LIGHTBAR }); } catch {}
-  _lightbarSent = null;
+  for (const pad of pads) {
+    const d = pad.slot.driver;
+    if (!d) continue;
+    try { d.setRumble?.(0, 0, 10); } catch {}
+    try { d.setPlayerFeedback?.({ lightbar: PLAYER_LIGHTBARS[pad.index] }); } catch {}
+    pad.lightbarSent = null;
+  }
 }
 window.addEventListener('pagehide', resetFeedback);
 window.addEventListener('beforeunload', resetFeedback);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { try { slot.driver?.setRumble?.(0, 0, 10); } catch {} } });
-
-// ============================================================
-// HID reports (report rate, not frame rate)
-// ============================================================
-
-function fusionQuat(f) { const o = f.orientation; return { x: o.x, y: o.y, z: o.z, w: o.w }; }
-
-slot.on((s, reason, data) => {
-  if (reason !== 'hid-report' || !data) return;
-  const now = performance.now();
-  const f = slot.fusion;
-  if (f) f.yawReturnHalfLife = 0;   // a blade held to one side must stay there
-
-  S.lastReportAt = now;
-  S.reportTimes.push(now);
-  while (S.reportTimes.length && now - S.reportTimes[0] > 1000) S.reportTimes.shift();
-
-  // Touch (DualSense touchpad; any driver that reports `touchpad`).
-  const tp = data.touchpad && data.touchpad[0];
-  const touching = !!(tp && tp.active);
-  if (touching && !S.touching) S.touchRise = true;
-  if (touching && !S.touching) padLatch.down(tp.x, tp.y || 0, now);
-  else if (touching) padLatch.move(tp.x, tp.y || 0);
-  else if (S.touching && S.lightMode === 'latch') padLatch.up(now, S.flow === 'play');
-  S.touching = touching;
-  S.clicked = !!data.touchpadButton;
-  if (S.lit && S.flow === 'play') {
-    const dir = swipe.update(touching, tp ? tp.x : 0);
-    if (dir) setColor(S.colorIdx + dir);
-  } else {
-    swipe.update(false, 0);
-  }
-
-  if (data.gyro) {
-    const scale = data.gyroScale || (2000 / 32768);
-    S.gyroDps = Math.hypot(data.gyro.x - (f?.bias?.x || 0), data.gyro.y - (f?.bias?.y || 0), data.gyro.z - (f?.bias?.z || 0)) * scale;
-    S.gyroWindow.push(S.gyroDps);
-    if (S.gyroWindow.length > 125) S.gyroWindow.shift();
-    if (S.recording) recordSample(data, now);
-  }
-
-  if (f && S.grip && !f.calibrating) {
-    const r = heldRotation(fusionQuat(f), S.grip, S.yawOffset);
-    S.pending.push({ t: now, r });
-    if (S.pending.length > SAMPLE_KEEP) S.pending.shift();
-  }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) for (const pad of pads) { try { pad.slot.driver?.setRumble?.(0, 0, 10); } catch {} }
 });
 
 // ============================================================
@@ -671,8 +900,9 @@ slot.on((s, reason, data) => {
 // ============================================================
 
 function startRecording() {
-  if (!slot.driver) { flashHint('Connect a controller to record a trace.'); return; }
-  S.recording = { startedAt: performance.now(), samples: [], gyroScale: null, accelScale: null, conn: slot.driver.connectionType };
+  const pad = firstPad();
+  if (!pad || !pad.slot.driver) { flashHint('Connect a controller to record a trace.'); return; }
+  S.recording = { pad, startedAt: performance.now(), samples: [], gyroScale: null, accelScale: null, conn: pad.slot.driver.connectionType };
   flashHint('Recording 10 s: put the pad down for 2 s, then pick it up and swing.', 3000);
 }
 function recordSample(data, now) {
@@ -702,11 +932,11 @@ function finishRecording() {
 }
 
 // ============================================================
-// Calibration flow + cards
+// Calibration flow (per controller) + cards
 // ============================================================
 
-function unitKeyOf() {
-  const d = slot.hidDevice;
+function unitKeyOf(pad) {
+  const d = pad.slot.hidDevice;
   if (!d) return null;
   return identityKey({ serialNumber: d.serialNumber || null, vendorId: d.vendorId, productId: d.productId, productName: d.productName });
 }
@@ -741,150 +971,178 @@ function showCard({ step = '', title = '', body = '', meter = null, status = '',
 }
 function hideCard() { ui.card.hidden = true; card.actions.dataset.sig = ''; }
 
-function beginFlow() {
-  S.unitKey = unitKeyOf();
-  if (!S.safetyDone) { S.flow = 'safety'; return; }
-  beginBias();
+function beginFlow(pad) {
+  pad.unitKey = unitKeyOf(pad);
+  if (!S.safetyDone) { pad.flow = 'safety'; return; }
+  beginBias(pad);
 }
-function beginBias() {
-  S.flow = 'bias';
-  S.biasStartedAt = performance.now();
-  slot.startGyroCalibration();
-  S.wasCalibrating = true;
+function safetyDone() {
+  S.safetyDone = true;
+  sessionStorage.setItem('blade.safety', '1');
+  for (const pad of pads) if (pad.session && pad.flow === 'safety') beginBias(pad);
 }
-function afterBias(reset = true) {
+function beginBias(pad) {
+  pad.flow = 'bias';
+  pad.biasStartedAt = performance.now();
+  pad.slot.startGyroCalibration();
+  pad.wasCalibrating = true;
+}
+function afterBias(pad, reset = true) {
   // Lying still on the table, identity is the true pose, so start the fusion
   // fresh there. After a skip it is in the hand: keep what it has.
-  if (reset) slot.fusion?.reset();
-  const saved = S.unitKey ? loadGrip(S.unitKey) : null;
-  if (saved) { S.grip = saved; S.flow = 'recenter'; } else { S.flow = 'point'; }
-  S.touchRise = false;
+  if (reset) pad.slot.fusion?.reset();
+  const saved = pad.unitKey ? loadGrip(pad.unitKey) : null;
+  if (saved) { pad.grip = saved; pad.flow = 'recenter'; } else { pad.flow = 'point'; }
+  pad.touchRise = false;
 }
-function capturePointing() {
-  const f = slot.fusion;
+function capturePointing(pad) {
+  const f = pad.slot.fusion;
   if (!f) return;
   const q = fusionQuat(f);
-  if (S.flow === 'point') {
-    S.grip = q;
-    if (S.unitKey) saveGrip(S.unitKey, q);
-    S.yawOffset = recenterYaw(q, q);
-    S.flow = 'check';
+  if (pad.flow === 'point') {
+    pad.grip = q;
+    if (pad.unitKey) saveGrip(pad.unitKey, q);
+    pad.yawOffset = recenterYaw(q, q);
+    pad.flow = 'check';
   } else {
-    S.yawOffset = recenterYaw(q, S.grip);
-    S.flow = 'play';
+    pad.yawOffset = recenterYaw(q, pad.grip);
+    pad.flow = 'play';
   }
-  S.recenteredAt = performance.now();
-  S.restYaw = null;
-  S.pending.length = 0;
+  pad.recenteredAt = performance.now();
+  pad.restYaw = null;
+  pad.pending.length = 0;
 }
-function recenterNow() {
-  if (!S.grip || !slot.fusion) return;
-  S.yawOffset = recenterYaw(fusionQuat(slot.fusion), S.grip);
-  S.recenteredAt = performance.now();
-  S.restYaw = null;
-  S.pending.length = 0;
+function recenterNow(pad) {
+  if (!pad || !pad.grip || !pad.slot.fusion) return;
+  pad.yawOffset = recenterYaw(fusionQuat(pad.slot.fusion), pad.grip);
+  pad.recenteredAt = performance.now();
+  pad.restYaw = null;
+  pad.pending.length = 0;
   flashHint('Recentered: straight ahead is where you point now.');
 }
 
-function renderFlow(now) {
-  const hasPad = S.padSession;
-  const conn = slot.driver?.connectionType;
-  ui.input.textContent = hasPad
-    ? `${slot.hidDevice?.productName || 'Controller'}${conn ? ` · ${conn === 'bluetooth' ? 'Bluetooth' : 'USB'}` : ''}`
-    : (S.inputMode === 'motion' ? 'Motion' : COARSE ? 'Touch' : 'Mouse (no controller)');
-  ui.connect.hidden = hasPad || !navigator.hid;
-  ui.inputSeg.hidden = hasPad || !MOTION_POSSIBLE;
-  ui.recenter.hidden = hasPad ? false : S.inputMode !== 'motion';
+function inputLabel() {
+  if (playerCount() > 1) return `${playerCount()} players · co-op`;
+  const p = players[0];
+  if (p.kind === 'phone') return 'Phone controller';
+  if (p.kind === 'pad') {
+    const conn = p.pad.slot.driver?.connectionType;
+    return `${p.pad.slot.hidDevice?.productName || 'Controller'}${conn ? ` · ${conn === 'bluetooth' ? 'Bluetooth' : 'USB'}` : ''}`;
+  }
+  return S.inputMode === 'motion' ? 'Motion' : COARSE ? 'Touch' : 'Mouse (no controller)';
+}
 
-  switch (S.flow) {
+function renderFlow(now) {
+  const local = localMode();
+  const solo = playerCount() === 1;
+  ui.input.textContent = inputLabel();
+  ui.connect.hidden = !navigator.hid || !pads.some((p) => p.slot.state === 'empty') || (!local && playerCount() >= MAX_PLAYERS);
+  if (navigator.hid) ui.connect.textContent = sessionPads().length ? 'Add controller' : 'Connect controller';
+  ui.inputSeg.hidden = !local || !MOTION_POSSIBLE;
+  ui.recenter.hidden = !(solo && (players[0].kind === 'pad' || (local && S.inputMode === 'motion')));
+  ui.color.hidden = !solo || players[0].kind === 'phone';
+
+  const pad = pads.find((p) => p.calibrating);
+  if (S.flow === 'results') { renderResults(); return; }
+  if (pad) { renderCalibration(pad, now); return; }
+  if (S.flow === 'motion-aim' && local) {
+    showCard({
+      step: 'Motion',
+      title: 'Hold your phone the way you will play',
+      body: 'Point it straight ahead and tap Set. Tilt it like a steering wheel to swing left and right, tip it to swing up and down; hold a finger anywhere on the screen to light it.',
+      status: S.motion.q ? 'Motion is on' : 'Waiting for motion data… (allow motion access if asked)',
+      statusKind: S.motion.q ? 'ok' : 'bad',
+      actions: [
+        { label: 'Set', run: () => { if (!S.motion.q) { flashHint('No motion data yet.'); return; } setMotionAhead(); S.flow = 'play'; } },
+        { label: 'Use touch', ghost: true, run: () => setInputMode('touch') },
+      ],
+      keys: '',
+    });
+    return;
+  }
+  if (S.flow === 'motion-aim') S.flow = 'play';
+  hideCard();
+}
+
+function renderCalibration(pad, now) {
+  const who = playerCount() > 1 && pad.player ? `Player ${pad.player.number} · ` : '';
+  const conn = pad.slot.driver?.connectionType;
+  switch (pad.flow) {
     case 'safety':
       showCard({
-        step: 'Before you light it',
+        step: `${who}Before you light it`,
         title: 'Clear the space around you',
         body: 'This demo is about big swings. Move away from people, screens and lamps, and keep a firm grip: a DualSense has no wrist strap.',
-        actions: [{ label: 'Ready', run: () => { S.safetyDone = true; sessionStorage.setItem('blade.safety', '1'); beginBias(); } }],
+        actions: [{ label: 'Ready', run: safetyDone }],
         keys: '✕ or touch the touchpad: ready',
       });
       break;
     case 'bias': {
-      const f = slot.fusion;
-      const win = S.gyroWindow.slice(-60);
+      const f = pad.slot.fusion;
+      const win = pad.gyroWindow.slice(-60);
       const mean = win.reduce((a, b) => a + b, 0) / Math.max(1, win.length);
       const quiet = win.length > 20 && mean < 2.5;
-      const elapsed = (now - S.biasStartedAt) / 1000;
+      const elapsed = (now - pad.biasStartedAt) / 1000;
       showCard({
-        step: 'Calibrate · 1 of 3',
+        step: `${who}Calibrate · 1 of 3`,
         title: 'Put the controller down on a table',
         body: 'Leave it still for about 2 seconds while the gyro measures its zero.',
         meter: Math.min(1, elapsed / (conn === 'bluetooth' ? 2.6 : 1.8)),
         status: !f ? 'Waiting for the gyro…' : quiet ? `Quiet (${mean.toFixed(1)}°/s)` : `Not quiet yet (${mean.toFixed(1)}°/s): let go of it`,
         statusKind: quiet ? 'ok' : 'bad',
-        actions: [{ label: 'Skip', ghost: true, run: () => { slot.fusion?.cancelCalibration(); afterBias(false); } }],
+        actions: [{ label: 'Skip', ghost: true, run: () => { pad.slot.fusion?.cancelCalibration(); afterBias(pad, false); } }],
         keys: '✕ skip (keeps the current gyro zero)',
       });
-      if (f && S.wasCalibrating && !f.calibrating) { S.wasCalibrating = false; afterBias(); }
+      if (f && pad.wasCalibrating && !f.calibrating) { pad.wasCalibrating = false; afterBias(pad); }
       break;
     }
     case 'point':
     case 'recenter':
       showCard({
-        step: S.flow === 'point' ? 'Calibrate · 2 of 3' : 'Welcome back',
+        step: pad.flow === 'point' ? `${who}Calibrate · 2 of 3` : `${who}Welcome back`,
         title: 'Point it at the middle of the screen',
-        body: S.flow === 'point'
+        body: pad.flow === 'point'
           ? 'Hold it like a hilt, any way that feels natural, point it at the centre of the screen, and touch the touchpad.'
           : 'Your grip is saved for this controller. Point it at the centre of the screen and touch the touchpad.',
         actions: [
-          { label: 'Set (✕)', run: capturePointing },
-          ...(S.flow === 'recenter' ? [{ label: 'New grip', ghost: true, run: () => { S.flow = 'point'; } }] : []),
+          { label: 'Set (✕)', run: () => capturePointing(pad) },
+          ...(pad.flow === 'recenter' ? [{ label: 'New grip', ghost: true, run: () => { pad.flow = 'point'; } }] : []),
         ],
-        keys: S.flow === 'point' ? 'Touch the touchpad (or ✕) while pointing' : 'Touch the touchpad (or ✕) · ○ new grip',
+        keys: pad.flow === 'point' ? 'Touch the touchpad (or ✕) while pointing' : 'Touch the touchpad (or ✕) · ○ new grip',
       });
       break;
     case 'check':
       showCard({
-        step: 'Calibrate · 3 of 3',
+        step: `${who}Calibrate · 3 of 3`,
         title: 'Swing it left, right, up and down',
         body: 'The blade should follow your hand. If it points somewhere else, set the grip again.',
         actions: [
-          { label: 'Looks right (✕)', run: () => { S.flow = 'play'; } },
-          { label: 'Set grip again (○)', ghost: true, run: () => { S.flow = 'point'; } },
+          { label: 'Looks right (✕)', run: () => { pad.flow = 'play'; } },
+          { label: 'Set grip again (○)', ghost: true, run: () => { pad.flow = 'point'; } },
         ],
         keys: 'Touch or ✕: done · ○: point again',
       });
       break;
-    case 'motion-aim':
-      showCard({
-        step: 'Motion',
-        title: 'Hold your phone the way you will play',
-        body: 'Point it straight ahead and tap Set. Tilt it like a steering wheel to swing left and right, tip it to swing up and down; hold a finger anywhere on the screen to light it.',
-        status: S.motion.q ? 'Motion is on' : 'Waiting for motion data… (allow motion access if asked)',
-        statusKind: S.motion.q ? 'ok' : 'bad',
-        actions: [
-          { label: 'Set', run: () => { if (!S.motion.q) { flashHint('No motion data yet.'); return; } setMotionAhead(); S.flow = 'play'; } },
-          { label: 'Use touch', ghost: true, run: () => setInputMode('touch') },
-        ],
-        keys: '',
-      });
-      break;
-    case 'results': {
-      const best = Number(localStorage.getItem(bestKey()) || 0);
-      const total = S.hits + S.misses;
-      showCard({
-        step: 'Training over',
-        title: `${S.score} points`,
-        body: `${S.hits} hit, ${S.misses} missed${total ? ` (${Math.round((S.hits / total) * 100)}%)` : ''}. Best: ${best}.`,
-        actions: [
-          { label: 'Again (✕)', run: () => startRun() },
-          { label: 'Free swing (○)', ghost: true, run: () => setMode(0) },
-        ],
-        keys: '',
-        discord: true,
-      });
-      break;
-    }
-    default:
-      hideCard();
   }
+}
+
+function renderResults() {
+  const best = Number(localStorage.getItem(bestKey()) || 0);
+  const total = S.hits + S.misses;
+  const pct = total ? ` (${Math.round((S.hits / total) * 100)}%)` : '';
+  const team = S.runPlayers > 1;
+  const each = team ? ` ${players.map((p) => `P${p.number} ${p.hits}`).join(' · ')}.` : '';
+  showCard({
+    step: team ? `Training over · team of ${S.runPlayers}` : 'Training over',
+    title: `${S.score} points`,
+    body: `${S.hits} hit, ${S.misses} missed${pct}.${each} Best${team ? ` for ${S.runPlayers} players` : ''}: ${best}.`,
+    actions: [
+      { label: 'Again (✕)', run: () => startRun() },
+      { label: 'Free swing (○)', ghost: true, run: () => setMode(0) },
+    ],
+    keys: '',
+    discord: true,
+  });
 }
 
 // ============================================================
@@ -897,7 +1155,7 @@ function setMode(i) {
   if (MODES[S.modeIdx].id === 'free') { stopRun(); if (S.flow === 'results') S.flow = 'play'; } else startRun();
 }
 function startRun() {
-  if (S.flow !== 'play' && S.flow !== 'results') {
+  if (pads.some((p) => p.calibrating) || S.flow === 'motion-aim') {
     S.modeIdx = 0; ui.mode.textContent = MODES[0].name;
     flashHint('Finish calibrating first.');
     return;
@@ -906,6 +1164,8 @@ function startRun() {
   S.flow = 'play';
   S.running = true;
   S.score = 0; S.combo = 0; S.hits = 0; S.misses = 0;
+  for (const p of players) p.hits = 0;
+  S.runPlayers = playerCount();
   const now = performance.now();
   S.countdownUntil = now + 3000;
   S.runStartedAt = S.countdownUntil;
@@ -934,7 +1194,8 @@ function updateRun(now) {
   if (now >= S.nextSpawnAt && S.flow === 'play') {
     const count = difficulty > 0.55 && Math.random() < difficulty * 0.6 ? 2 : 1;
     for (let i = 0; i < count; i++) spawnTarget(difficulty);
-    S.nextSpawnAt = now + THREE.MathUtils.lerp(1400, 560, difficulty) * (0.8 + Math.random() * 0.4);
+    const rate = 1 + SPAWN_PER_PLAYER * (playerCount() - 1);
+    S.nextSpawnAt = now + THREE.MathUtils.lerp(1400, 560, difficulty) * (0.8 + Math.random() * 0.4) / rate;
   }
   if (now >= S.runEndsAt) {
     S.running = false;
@@ -947,18 +1208,17 @@ function updateRun(now) {
 }
 
 function setView(i) {
+  if (playerCount() > 1) {
+    S.view = VIEW_BEHIND;
+    ui.view.textContent = 'Behind the row';
+    return;
+  }
   S.view = (i + VIEWS.length) % VIEWS.length;
   ui.view.textContent = VIEWS[S.view] + (S.pip ? ' + inset' : '');
 }
-function setColor(i) {
-  S.colorIdx = (i + COLORS.length) % COLORS.length;
-  const c = COLORS[S.colorIdx];
-  bladeGlow.material.color.setHex(c.hex);
-  bladeHalo.material.color.setHex(c.hex);
-  bladeLight.color.setHex(c.hex);
-  ui.color.textContent = c.name;
-  ui.color.style.borderColor = `#${c.hex.toString(16).padStart(6, '0')}`;
-  syncLightbar();
+function changeView(i) {
+  if (playerCount() > 1) { flashHint('With several players the view stays behind the row.'); return; }
+  setView(i);
 }
 
 let _hintUntil = 0;
@@ -968,64 +1228,69 @@ function flashHint(text, ms = 2200) { ui.hint.textContent = text; _hintUntil = p
 // Input: gamepad buttons, keyboard, mouse
 // ============================================================
 
-function mouseMode() { return !S.padSession; }
-function padReady() { return slot.state === 'claimed' && !!slot.fusion; }
+/** The page's own input is the player (no controller, no phone). */
+function localMode() { return players.length === 1 && players[0].kind === 'local'; }
 
-function confirmAction() {
-  switch (S.flow) {
-    case 'safety': S.safetyDone = true; sessionStorage.setItem('blade.safety', '1'); beginBias(); break;
-    case 'bias': slot.fusion?.cancelCalibration(); afterBias(false); break;
-    case 'point': case 'recenter': capturePointing(); break;
-    case 'check': S.flow = 'play'; break;
-    case 'results': startRun(); break;
+function confirmAction(pad = null) {
+  if (S.flow === 'results') { startRun(); return; }
+  const p = pad && pad.calibrating ? pad : pads.find((q) => q.calibrating);
+  if (!p) return;
+  switch (p.flow) {
+    case 'safety': safetyDone(); break;
+    case 'bias': p.slot.fusion?.cancelCalibration(); afterBias(p, false); break;
+    case 'point': case 'recenter': capturePointing(p); break;
+    case 'check': p.flow = 'play'; break;
   }
 }
-function backAction() {
-  if (S.flow === 'check' || S.flow === 'recenter') S.flow = 'point';
-  else if (S.flow === 'results') setMode(0);
+function backAction(pad = null) {
+  if (S.flow === 'results') { setMode(0); return; }
+  const p = pad && pad.calibrating ? pad : pads.find((q) => q.calibrating);
+  if (p && (p.flow === 'check' || p.flow === 'recenter')) p.flow = 'point';
 }
 
-function readButtons(now) {
-  if (!S.padSession) { gp.prev = []; S.r2 = false; return; }
-  const pads = (navigator.getGamepads && navigator.getGamepads()) || [];
-  const pad = slot.effectiveGamepad(pads);
-  if (!pad) return;
-  const pressed = pad.buttons.map((b) => !!(b && (b.pressed || (b.value || 0) > 0.5)));
-  const edge = (i) => pressed[i] && !gp.prev[i];
-  S.r2 = !!pressed[7];
-  if (edge(0)) confirmAction();
-  if (edge(1)) backAction();
+function readButtons(pad, gamepads, now) {
+  if (!pad.session) { pad.prev = []; pad.r2 = false; return; }
+  const gp = pad.slot.effectiveGamepad(gamepads);
+  if (!gp) return;
+  const pressed = gp.buttons.map((b) => !!(b && (b.pressed || (b.value || 0) > 0.5)));
+  const edge = (i) => pressed[i] && !pad.prev[i];
+  pad.r2 = !!pressed[7];
+  if (edge(0)) confirmAction(pad);
+  if (edge(1)) backAction(pad);
   if (edge(2)) togglePip();
   if (edge(4)) setShowHilt(!S.showHilt);
   if (edge(5)) setLightMode(S.lightMode === 'latch' ? 'hold' : 'latch');
   if (edge(3)) toggleDebug();
-  if (edge(8)) beginFlowFromMenu();
-  if (S.flow === 'play' || S.flow === 'results') {
+  if (edge(8)) beginFlowFromMenu(pad);
+  if (!pads.some((p) => p.calibrating)) {
     if (edge(12)) setMode(S.modeIdx + 1);
     if (edge(13)) setMode(S.modeIdx - 1);
   }
-  if (edge(14)) setView(S.view - 1);
-  if (edge(15)) setView(S.view + 1);
+  if (edge(14)) changeView(S.view - 1);
+  if (edge(15)) changeView(S.view + 1);
   // Hold Options to recenter.
   if (pressed[9]) {
-    if (!S.optionsDownAt) S.optionsDownAt = now;
-    else if (S.optionsDownAt > 0 && now - S.optionsDownAt >= RECENTER_HOLD_MS) { recenterNow(); S.optionsDownAt = -1; }
+    if (!pad.optionsDownAt) pad.optionsDownAt = now;
+    else if (pad.optionsDownAt > 0 && now - pad.optionsDownAt >= RECENTER_HOLD_MS) { recenterNow(pad); pad.optionsDownAt = -1; }
   } else {
-    S.optionsDownAt = 0;
+    pad.optionsDownAt = 0;
   }
-  gp.prev = pressed;
+  pad.prev = pressed;
 }
 
-function beginFlowFromMenu() {
-  if (!S.padSession) { flashHint('Connect a controller first.'); return; }
+function beginFlowFromMenu(pad = firstPad()) {
+  if (!pad) { flashHint('Connect a controller first.'); return; }
   stopRun();
   S.modeIdx = 0; ui.mode.textContent = MODES[0].name;
-  S.grip = null;
-  S.flow = 'point';
-  if (S.unitKey) try { localStorage.removeItem(`blade.grip.${S.unitKey}`); } catch {}
-  beginBias();
+  pad.grip = null;
+  pad.flow = 'point';
+  if (pad.unitKey) try { localStorage.removeItem(`blade.grip.${pad.unitKey}`); } catch {}
+  beginBias(pad);
 }
-function togglePip() { S.pip = !S.pip; setView(S.view); }
+function togglePip() {
+  if (playerCount() > 1) { flashHint('The inset is for one player.'); return; }
+  S.pip = !S.pip; setView(S.view);
+}
 function setShowHilt(on) {
   S.showHilt = !!on;
   try { localStorage.setItem('blade.showHilt', S.showHilt ? '1' : '0'); } catch {}
@@ -1035,7 +1300,8 @@ function setShowHilt(on) {
 function setLightMode(mode) {
   S.lightMode = mode === 'latch' ? 'latch' : 'hold';
   try { localStorage.setItem('blade.light', S.lightMode); } catch {}
-  padLatch.reset(); pointerLatch.reset();
+  for (const pad of pads) pad.latch.reset();
+  pointerLatch.reset();
   ui.light.textContent = S.lightMode === 'latch' ? 'Light: always on (tap)' : 'Light: hold';
   ui.light.classList.toggle('info', S.lightMode === 'latch');
 }
@@ -1045,19 +1311,20 @@ window.addEventListener('keydown', (e) => {
   audio.unlock(); updateSoundChip();
   if (e.repeat) return;
   const k = e.key.toLowerCase();
-  if (k === 'v') setView(S.view + 1);
+  if (k === 'v') changeView(S.view + 1);
   else if (k === 'm') setMode(S.modeIdx + 1);
   else if (k === 'p') togglePip();
   else if (k === 'i') setShowHilt(!S.showHilt);
   else if (k === 'l') setLightMode(S.lightMode === 'latch' ? 'hold' : 'latch');
   else if (k === 'h') toggleDebug();
-  else if (k === 'r') recenterNow();
+  else if (k === 'r') recenterNow(firstPad());
   else if (k === 'c') beginFlowFromMenu();
+  else if (k === 'q') { if (ui.join.hidden) openJoin(); else closeJoin(); }
   else if (k === 't') { if (S.recording) finishRecording(); else startRecording(); }
-  else if (k === '[') setColor(S.colorIdx - 1);
-  else if (k === ']') setColor(S.colorIdx + 1);
+  else if (k === '[') setPlayerColor(players[0], players[0].colorIdx - 1);
+  else if (k === ']') setPlayerColor(players[0], players[0].colorIdx + 1);
   else if (k === 'enter') confirmAction();
-  else if (k === 'escape' || k === 'backspace') backAction();
+  else if (k === 'escape' || k === 'backspace') { if (!ui.join.hidden) closeJoin(); else backAction(); }
   else if (k === ' ') { S.spaceLit = !S.spaceLit; e.preventDefault(); }
 });
 // Mouse and touch. A finger anywhere lights the blade (while it stays down)
@@ -1080,7 +1347,7 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 const pointerEnd = (e) => {
   // Only a press that began on the scene can tap; a chip or button press never toggles.
-  if (S.tapPointers.delete(e.pointerId) && S.lightMode === 'latch' && mouseMode()) {
+  if (S.tapPointers.delete(e.pointerId) && S.lightMode === 'latch' && localMode()) {
     pointerLatch.up(performance.now(), e.type === 'pointerup' && S.flow === 'play');
   }
   if (e.pointerType === 'touch') { S.touchIds.delete(e.pointerId); S.mouse.down = S.touchIds.size > 0; }
@@ -1093,14 +1360,10 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());   // long-pre
 // iOS only lets audio start from a touchend or click.
 window.addEventListener('touchend', () => { audio.unlock(); updateSoundChip(); }, { passive: true });
 
-// Pointer aim: the finger or cursor sets heading and pitch, smoothed. A finger
-// gets a wide left-right range and only a little up-down.
+// Pointer aim: the finger or cursor sets heading and pitch, smoothed.
 let _mouseR = quat();
 function mouseRotation() {
-  const yaw = -(S.mouse.x - 0.5) * 2.2;
-  const pitch = -(S.mouse.y - 0.55) * (S.mouse.touch ? 0.9 : 1.8);
-  const target = qMul(qYaw(yaw), qFromAxisAngle({ x: 1, y: 0, z: 0 }, pitch));
-  _mouseR = qSlerp(_mouseR, target, 0.5);
+  _mouseR = qSlerp(_mouseR, aimRotation(pointerAim(S.mouse.x, S.mouse.y, S.mouse.touch)), 0.5);
   return _mouseR;
 }
 
@@ -1108,7 +1371,9 @@ ui.connect.addEventListener('click', () => {
   audio.unlock(); updateSoundChip();
   const api = window.electronAPI;
   if (api && typeof api.setHeldHidDevices === 'function') { try { api.setHeldHidDevices(manager.heldHidDescriptors()); } catch {} }
-  manager.connectHidForSlot('p1').catch((err) => flashHint(`Couldn't connect: ${err.message}`, 4000));
+  const free = pads.find((p) => p.slot.state === 'empty');
+  if (!free) { flashHint('Every controller seat is taken.'); return; }
+  manager.connectHidForSlot(free.slot.id).catch((err) => flashHint(`Couldn't connect: ${err.message}`, 4000));
 });
 function updateSoundChip() {
   const on = audio.ready;
@@ -1125,31 +1390,34 @@ if (window.electronAPI && window.electronAPI.quit) {
 // Debug readout
 // ============================================================
 
-function updateDrift(now, r) {
+function updateDrift(pad, now, r) {
   // Heading change while the pad is at rest = yaw drift.
-  const still = S.gyroDps < 2;
+  const still = pad.gyroDps < 2;
   const yaw = headingPitch(r).yaw;
-  if (!still) { S.restYaw = null; return; }
-  if (S.restYaw == null) { S.restYaw = yaw; S.restSince = now; return; }
-  const mins = (now - S.restSince) / 60000;
-  if (mins > 0.05) S.driftDegPerMin = THREE.MathUtils.radToDeg(yaw - S.restYaw) / mins;
+  if (!still) { pad.restYaw = null; return; }
+  if (pad.restYaw == null) { pad.restYaw = yaw; pad.restSince = now; return; }
+  const mins = (now - pad.restSince) / 60000;
+  if (mins > 0.05) pad.driftDegPerMin = THREE.MathUtils.radToDeg(yaw - pad.restYaw) / mins;
 }
 
 let _debugAt = 0;
-function renderDebug(now, r) {
+function renderDebug(now) {
   if (!S.debug || now - _debugAt < 120) return;
   _debugAt = now;
-  const f = slot.fusion;
-  const hp = headingPitch(r);
+  const p0 = players[0];
+  const pad = p0.kind === 'pad' ? p0.pad : null;
+  const f = pad?.slot.fusion;
+  const hp = headingPitch(p0.lastR);
   const deg = THREE.MathUtils.radToDeg;
   const lines = [
-    `input      ${mouseMode() ? 'mouse' : `${slot.hidDevice?.productName || '?'} (${slot.driver?.connectionType || '?'})`}`,
-    `flow       ${S.flow}${f?.calibrating ? ' · gyro calibrating' : ''}`,
+    `input      ${pad ? `${pad.slot.hidDevice?.productName || '?'} (${pad.slot.driver?.connectionType || '?'})` : p0.kind}   players ${playerCount()}`,
+    `flow       ${S.flow}${pad ? ` · pad ${pad.flow}` : ''}${f?.calibrating ? ' · gyro calibrating' : ''}`,
     `heading    ${deg(hp.yaw).toFixed(1)}°   pitch ${deg(hp.pitch).toFixed(1)}°`,
-    `gyro       ${S.gyroDps.toFixed(1)} °/s   swing ${S.speed.toFixed(1)} rad/s`,
-    `reports    ${S.reportTimes.length} Hz   age ${S.lastReportAt ? (now - S.lastReportAt).toFixed(1) : '-'} ms`,
-    `drift      ${S.driftDegPerMin.toFixed(2)} °/min at rest   recentered ${S.recenteredAt ? ((now - S.recenteredAt) / 1000).toFixed(0) + ' s ago' : 'never'}`,
+    `gyro       ${pad ? pad.gyroDps.toFixed(1) : '-'} °/s   swing ${p0.speed.toFixed(1)} rad/s`,
+    `reports    ${pad ? pad.reportTimes.length : '-'} Hz   age ${pad?.lastReportAt ? (now - pad.lastReportAt).toFixed(1) : '-'} ms`,
+    `drift      ${pad ? pad.driftDegPerMin.toFixed(2) : '-'} °/min at rest   recentered ${pad?.recenteredAt ? ((now - pad.recenteredAt) / 1000).toFixed(0) + ' s ago' : 'never'}`,
     `bias       ${f ? `${f.bias.x.toFixed(1)}, ${f.bias.y.toFixed(1)}, ${f.bias.z.toFixed(1)} raw` : '-'}`,
+    `phones     ${phones.size}   relay ${phoneHost.status}${phoneHost.code ? ` · ${phoneHost.code}` : ''}`,
     `targets    ${targets.length}   hits ${S.hits}   missed ${S.misses}`,
     `${S.recording ? `REC ${((now - S.recording.startedAt) / 1000).toFixed(1)} s  ${S.recording.samples.length} samples` : 'T: record a 10 s IMU trace'}`,
   ];
@@ -1162,107 +1430,132 @@ function renderDebug(now, r) {
 
 let lastFrame = performance.now();
 
+/** Controllers that just became ready or went away. */
+function syncPads() {
+  for (const pad of pads) {
+    if (pad.ready && !pad.session) {
+      // A gyro controller just took a seat: start its safety → calibration flow.
+      pad.session = true;
+      stopRun();
+      S.modeIdx = 0; ui.mode.textContent = MODES[0].name;
+      if (S.flow === 'results') S.flow = 'play';
+      beginFlow(pad);
+      // The manager sets the player colour on claim; put the blade colour back after it.
+      setTimeout(() => { pad.lightbarSent = null; syncLightbar(pad); }, 700);
+    } else if (!pad.ready && pad.session && pad.slot.state !== 'orphan') {
+      pad.session = false;
+      pad.grip = null;
+      pad.flow = 'play';
+      pad.pending.length = 0;
+      if (!pads.some((p) => p.session) && !phones.size) stopRun();
+    }
+  }
+}
+
+/** This frame's held rotation for a player, the samples since the last frame, and whether it wants light. */
+function readPlayer(p, now, dt) {
+  const latch = S.lightMode === 'latch';
+  if (p.kind === 'local') {
+    const r = S.inputMode === 'motion' && S.motion.grip && S.motion.q ? motionRotation() : mouseRotation();
+    const want = (latch ? pointerLatch.on : S.mouse.down) || S.spaceLit;
+    return { r, samples: [{ t: p.lastT || now - dt * 1000, r: p.lastR }, { t: now, r }], want, canLight: S.flow === 'play' };
+  }
+  if (p.kind === 'pad') {
+    const pad = p.pad;
+    let r, samples;
+    if (pad.grip && pad.pending.length) {
+      samples = [{ t: p.lastT || pad.pending[0].t, r: p.lastR }, ...pad.pending];
+      r = pad.pending[pad.pending.length - 1].r;
+    } else {
+      r = pad.grip ? p.lastR : quat();
+      samples = [];
+    }
+    pad.pending = [];
+    pad.gate.update(pad.touching, now, pad.clicked);
+    const want = (latch ? pad.latch.on : pad.gate.on) || pad.r2 || S.spaceLit || pad.flow === 'check';
+    return { r, samples, want, canLight: S.flow === 'play' && (pad.flow === 'play' || pad.flow === 'check') };
+  }
+  const ph = phones.get(p.seat);
+  let r = p.lastR, samples = [];
+  if (ph && ph.pending.length) {
+    samples = [{ t: p.lastT || ph.pending[0].t, r: p.lastR }, ...ph.pending];
+    r = ph.pending[ph.pending.length - 1].r;
+    ph.pending = [];
+  }
+  const want = !!ph && ph.lit && now - ph.lastAt < STALE_MS;
+  return { r, samples, want, canLight: S.flow === 'play' };
+}
+
 function frame() {
   const now = performance.now();
   const dt = Math.min(0.05, (now - lastFrame) / 1000);
   lastFrame = now;
 
-  const pads = (navigator.getGamepads && navigator.getGamepads()) || [];
-  manager.ingestFrame(pads, now);
+  const gamepads = (navigator.getGamepads && navigator.getGamepads()) || [];
+  manager.ingestFrame(gamepads, now);
+  syncPads();
+  syncPlayers();
+  for (const pad of pads) readButtons(pad, gamepads, now);
 
-  // A gyro controller just took the slot: start the safety → calibration flow.
-  // When it goes, fall back to the mouse.
-  if (padReady() && !S.padSession) {
-    S.padSession = true;
-    stopRun();
-    S.modeIdx = 0; ui.mode.textContent = MODES[0].name;
-    beginFlow();
-    // The manager sets the player colour on claim; put the blade colour back after it.
-    setTimeout(() => { _lightbarSent = null; syncLightbar(); }, 700);
-  } else if (!padReady() && S.padSession && slot.state !== 'orphan') {
-    S.padSession = false;
-    S.grip = null;
-    stopRun();
-    S.flow = 'play';
+  // Touch confirms a controller's calibration steps.
+  for (const pad of pads) {
+    if (!pad.touchRise) continue;
+    pad.touchRise = false;
+    if (['safety', 'point', 'recenter', 'check'].includes(pad.flow)) confirmAction(pad);
   }
 
-  readButtons(now);
+  let maxExt = 0, maxSpeed = 0;
+  for (const p of players) {
+    const { r, samples, want: w, canLight } = readPlayer(p, now, dt);
+    const want = w && canLight;
+    if (want !== p.lit) {
+      p.lit = want;
+      if (want) audio.ignite(); else audio.retract();
+    }
+    p.extension = THREE.MathUtils.clamp(p.extension + (p.lit ? dt / 0.09 : -dt / 0.16), 0, 1);
 
-  // Touch confirms the calibration steps.
-  if (S.touchRise) {
-    S.touchRise = false;
-    if (S.flow === 'safety' || S.flow === 'point' || S.flow === 'recenter' || S.flow === 'check') confirmAction();
+    // Swing speed (fastest pair this frame)
+    let speed = 0;
+    for (let i = 1; i < samples.length; i++) {
+      const dts = (samples[i].t - samples[i - 1].t) / 1000;
+      if (dts > 0) speed = Math.max(speed, angularSpeed(samples[i - 1].r, samples[i].r, dts));
+    }
+    p.speed = THREE.MathUtils.lerp(p.speed, speed, speed > p.speed ? 0.6 : 0.15);
+
+    if (S.flow === 'play' && (p.kind !== 'pad' || p.pad.flow === 'play')) processHits(p, samples);
+    p.lastR = r;
+    p.lastT = samples.length ? samples[samples.length - 1].t : now;
+
+    poseHilt(p.rig, r);
+    updateTrail(p, samples);
+    p.rig.bladeGroup.visible = p.extension > 0.001;
+    p.rig.bladeGroup.scale.set(1, 1, Math.max(0.001, p.extension));
+    p.rig.light.intensity = 2.2 * p.extension;
+    if (p.kind === 'pad') updateDrift(p.pad, now, r);
+    maxExt = Math.max(maxExt, p.extension);
+    maxSpeed = Math.max(maxSpeed, p.speed);
   }
 
-  // ── The held rotation for this frame + the samples since the last one ──
-  let samples;
-  let r;
-  if (mouseMode()) {
-    r = S.inputMode === 'motion' && S.motion.grip && S.motion.q ? motionRotation() : mouseRotation();
-    samples = [{ t: S.lastT || now - dt * 1000, r: S.lastR }, { t: now, r }];
-  } else if (S.grip && S.pending.length) {
-    samples = [{ t: S.lastT || S.pending[0].t, r: S.lastR }, ...S.pending];
-    r = S.pending[S.pending.length - 1].r;
-  } else {
-    r = S.grip ? S.lastR : quat();
-    samples = [];
-  }
-  S.pending = [];
-
-  // ── Light the blade ──
-  const canLight = S.flow === 'play' || S.flow === 'check';
-  let want;
-  const latch = S.lightMode === 'latch';
-  if (mouseMode()) want = (latch ? pointerLatch.on : S.mouse.down) || S.spaceLit;
-  else {
-    gate.update(S.touching, now, S.clicked);
-    want = (latch ? padLatch.on : gate.on) || S.r2 || S.spaceLit || S.flow === 'check';
-  }
-  want = want && canLight;
-  if (want !== S.lit) {
-    S.lit = want;
-    if (want) audio.ignite(); else audio.retract();
-  }
-  S.extension = THREE.MathUtils.clamp(S.extension + (S.lit ? dt / 0.09 : -dt / 0.16), 0, 1);
-
-  // ── Swing speed (fastest pair this frame) ──
-  let speed = 0;
-  for (let i = 1; i < samples.length; i++) {
-    const dts = (samples[i].t - samples[i - 1].t) / 1000;
-    if (dts > 0) speed = Math.max(speed, angularSpeed(samples[i - 1].r, samples[i].r, dts));
-  }
-  S.speed = THREE.MathUtils.lerp(S.speed, speed, speed > S.speed ? 0.6 : 0.15);
-
-  if (S.flow === 'play') processHits(samples);
-  S.lastR = r;
-  S.lastT = samples.length ? samples[samples.length - 1].t : now;
-
-  poseHilt(r);
-  updateTrail(samples);
-  bladeGroup.visible = S.extension > 0.001;
-  bladeGroup.scale.set(1, 1, Math.max(0.001, S.extension));
-  bladeLight.intensity = 2.2 * S.extension;
-
-  updateTargets(dt, now);
+  updateTargets(dt);
   updateSparks(dt);
   updateRun(now);
-  audio.update(S.extension, S.speed);
-  if (!mouseMode()) updateDrift(now, r);
+  audio.update(maxExt, maxSpeed);
 
   renderFlow(now);
   renderHud(now);
-  renderDebug(now, r);
+  renderDebug(now);
   draw();
   requestAnimationFrame(frame);
 }
 
-function updateTrail(samples) {
-  const lit = S.extension > 0.6;
+function updateTrail(p, samples) {
+  const { trailHist, trailPos, trailCol, trailGeo } = p.rig;
+  const lit = p.extension > 0.6;
   if (lit) {
     for (const s of samples.slice(1)) {
       const w = wristAt(s.r);
       const d = qRotate(s.r, FORWARD);
-      const r1 = BLADE_R0 + BLADE_LEN * S.extension;
+      const r1 = BLADE_R0 + BLADE_LEN * p.extension;
       trailHist.push({
         base: new THREE.Vector3(w.x + d.x * (BLADE_R0 + 0.25), w.y + d.y * (BLADE_R0 + 0.25), w.z + d.z * (BLADE_R0 + 0.25)),
         tip: new THREE.Vector3(w.x + d.x * r1, w.y + d.y * r1, w.z + d.z * r1),
@@ -1272,15 +1565,15 @@ function updateTrail(samples) {
     trailHist.shift();
   }
   while (trailHist.length > TRAIL_LEN) trailHist.shift();
-  const c = new THREE.Color(COLORS[S.colorIdx].hex);
-  const fast = Math.min(1, Math.max(0, (S.speed - 3) / 8));
+  const c = new THREE.Color(COLORS[p.colorIdx].hex);
+  const fast = Math.min(1, Math.max(0, (p.speed - 3) / 8));
   for (let i = 0; i < TRAIL_LEN; i++) {
     const h = trailHist[Math.max(0, trailHist.length - TRAIL_LEN + i)] || trailHist[trailHist.length - 1];
     const k = (i / (TRAIL_LEN - 1)) * fast * 0.7;
     for (let j = 0; j < 2; j++) {
-      const p = h ? (j ? h.tip : h.base) : null;
+      const pt = h ? (j ? h.tip : h.base) : null;
       const o = (i * 2 + j) * 3;
-      trailPos[o] = p ? p.x : 0; trailPos[o + 1] = p ? p.y : -50; trailPos[o + 2] = p ? p.z : 0;
+      trailPos[o] = pt ? pt.x : 0; trailPos[o + 1] = pt ? pt.y : -50; trailPos[o + 2] = pt ? pt.z : 0;
       trailCol[o] = c.r * k; trailCol[o + 1] = c.g * k; trailCol[o + 2] = c.b * k;
     }
   }
@@ -1291,19 +1584,26 @@ function updateTrail(samples) {
 function renderHud(now) {
   ui.score.textContent = String(S.score);
   ui.combo.textContent = S.combo >= 2 ? `×${S.combo}` : '';
-  const best = Number(localStorage.getItem(bestKey()) || 0);
+  const best = Number(localStorage.getItem(bestKey(S.running || S.flow === 'results' ? S.runPlayers : playerCount())) || 0);
   ui.best.textContent = MODES[S.modeIdx].id !== 'free' && best ? `best ${best}` : '';
   if (now < _hintUntil) return;
+  const local = localMode();
+  const room = manager.presentablePoolEntries().length && playerCount() < MAX_PLAYERS;
   let h;
-  if (mouseMode() && manager.presentablePoolEntries().length) {
+  if (playerCount() > 1) {
+    h = room ? 'Controller found: press ✕ on it to join · ' : '';
+    h += 'Co-op: everyone swings at the same targets, one team score · M mode · Phone as controller (Q) adds players';
+  } else if (local && room) {
     h = 'Controller found: press ✕ on it to start';
-  } else if (mouseMode() && S.inputMode === 'motion') {
+  } else if (players[0].kind === 'phone') {
+    h = 'Playing from a phone · M mode · Phone as controller (Q) adds players · press ✕ on a controller to join';
+  } else if (local && S.inputMode === 'motion') {
     h = (S.lightMode === 'latch' ? 'Tap to light, tap again to put it out' : 'Hold anywhere to light') + ' · tilt the phone like a wheel to swing · Recenter: point ahead and tap it · tap the chips for view, mode and colour';
-  } else if (mouseMode() && COARSE) {
+  } else if (local && COARSE) {
     h = (S.lightMode === 'latch' ? 'Tap to light, tap again to put it out' : 'Hold anywhere to light') + ' · drag to swing · tap the chips for view, mode and colour';
-  } else if (mouseMode()) {
-    h = 'No controller: move the mouse to aim, ' + (S.lightMode === 'latch' ? 'click to light, click again to put it out,' : 'hold the button') + ' or press Space to light the blade · Connect a DualSense for the real thing · V view · M mode · P inset · I hilt · L light · H readout';
-  } else if (S.flow === 'play') {
+  } else if (local) {
+    h = 'No controller: move the mouse to aim, ' + (S.lightMode === 'latch' ? 'click to light, click again to put it out,' : 'hold the button') + ' or press Space to light the blade · Connect a DualSense, or use your phone (Q) · V view · M mode · P inset · I hilt · L light · H readout';
+  } else if (!pads.some((p) => p.calibrating)) {
     h = (S.lightMode === 'latch' ? 'Tap the touchpad to light, tap again to put it out' : 'Touch the touchpad to light') + ' · swipe for colour · D-pad ←→ view, ↑↓ mode · hold Options: recenter · □ inset · L1 hilt · R1 light · △ readout · Create: calibrate';
   } else {
     h = 'Calibrating';
@@ -1338,12 +1638,11 @@ function draw() {
 }
 
 // ============================================================
-// Phone input: Touch or Motion (one at a time)
+// The page's own phone input: Touch or Motion (one at a time)
 // ============================================================
 
 const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const MOTION_POSSIBLE = COARSE && typeof DeviceOrientationEvent !== 'undefined';
-const MOTION_GAIN = 1.5;   // you have to keep the screen in view, so small turns swing far
 
 function renderInputSeg() {
   for (const b of ui.inputSeg.querySelectorAll('button')) b.classList.toggle('on', b.dataset.mode === S.inputMode);
@@ -1378,50 +1677,19 @@ function listenMotion() {
   window.addEventListener('deviceorientation', onDeviceOrientation);
 }
 
-// deviceorientation (alpha, beta, gamma) → a Y-up world quaternion, the same
-// construction as three's old DeviceOrientationControls, corrected for the
-// screen's rotation.
-const _euler = new THREE.Euler();
-const _q = new THREE.Quaternion();
-const _qScreen = new THREE.Quaternion();
-const _qBack = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));   // look out of the back, not the top
-const _zAxis = new THREE.Vector3(0, 0, 1);
 function onDeviceOrientation(e) {
   if (e.alpha == null || e.beta == null || e.gamma == null) return;
-  const d = THREE.MathUtils.degToRad;
   const screenAngle = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
-  _euler.set(d(e.beta), d(e.alpha), -d(e.gamma), 'YXZ');
-  _q.setFromEuler(_euler).multiply(_qBack).multiply(_qScreen.setFromAxisAngle(_zAxis, -d(screenAngle)));
-  S.motion.q = { x: _q.x, y: _q.y, z: _q.z, w: _q.w };
+  S.motion.q = phoneQuat(e.alpha, e.beta, e.gamma, screenAngle);
   S.motion.events++;
 }
 
 function setMotionAhead() { S.motion.grip = { ...S.motion.q }; _motionR = quat(); }
 
-/**
- * Roll of a phone pose: how far the screen is tilted like a steering wheel.
- * 0 when the screen's right edge is level; negative when tilted clockwise.
- */
-function phoneRoll(q) {
-  const right = qRotate(q, { x: 1, y: 0, z: 0 });
-  const up = qRotate(q, { x: 0, y: 1, z: 0 });
-  return Math.atan2(right.y, up.y);
-}
-
-/**
- * The blade from the phone, relative to "straight ahead", amplified:
- * tilting it like a steering wheel (roll) swings left / right,
- * tipping the top toward or away from you (pitch) swings up / down.
- */
+/** The blade from this phone's motion, relative to "straight ahead" (blade-motion.js), smoothed. */
 let _motionR = quat();
 function motionRotation() {
-  const hp = headingPitch(heldRotation(S.motion.q, S.motion.grip, 0));
-  let roll = phoneRoll(S.motion.q) - phoneRoll(S.motion.grip);
-  roll = Math.atan2(Math.sin(roll), Math.cos(roll));   // wrap to ±π
-  const yaw = THREE.MathUtils.clamp(roll * MOTION_GAIN, -1.35, 1.35);
-  const pitch = THREE.MathUtils.clamp(hp.pitch * MOTION_GAIN, -0.9, 1.0);
-  const target = qMul(qYaw(yaw), qFromAxisAngle({ x: 1, y: 0, z: 0 }, pitch));
-  _motionR = qSlerp(_motionR, target, 0.6);
+  _motionR = qSlerp(_motionR, aimRotation(motionAim(S.motion.q, S.motion.grip)), 0.6);
   return _motionR;
 }
 
@@ -1430,17 +1698,23 @@ function motionRotation() {
 // ============================================================
 
 async function boot() {
+  syncPlayers();
   setView(0);
-  setColor(0);
   setShowHilt(S.showHilt);
   ui.hilt.addEventListener('click', () => setShowHilt(!S.showHilt));
   setLightMode(S.lightMode);
   ui.light.addEventListener('click', () => setLightMode(S.lightMode === 'latch' ? 'hold' : 'latch'));
-  ui.view.addEventListener('click', () => setView(S.view + 1));
+  ui.view.addEventListener('click', () => changeView(S.view + 1));
   ui.mode.addEventListener('click', () => setMode(S.modeIdx + 1));
-  ui.color.addEventListener('click', () => setColor(S.colorIdx + 1));
+  ui.color.addEventListener('click', () => setPlayerColor(players[0], players[0].colorIdx + 1));
+  ui.phone.addEventListener('click', () => { audio.unlock(); updateSoundChip(); if (ui.join.hidden) openJoin(); else closeJoin(); });
+  ui.joinClose.addEventListener('click', closeJoin);
   for (const b of ui.inputSeg.querySelectorAll('button')) b.addEventListener('click', () => setInputMode(b.dataset.mode));
-  ui.recenter.addEventListener('click', () => { if (S.padSession) recenterNow(); else if (S.motion.q) { setMotionAhead(); flashHint('Recentered: straight ahead is where the phone points now.'); } });
+  ui.recenter.addEventListener('click', () => {
+    const p0 = players[0];
+    if (p0.kind === 'pad') recenterNow(p0.pad);
+    else if (S.motion.q) { setMotionAhead(); flashHint('Recentered: straight ahead is where the phone points now.'); }
+  });
   renderInputSeg();
   if (S.inputMode === 'motion') {
     // Android needs no permission; iOS asks again from a tap (the Motion button).
@@ -1449,6 +1723,8 @@ async function boot() {
     renderInputSeg();
   }
   ui.mode.textContent = MODES[0].name;
+  // A reload keeps the phones: if this tab already had a room, open it again.
+  if (sessionStorage.getItem('blade.room')) phoneHost.connect();
   if (navigator.hid) {
     await manager.autoPoolApprovedHid().catch(() => {});
     manager.wireHidHotplug();
