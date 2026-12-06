@@ -69,7 +69,7 @@ export const FRAME_BYTES = 8;
 export const RELAY_SEATS = [1, 2, 3, 4];    // the relay's seat numbers (its connections for phones)
 export const SEND_MS = 20;              // 50 frames a second; the relay allows 90
 export const STALE_MS = 1500;           // no frame for this long: the phone's blade goes out
-export const BINDING_GRACE_MS = 30000;  // a phone that went away keeps its relay seat (and so its player) this long
+export const BINDING_GRACE_MS = 30000;  // an Unavailable controller (a phone that locked) keeps its relay seat, and its slot, this long
 
 /** @param {{seq:number, yaw:number, pitch:number, lit:boolean, valid:boolean, color:number}} f */
 export function encodeFrame(f) {
@@ -190,8 +190,8 @@ export function socketUrl(code, role, key) {
  * Every callback's first argument is the relay's seat number for that phone.
  *
  *   const host = new PhoneHost({
- *     onConnected(relaySeat, { returning }),  // present; returning: the same phone, back within the grace
- *     onDisconnected(relaySeat),              // gone for now; its relay seat is kept for BINDING_GRACE_MS
+ *     onConnected(relaySeat, { returning }),  // Available; returning: the same phone, back within the grace
+ *     onDisconnected(relaySeat),              // Unavailable; its relay seat is kept for BINDING_GRACE_MS
  *     onGone(relaySeat),                      // the grace ran out (or the host closed): forget it
  *     onFrame(relaySeat, aim, t),             // an aim frame
  *     onControl(relaySeat, 'join' | 'leave'), // a press on the phone

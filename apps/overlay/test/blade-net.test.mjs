@@ -7,7 +7,7 @@ import {
   encodeControl, decodeControl, decodeFromPhone, CONTROL_BYTES, PhoneHost, BINDING_GRACE_MS,
 } from '../src/js/blade-net.js';
 import {
-  PlayerTable, makePlayerControllerSlot, bindPlayerControllerSlot, unbindPlayerControllerSlot, controllerAvailability, participation,
+  PlayerTable, bindPlayerControllerSlot, unbindPlayerControllerSlot,
 } from '../src/js/blade-players.js';
 import { phoneQuat, motionAim, pointerAim, aimRotation, qRotate, qMul, YAW_LIMIT } from '../src/js/blade-motion.js';
 
@@ -153,32 +153,43 @@ test('a phone that goes away keeps its relay seat for the grace, comes back as t
   assert.deepEqual(sent.map((m) => [m.type, m.seat]), [['allow', 1]], 'its relay seat goes back to the QR');
 });
 
-// ── Players: Available → Slotted → Available ──
+// ── Players: a slot exists from bind to unbind; a controller is Available or Unavailable ──
 
-const phone = (relaySeat) => ({ kind: 'phone', relaySeat, presence: 'present', playerControllerSlot: null });
+const phone = (relaySeat) => ({ kind: 'phone', relaySeat, available: true, playerControllerSlot: null });
 
-test('bind slot and unbind slot keep the controller and the slot in step', () => {
+test('bind slot makes a slot that exists; unbind slot ends it', () => {
   const player = { playerControllerSlots: [] };
-  const slot = makePlayerControllerSlot(player);
   const a = phone(1), b = phone(2);
-  assert.equal(controllerAvailability(a), 'available');
-  assert.equal(bindPlayerControllerSlot(slot, a, { how: 'press', now: 5 }), slot);
-  assert.deepEqual(slot.binding, { how: 'press', boundAt: 5 });
-  assert.equal(slot.connected, true);
-  assert.equal(controllerAvailability(a), 'slotted');
-  assert.equal(bindPlayerControllerSlot(slot, b), null, 'a bound slot holds one controller');
-  assert.equal(bindPlayerControllerSlot(makePlayerControllerSlot(player), a), null, 'a controller is in at most one slot');
-  assert.equal(unbindPlayerControllerSlot(slot, { reason: 'left' }), true);
-  assert.equal(slot.binding, null);
-  assert.equal(slot.connected, false);
-  assert.equal(controllerAvailability(a), 'available');
-  assert.equal(unbindPlayerControllerSlot(slot), false, 'already unbound');
-  assert.equal(controllerAvailability({ ...a, presence: 'gone' }), 'unavailable');
+  const slot = bindPlayerControllerSlot(player, a, { how: 'press', now: 5 });
+  assert.deepEqual(Object.keys(slot).sort(), ['boundAt', 'controller', 'how', 'player'], 'a binding and nothing else: no state');
+  assert.equal(slot.player, player);
+  assert.equal(slot.controller, a);
+  assert.equal(slot.how, 'press');
+  assert.equal(slot.boundAt, 5);
+  assert.deepEqual(player.playerControllerSlots, [slot]);
+  assert.equal(a.playerControllerSlot, slot);
+  assert.equal(bindPlayerControllerSlot(player, a), null, 'a controller is held by at most one slot');
+  const second = bindPlayerControllerSlot(player, b);
+  assert.deepEqual(player.playerControllerSlots, [slot, second], 'a player can have a second controller');
+
+  assert.equal(unbindPlayerControllerSlot(slot), true);
+  assert.deepEqual(player.playerControllerSlots, [second], 'no empty slot is left behind');
+  assert.equal(a.playerControllerSlot, null);
+  assert.equal(a.available, true, 'unbinding does not change the controller');
+  assert.equal(unbindPlayerControllerSlot(slot), false, 'it no longer exists');
+});
+
+test('an Unavailable controller cannot be bound', () => {
+  const player = { playerControllerSlots: [] };
+  const a = phone(1);
+  a.available = false;
+  assert.equal(bindPlayerControllerSlot(player, a), null);
+  assert.deepEqual(player.playerControllerSlots, []);
 });
 
 function table(max = 4) {
   const log = [];
-  const screen = { kind: 'local', presence: 'present', playerControllerSlot: null };
+  const screen = { kind: 'local', available: true, playerControllerSlot: null };
   let n = 0;
   const t = new PlayerTable({
     max, screen,
@@ -199,64 +210,59 @@ test('with nobody else the page itself is the one player, and it steps aside for
   const a = phone(1);
   const p = t.joinPlayerWithController(a, { how: 'press' });
   assert.deepEqual(t.players, [p]);
-  assert.equal(controllerAvailability(screen), 'available');
+  assert.equal(screen.playerControllerSlot, null);
   assert.deepEqual(log, ['+p1:local', '=', '-p1:game', '+p2:phone', '=']);
   assert.equal(t.joinPlayerWithController(screen), null, 'the page never joins beside others');
 });
 
-test('a phone controller goes available → slotted → available, and the page plays again when the last one leaves', () => {
-  const { t, screen } = table();
+test('a phone controller joins and leaves, and the page plays again when the last one leaves', () => {
+  const { t, log, screen } = table();
   const players = t.players;   // the game keeps this array
   const a = phone(1);
-  assert.equal(controllerAvailability(a), 'available');
   assert.equal(t.playerOf(a), null);
 
   const p = t.joinPlayerWithController(a, { how: 'press', now: 100 });
-  assert.equal(controllerAvailability(a), 'slotted');
   assert.equal(t.playerOf(a), p);
   assert.equal(p.playerControllerSlots.length, 1);
-  assert.deepEqual(p.playerControllerSlots[0].binding, { how: 'press', boundAt: 100 });
+  assert.equal(p.playerControllerSlots[0].how, 'press');
+  assert.equal(p.playerControllerSlots[0].boundAt, 100);
   assert.equal(p.playerControllerSlots[0].player, p);
-  assert.equal(participation(p), 'joined');
   assert.equal(t.joinPlayerWithController(a), null, 'a second Join press makes no second player');
 
-  assert.equal(t.unbindController(a, { reason: 'left' }), true);
-  assert.equal(controllerAvailability(a), 'available');
+  assert.equal(t.unbindController(a, { reason: 'gesture' }), true);
+  assert.equal(a.available, true, 'still Available: it can join again');
+  assert.equal(a.playerControllerSlot, null);
   assert.equal(t.playerOf(a), null);
-  assert.equal(participation(p), 'left');
-  assert.equal(p.playerControllerSlots[0].unbindReason, 'left');
+  assert.deepEqual(p.playerControllerSlots, [], 'its slot no longer exists');
+  assert.ok(log.includes('-p2:gesture'), 'the player was removed with its last slot');
   assert.equal(players, t.players, 'the same array');
   assert.equal(players.length, 1);
   assert.equal(t.playerOf(screen), players[0]);
   assert.equal(t.unbindController(a), false, 'Leave twice does nothing');
 });
 
-test('a phone that locks keeps its binding and its player; after the grace its slot is unbound', () => {
+test('a phone that locks is an Unavailable controller: its slot is kept for the grace, then unbound', () => {
   const { t } = table();
   const a = phone(1), b = phone(2);
   const pa = t.joinPlayerWithController(a);
   const pb = t.joinPlayerWithController(b);
+  const slot = pa.playerControllerSlots[0];
   pa.hits = 7;
 
-  a.presence = 'gone';
-  assert.equal(t.refreshConnected(), true);
-  assert.equal(t.refreshConnected(), false, 'nothing changed the second time');
-  assert.equal(pa.playerControllerSlots[0].connected, false);
-  assert.ok(pa.playerControllerSlots[0].binding, 'binding kept');
-  assert.equal(participation(pa), 'waiting');
+  a.available = false;      // it locked
+  assert.deepEqual(pa.playerControllerSlots, [slot], 'the slot is kept, unchanged');
+  assert.equal(slot.controller, a);
   assert.deepEqual(t.players, [pa, pb], 'it keeps its place in the row');
 
-  a.presence = 'present';   // back within the grace: the same player, no new Join press
-  assert.equal(t.refreshConnected(), true);
+  a.available = true;       // back within the grace: the same player, no new Join press
   assert.equal(t.playerOf(a), pa);
+  assert.equal(pa.playerControllerSlots[0], slot);
   assert.equal(pa.hits, 7);
-  assert.equal(participation(pa), 'joined');
 
-  a.presence = 'gone';      // and this time the grace runs out
-  t.refreshConnected();
-  t.unbindController(a, { reason: 'gone' });
+  a.available = false;      // and this time the grace runs out (the caller's timer)
+  t.unbindController(a, { reason: 'unavailable' });
   assert.deepEqual(t.players, [pb]);
-  assert.equal(participation(pa), 'left');
+  assert.deepEqual(pa.playerControllerSlots, []);
   assert.equal(a.playerControllerSlot, null);
 });
 
@@ -265,12 +271,12 @@ test('when the game has four players a fifth controller stays Available, and joi
   const four = [1, 2, 3, 4].map(phone);
   for (const c of four) assert.ok(t.joinPlayerWithController(c));
   assert.equal(t.full, true);
-  const pad = { kind: 'pad', presence: 'present', playerControllerSlot: null };
+  const pad = { kind: 'pad', available: true, playerControllerSlot: null };
   assert.equal(t.joinPlayerWithController(pad, { how: 'press' }), null);
-  assert.equal(controllerAvailability(pad), 'available', 'not dropped: still Available');
+  assert.equal(pad.available && !pad.playerControllerSlot, true, 'not dropped: still Available, no slot');
   assert.equal(t.players.length, 4);
 
-  t.unbindController(four[1], { reason: 'left' });
+  t.unbindController(four[1], { reason: 'gesture' });
   assert.equal(t.full, false);
   const p = t.joinPlayerWithController(pad, { how: 'press' });
   assert.ok(p);
@@ -278,10 +284,10 @@ test('when the game has four players a fifth controller stays Available, and joi
   assert.equal(t.full, true);
 });
 
-test('a controller that is not present cannot join', () => {
+test('an Unavailable controller cannot join', () => {
   const { t } = table();
   const a = phone(1);
-  a.presence = 'gone';
+  a.available = false;
   assert.equal(t.joinPlayerWithController(a), null);
   assert.equal(t.players.length, 1);
 });

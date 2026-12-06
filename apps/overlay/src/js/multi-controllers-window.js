@@ -4,11 +4,11 @@
 //
 // Display-only popout for the multi app. multi-app.js forwards the roster rows
 // each frame over IPC ('hud-state-update', kind 'multi-controllers'); this window
-// renders them: slotted controllers as PLAYER n, pooled streaming controllers as
+// renders them: every PlayerControllerSlot as PLAYER n, Available controllers with no slot as
 // AVAILABLE. Window chrome (drag / close) is handled by hud-window-chrome.js.
 //
 // Row shape (from multi-app.js rosterRows): { name, vp, state, active }
-//   state: 'AVAILABLE' | 'PLAYER n' | 'PLAYER n (reconnecting)'
+//   state: 'AVAILABLE' | 'PLAYER n' | 'PLAYER n (Unavailable)'
 
 const listEl = document.getElementById('list');
 const countEl = document.getElementById('count');
@@ -16,7 +16,7 @@ const countEl = document.getElementById('count');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 function tagClass(state) {
-  if (state.includes('reconnecting')) return 'reconnecting';
+  if (state.includes('Unavailable')) return 'unavailable';
   if (state.startsWith('PLAYER')) return 'player';
   return 'available';
 }

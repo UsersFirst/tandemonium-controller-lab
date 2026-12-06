@@ -3114,7 +3114,7 @@ if (window.electronAPI) {
   function showPicker(entries) {
     titleEl.textContent = 'Which controller is this?';
     promptTitleEl.textContent = `Multiple known controllers report vid:pid ${hidDevice.vendorId.toString(16).padStart(4,'0')}:${hidDevice.productId.toString(16).padStart(4,'0')}`;
-    let html = '<p style="color:#ccc; margin-bottom:10px;">We can\'t auto-distinguish these at the USB level. Pick the one you actually have plugged in:</p>';
+    let html = '<p style="color:#ccc; margin-bottom:10px;">We can\'t auto-distinguish these at the USB level. Pick the one you actually have connected:</p>';
     for (const e of entries) {
       const spoofNote = e.spoofs ? ` <span style="color:#fa6;">(clone of ${e.spoofs.of})</span>` : '';
       const noteLine = e.notes ? `<div style="color:#888;font-size:11px;margin-top:2px;">${e.notes}</div>` : '';
@@ -3386,7 +3386,7 @@ if (window.electronAPI) {
 
   btn.addEventListener('click', () => {
     if (!hidDevice) {
-      setStatus('No HID device connected. Plug in the controller, click "Gyro: Connect" first, then retry.', 'error');
+      setStatus('No HID device connected. Connect the controller, click "Gyro: Connect" first, then retry.', 'error');
       modal.classList.add('visible');
       titleEl.textContent = 'Capture HID Report';
       promptTitleEl.textContent = 'No device';

@@ -2,18 +2,20 @@
 // MULTI-APP.JS — Dynamic multi-controller overlay view layer
 // ============================================================
 //
-// Thin view on top of controller-core's ControllerManager. The manager owns all
-// PlayerControllerSlot state, binding and unbinding, WebHID access, and sensor fusion. This file
-// only renders it.
+// Thin view on top of controller-core's ControllerManager
+// (docs/CONTROLLERS-AND-PLAYERS.md). The manager owns the controllers, the
+// players and the PlayerControllerSlots that bind one to the other, WebHID
+// access, and sensor fusion. This file only renders them.
 //
-// DESIGN (dynamic roster): there are no fixed "Press to join" panels. The
-// manager holds a generous pool of empty slots (MAX_PLAYERS); a PLAYER n panel
-// is created the moment a slot is BOUND to a controller (it is SLOTTED) and disposed
-// when the slot is unbound — so the grid grows/shrinks with the number of
-// players. Every connected-but-idle controller shows in the AVAILABLE list
-// (toggled by the List button); pressing a button on one promotes it to its own
-// PLAYER panel. The slot ordinal is the player number, so numbers are sticky
-// across a brief drop (the slot keeps its binding until its controller reconnects).
+// DESIGN (dynamic roster): there are no fixed "Press to join" panels. A
+// PLAYER n panel is created when a PlayerControllerSlot is bound (the manager's
+// 'player-controller-slot-bound' event) and disposed when it is unbound — so
+// the grid grows/shrinks with the number of players, up to MAX_PLAYERS slots.
+// Every Available controller with no slot shows in the AVAILABLE list (toggled
+// by the List button); pressing a button on one binds a slot and gives it its
+// own PLAYER panel. A slot whose controller becomes Unavailable is kept (this
+// app sets no time limit), so the panel stays, marked Unavailable, and the
+// same player plays on when the controller is Available again.
 //
 // WebHID-first: controllers are pooled over WebHID (autoPoolApprovedHid, gate-
 // free) and the manager's ingestFrame binds a slot to them on a press; the Gamepad API / XInput is
@@ -22,19 +24,24 @@
 // ============================================================
 
 import { ControllerOverlay, detectControllerType } from '@usersfirst/controller-visualizer';
-import { ControllerRegistry, ControllerManager, MAX_CONTROLLERS, playerSlotIds } from '@usersfirst/controller-core';
+import { ControllerRegistry, ControllerManager, MAX_CONTROLLERS } from '@usersfirst/controller-core';
 
-// Pre-allocated slot cap (shared core constant). Panels/canvases are only created
-// for BOUND slots, so the real cost scales with the players, not this number.
+// The most PlayerControllerSlots that can exist (shared core constant).
+// Panels/canvases are only created for slots that exist, so the real cost
+// scales with the players, not this number.
 const MAX_PLAYERS = MAX_CONTROLLERS;
-const SLOT_IDS = playerSlotIds();
 
 // Re-pool interval: a controller powered on after launch streams into an
 // already-enumerated interface (no WebHID 'connect' event), so we periodically
 // re-run autoPoolApprovedHid to pick it up. Cheap (getDevices + a set check).
 const RESCAN_MS = 3000;
 
-const manager = new ControllerManager({ slotIds: SLOT_IDS });
+const manager = new ControllerManager({
+  maxPlayerControllerSlots: MAX_PLAYERS,
+  // Both causes of Unavailable keep the slot: a controller that is switched
+  // off or disconnected keeps its player panel until it returns or leaves.
+  unbindPlayerControllerSlotAfterUnavailableMs: Infinity,
+});
 window.__manager = manager;   // DevTools
 
 // ── Per-player accent color (generated for all MAX_PLAYERS) ──
@@ -58,13 +65,19 @@ function publishHeldHidDevices() {
   try { api.setHeldHidDevices(manager.heldHidDescriptors()); } catch { /* not fatal */ }
 }
 
-// ── View: per-slot DOM wiring (created when the slot is bound, disposed when it is unbound) ──
+// ── View: one PlayerControllerSlot's panel (created when the slot is bound, disposed when it is unbound) ──
+
+/** Is the slot's controller Available? (Not yet named by the manager: yes.) */
+function slotAvailable(slot) { return slot.controller ? slot.controller.available : true; }
 
 class SlotView {
-  constructor(slot, root, playerNum) {
+  /** @param {import('@usersfirst/controller-core').PlayerControllerSlot} slot */
+  constructor(slot, root) {
     this.slot = slot;
     this.root = root;
-    this.playerNum = playerNum;
+    this.playerNum = slot.player.number;
+    const playerNum = this.playerNum;
+    this._wasCalibrating = false;
     this.canvas = root.querySelector('[data-role="canvas"]');
     this.promptEl = root.querySelector('[data-role="prompt"]');
     this.hintEl = root.querySelector('[data-role="hint"]');
@@ -122,12 +135,19 @@ class SlotView {
       this._resizeObserver.observe(this.canvas);
     }
 
-    this._unsub = slot.on((s, reason, data) => this._onSlotChange(reason, data));
-    // The view is created the frame AFTER the slot was bound, so we missed the initial
-    // 'player-controller-slot-bound'/'hid-bound' events — render current state directly instead.
+    // The slot's own events (ring, WebHID side), until it is unbound.
+    this._unsub = slot.on((s, event, data) => this._onSlotEvent(event, data));
+    // The view is created from 'player-controller-slot-bound', after the slot's
+    // 'hid-bound' — render the current state directly.
     this._renderBound();
-    this._renderHidBadge(!!slot._hidEntry);
-    if (slot.bound && !slot.connected) { this.root.classList.add('disconnected'); this.hintEl.textContent = 'Reconnecting…'; }
+    this._renderHidBadge(!!slot.hidDevice);
+    this.setAvailable(slotAvailable(slot));
+  }
+
+  /** The slot's controller became Unavailable (the slot is kept) or Available again. */
+  setAvailable(available) {
+    this.root.classList.toggle('unavailable', !available);
+    this.hintEl.textContent = available ? 'Hold PS/Home 2s to leave' : 'Unavailable: switch the controller on or reconnect it';
   }
 
   async initOverlay(controllerType) {
@@ -156,20 +176,9 @@ class SlotView {
     if (w > 0 && h > 0) this.overlay.resize(w, h);
   }
 
-  _onSlotChange(reason, data) {
+  _onSlotEvent(event, data) {
     const s = this.slot;
-    switch (reason) {
-      // The older 'claimed' / 'orphaned' events are still sent beside these;
-      // this view listens to the PlayerControllerSlot events only.
-      case 'player-controller-slot-bound':
-      case 'player-controller-slot-reconnected':
-        this.root.classList.remove('disconnected');
-        this._renderBound();
-        break;
-      case 'player-controller-slot-disconnected':
-        this.hintEl.textContent = 'Reconnecting…';
-        this.root.classList.add('disconnected');
-        break;
+    switch (event) {
       case 'hid-bound':
         this._renderHidBadge(true);
         break;
@@ -184,13 +193,13 @@ class SlotView {
           this.overlay.updateTouchpad(data.touchpad, data.touchpadButton);
         }
         break;
-      // 'player-controller-slot-unbound' is handled by the loop's view reconciliation (disposes us).
+      // 'player-controller-slot-unbound' is handled by the manager listener below (disposes us).
     }
   }
 
   _renderBound() {
     const s = this.slot;
-    this.root.classList.remove('unbound', 'disconnected');
+    this.root.classList.remove('unbound', 'unavailable');
     this.root.classList.add('bound');
     this.promptEl.textContent = labelForGamepad(s.controllerLabel);
     this.hintEl.textContent = 'Hold PS/Home 2s to leave';
@@ -224,15 +233,16 @@ class SlotView {
 
   tick(pads) {
     const s = this.slot;
+    const available = slotAvailable(s);
     const isCalibrating = !!(s.fusion && s.fusion.calibrating);
-    if (s._wasCalibrating && !isCalibrating) {
+    if (this._wasCalibrating && !isCalibrating) {
       s.fusion?.reset();
-      this.hintEl.textContent = s.connected ? 'Hold PS/Home 2s to leave' : '';
+      this.setAvailable(available);
     }
-    s._wasCalibrating = isCalibrating;
+    this._wasCalibrating = isCalibrating;
 
     const gp = s.effectiveGamepad(pads);
-    const gyroQ = (s.connected && s.fusion) ? s.fusion.orientation : null;
+    const gyroQ = (available && s.fusion) ? s.fusion.orientation : null;
     if (this.overlay) this.overlay.update(gp, gyroQ);
   }
 }
@@ -248,24 +258,27 @@ function labelForGamepad(gamepadIdString) {
 }
 
 // ── Dynamic view lifecycle ──
-// A PLAYER panel exists iff its slot is bound. Reconciled each frame so it
-// stays correct however the slot got bound or unbound (button press, PS-hold,
-// hot-plug, reconnect) without threading events through view creation.
+// A PLAYER panel exists iff its PlayerControllerSlot does. The manager says
+// when: 'player-controller-slot-bound' makes the panel, '-unbound' disposes it
+// (however the slot was unbound: PS-hold, or the game), and
+// 'controller-availability-changed' marks a kept slot's panel Unavailable.
 
 const slotsContainer = document.getElementById('slots');
 const slotTemplate = document.getElementById('slot-template');
 const emptyState = document.getElementById('empty-state');
-const views = new Map(); // slotId -> SlotView
-
-function playerNumFor(slot) { return manager.playerControllerSlots.indexOf(slot) + 1; }
+const views = new Map(); // PlayerControllerSlot -> SlotView
 
 function ensureView(slot) {
-  if (views.has(slot.id)) return views.get(slot.id);
+  if (views.has(slot)) return views.get(slot);
   const fragment = slotTemplate.content.cloneNode(true);
   const root = fragment.querySelector('.slot');
-  slotsContainer.appendChild(fragment);
-  const view = new SlotView(slot, root, playerNumFor(slot));
-  views.set(slot.id, view);
+  // Keep the panels in player order, whatever order the slots were bound in.
+  const after = [...views.values()].filter((v) => v.playerNum < slot.player.number).pop();
+  if (after && after.root.nextSibling) slotsContainer.insertBefore(fragment, after.root.nextSibling);
+  else if (!after && slotsContainer.firstChild) slotsContainer.insertBefore(fragment, slotsContainer.firstChild);
+  else slotsContainer.appendChild(fragment);
+  const view = new SlotView(slot, root);
+  views.set(slot, view);
   // Model + gyro: derive the profile from the controller the slot was just bound to.
   const idInfo = ControllerRegistry.identifyFromGamepadId(slot.controllerLabel || '');
   const type = idInfo?.controllerProfile || detectControllerType(slot.controllerLabel || '') || 'dualsense';
@@ -274,20 +287,24 @@ function ensureView(slot) {
 }
 
 function disposeView(slot) {
-  const view = views.get(slot.id);
+  const view = views.get(slot);
   if (!view) return;
   view.dispose();
-  views.delete(slot.id);
+  views.delete(slot);
 }
 
-function reconcileViews() {
-  for (const slot of manager.playerControllerSlots) {
-    const shouldShow = slot.bound;
-    if (shouldShow && !views.has(slot.id)) ensureView(slot);
-    else if (!shouldShow && views.has(slot.id)) disposeView(slot);
+function showEmptyState() { if (emptyState) emptyState.classList.toggle('hidden', views.size > 0); }
+
+manager.on((type, data) => {
+  if (type === 'player-controller-slot-bound') ensureView(data.slot);
+  else if (type === 'player-controller-slot-unbound') disposeView(data.slot);
+  else if (type === 'controller-availability-changed') {
+    const slot = manager.playerControllerSlotOf(data.controller);
+    const view = slot && views.get(slot);
+    if (view) view.setAvailable(data.available);
   }
-  if (emptyState) emptyState.classList.toggle('hidden', views.size > 0);
-}
+  showEmptyState();
+});
 
 // ── AVAILABLE / PLAYER roster (forwarded to the detached List popout) ──
 //
@@ -325,24 +342,24 @@ function escapeHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
 
-// Build the roster: every slotted controller (as PLAYER n) + every pooled,
-// streaming controller (as AVAILABLE). Fan-out (Steam Puck) idle sibling
-// interfaces are hidden — only a streaming interface is a real controller.
+// Build the roster: every slot that exists (as PLAYER n; "(Unavailable)" while
+// its controller is) + every Available WebHID controller with no slot (as
+// AVAILABLE). Steam Puck receiver interfaces that never reported are hidden.
 function rosterRows() {
   const rows = [];
   for (const slot of manager.playerControllerSlots) {
-    if (!slot.bound) continue;
-    const d = slot._hidEntry?.device || null;
+    const d = slot.hidDevice;
+    const n = slot.player.number;
     rows.push({
       name: d ? ctrlName(d) : (labelForGamepad(slot.controllerLabel) || 'Controller'),
       vp: d ? vpStr(d) : '—',
-      state: slot.bound && !slot.connected ? `PLAYER ${playerNumFor(slot)} (reconnecting)` : `PLAYER ${playerNumFor(slot)}`,
-      active: slot._hidEntry ? synthActive(slot._hidEntry.synthetic) : false,
-      sort: playerNumFor(slot),
+      state: slotAvailable(slot) ? `PLAYER ${n}` : `PLAYER ${n} (Unavailable)`,
+      active: synthActive(slot.synthetic),
+      sort: n,
     });
   }
   let avail = 1000;
-  for (const entry of manager.presentablePoolEntries()) {   // hides idle Puck siblings (core)
+  for (const entry of manager.presentablePoolEntries()) {   // Available, no slot (core hides idle Puck interfaces)
     const d = entry.device;
     rows.push({
       name: ctrlName(d),
@@ -416,14 +433,14 @@ const debugEl = document.getElementById('debug-readout');
 
 function renderDebugStrip(pads) {
   if (!debugEl || debugEl.classList.contains('hidden')) return;
-  const lines = [`slots bound: ${views.size}/${MAX_PLAYERS}`];
+  const lines = [`player controller slots: ${manager.playerControllerSlots.length}/${manager.maxPlayerControllerSlots}`];
   for (const v of views.values()) {
     const s = v.slot;
     const pressed = [];
     if (s.synthetic) for (let b = 0; b < s.synthetic.buttons.length; b++) if (s.synthetic.buttons[b].pressed) pressed.push(b);
-    lines.push(`  Player ${v.playerNum} [${s.connected ? "connected" : "binding kept"}] ${s.hidDevice?.productName || '?'} pressed=[${pressed.join(',')}]`);
+    lines.push(`  Player ${v.playerNum} [${slotAvailable(s) ? 'Available' : 'Unavailable: ' + (s.controller ? s.controller.unavailableBecause : '?')}] ${s.hidDevice?.productName || '?'} pressed=[${pressed.join(',')}]`);
   }
-  lines.push(`pool (available): ${manager._hidPool.size}`);
+  lines.push(`WebHID pool (no slot): ${manager._hidPool.size}`);
   for (const entry of manager._hidPool.values()) {
     const streaming = entry.hidActiveSince > 0;
     const fan = entry.driver?.constructor?.needsSiblingFanout ? ' fanout' : '';
@@ -454,8 +471,7 @@ function loop() {
   const now = performance.now();
   const pads = (navigator.getGamepads && navigator.getGamepads()) || [];
 
-  manager.ingestFrame(pads, now);
-  reconcileViews();
+  manager.ingestFrame(pads, now);   // binds and unbinds slots; the manager listener above follows
 
   for (const v of views.values()) {
     v.tick(pads);

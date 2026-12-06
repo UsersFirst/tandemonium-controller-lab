@@ -77,6 +77,9 @@
     box-shadow: 0 0 30px rgba(160,80,240,0.18) inset;
   }
   .slot.unbound { opacity: 0.75; }
+  /* the slot is kept while its controller is Unavailable */
+  .slot.unavailable { opacity: 0.75; }
+  .slot.unavailable .slot-canvas-wrap canvas { filter: grayscale(1) brightness(0.45); opacity: 0.55; }
 
   /* Title-color accents mirror the border/lightbar per player */
   .slot.bound.p1 .slot-title { color: var(--uf-color-info); }
