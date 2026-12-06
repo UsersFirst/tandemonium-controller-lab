@@ -1,14 +1,14 @@
 # @usersfirst/controller-core
 
-Vendor-agnostic gamepad drivers, WebHID sensor fusion, and the slot/claim `ControllerManager` extracted from [Tandemonium](https://github.com/petegordon/Tandemonium).
+Vendor-agnostic gamepad drivers, WebHID sensor fusion, and the `ControllerManager` (players, controllers and PlayerControllerSlots) extracted from [Tandemonium](https://github.com/petegordon/Tandemonium).
 
 ## Subpath exports
 
 | Specifier                                                  | What it exports                                                                                          |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `@usersfirst/controller-core`                              | Barrel: `ControllerManager`, `SensorFusion`, all drivers + registry, `DEVICES`, `PROTOCOLS`, helpers     |
-| `@usersfirst/controller-core/manager`                      | Slot/claim manager + synthetic-gamepad helpers (the headless P1/P2/... lifecycle)                        |
-| `@usersfirst/controller-core/units`                        | `ControllerUnit` (one physical controller across its sources), presence, Steam XInput helpers            |
+| `@usersfirst/controller-core/manager`                      | `ControllerManager`, `Player`, `PlayerControllerSlot` (and the older `Slot`) + synthetic-gamepad helpers |
+| `@usersfirst/controller-core/units`                        | `ControllerUnit` (the Controller: one physical controller across its sources, Available or Unavailable), Steam XInput helpers |
 | `@usersfirst/controller-core/sensor-fusion`                | `SensorFusion` (gyro orientation + bias calibration + drift correction)                                  |
 | `@usersfirst/controller-core/roll-zero`                    | `RollZero` (what counts as level for this controller as it is held; three-free)                          |
 | `@usersfirst/controller-core/swing`                        | Swing games (0.9): grip calibration (`heldRotation`, `recenterYaw`), swept hit test (`sweepSegment`), `TouchGate`, `SwipeDetector`; three-free |
@@ -22,41 +22,102 @@ Vendor-agnostic gamepad drivers, WebHID sensor fusion, and the slot/claim `Contr
 
 ## What it does
 
-`ControllerManager` owns N PlayerControllerSlots (typically P1/P2). WebHID devices live in a separate pool; granting a device starts its own `SensorFusion` + synthetic-gamepad immediately, and a slot only takes ownership *when it is bound* (so "first to press" order is preserved). When the slot is unbound, the entry returns to the pool with fusion still running, so the next bind is seamless. See the original design in Tandemonium issues #222 / #224.
+`ControllerManager` keeps the controllers, the players and the PlayerControllerSlots that bind one to the other, up to a limit the game sets (`maxPlayerControllerSlots`). WebHID devices live in a separate pool; granting a device starts its own `SensorFusion` + synthetic-gamepad immediately, and a slot only takes ownership *when it is bound* (so "first to press" order is preserved). When the slot is unbound, the entry returns to the pool with fusion still running, so the next bind is seamless. See the original design in Tandemonium issues #222 / #224.
 
 `SensorFusion` keeps orientation, gravity, stillness detection, and bias-calibration state internal — replacing ~250 lines of duplicated gyro math that used to live inside each consumer. Its algorithms are derived from [JibbSmart/GamepadMotionHelpers](https://github.com/JibbSmart/GamepadMotionHelpers) by Julian "Jibb" Smart (MIT) and the [GyroWiki](http://gyrowiki.jibbsmart.com/) write-ups; see [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md) for the upstream license.
 
 No bundler is required — this is plain ESM. Designed for direct use in Electron + browser contexts via importmap, as well as bundlers (Vite, webpack, esbuild) for web apps.
 
-## Players, controllers and PlayerControllerSlots (0.10)
+## Players, controllers and PlayerControllerSlots (0.11)
 
-The manager now has the names of [`docs/CONTROLLERS-AND-PLAYERS.md`](../../docs/CONTROLLERS-AND-PLAYERS.md): a `Player` takes part, a controller is a device with a `presence`, and a `PlayerControllerSlot` is one controller's place on a player, with a `binding`.
+The manager follows the model of [`docs/CONTROLLERS-AND-PLAYERS.md`](../../docs/CONTROLLERS-AND-PLAYERS.md). Three entities, and only one has a state:
+
+- A **controller** (`ControllerUnit`) is **Available** or **Unavailable**: `controller.available`. Why it is Unavailable is a diagnostic detail (`controller.unavailableBecause`: `'never-reported'`, `'stopped-reporting'`, `'disconnected'`).
+- A **PlayerControllerSlot** is the binding of one controller to one player. It **exists from bind to unbind**. There is no empty slot and no slot state.
+- A **Player** has zero or more PlayerControllerSlots and no state.
 
 ```js
-const slot = mgr.playerControllerSlots[0];
-slot.on((slot, event, data) => {
-  if (event === 'player-controller-slot-bound') show(data.player, data.how);        // 'press' | 'qr' | 'code'
-  if (event === 'player-controller-slot-unbound') hide(data.player, data.reason);
-  if (event === 'player-controller-slot-disconnected') pause();                      // binding kept
-  if (event === 'player-controller-slot-reconnected') resume();
+const mgr = new ControllerManager({
+  maxPlayerControllerSlots: 4,                       // the game's limit
+  unbindPlayerControllerSlotAfterUnavailableMs: 0,   // a lobby: an Unavailable controller's slot is unbound at once
 });
 
-mgr.bindPlayerControllerSlotOnPress = false;          // a navigator screen binds slots itself
-mgr.unbindPlayerControllerSlotWhenSilent = false;     // mid-game: keep the slot binding, and pause
-const available = mgr.controllers().filter((c) => mgr.isControllerAvailable(c));
-mgr.bindPlayerControllerSlot(slot, available[0], { how: 'code' });
-mgr.players;                                          // [Player { id: 'P1', number: 1, participation: 'joined' }]
-mgr.unbindPlayerControllerSlot(slot, { reason: 'left' });
+mgr.on((type, data) => {                             // or mgr.on('player-controller-slot-bound', (data) => …)
+  if (type === 'player-controller-slot-bound') show(data.slot.player, data.slot.how);     // 'press' | 'qr' | 'code'
+  if (type === 'player-controller-slot-unbound') hide(data.slot.player, data.reason);     // 'gesture' | 'unavailable' | 'left' | 'duplicate' | 'game'
+  if (type === 'controller-availability-changed') {
+    const slot = mgr.playerControllerSlotOf(data.controller);
+    if (slot) data.available ? resume(slot.player) : pause(slot.player);                  // the slot is kept
+  }
+});
+
+// A lobby: the first press on an Available controller with no slot makes a player and binds its slot.
+mgr.ingestFrame(navigator.getGamepads(), performance.now());
+mgr.controllers();              // every Available controller, and every Unavailable one a slot holds
+mgr.playerControllerSlots;      // only the slots that exist: [{ player, controller, how, boundAt }]
+mgr.players;                    // [Player { id: 'P1', number: 1, playerControllerSlots: [slot] }]
+
+// A game that makes players itself (a Discord Activity), or a navigator screen:
+mgr.bindPlayerControllerSlotOnPress = false;
+const ann = mgr.addPlayer({ name: 'Ann' });                              // a player with no slots
+const slot = mgr.bindPlayerControllerSlot(ann, controller, { how: 'qr' });   // creates the slot, or null if refused
+mgr.joinPlayerWithController(controller);                                 // or: make the player and bind in one step
+mgr.unbindPlayerControllerSlot(slot, { reason: 'left' });                 // the slot no longer exists
+mgr.removePlayer(ann);
+
+// Mid-game: keep slots while a controller is Unavailable, and pause.
+mgr.unbindPlayerControllerSlotAfterUnavailableMs = Infinity;              // or a duration: 30_000
+mgr.removePlayerWhenLastPlayerControllerSlotUnbound = false;              // a score outlasts a controller swap
 ```
 
-- **Nothing older was removed.** `Slot`, `claim…ForSlot`, `releaseSlotToPool`, `autoClaimSuspended`, `releaseSilentSeats`, `slot.state` and the `'claimed'` / `'released'` / `'orphaned'` / `'presence'` events all still work; each older event is followed by its new one.
-- **One breaking change:** the presence value `'latent'` is now `'discovered'`.
+| Name | What it does |
+|---|---|
+| `controller.available` | `true` or `false`. |
+| `controller.unavailableBecause` | `'never-reported'`, `'stopped-reporting'`, `'disconnected'`, or `null` while Available. |
+| `controller.msSinceLastReport` | Time since its last report (as of the last `ingestFrame`); `Infinity` if it never reported. |
+| `mgr.controllers()` | Every Available controller the game can use, and every controller a slot holds. `mgr.allControllers()` adds the rest (diagnostics). |
+| `mgr.players` | The players. Each has `id`, `number`, `playerControllerSlots` and whatever the game put on it. |
+| `mgr.playerControllerSlots` | Every slot that exists. Each has `player`, `controller`, `how`, `boundAt`. |
+| `mgr.addPlayer({ id?, number?, …})`, `mgr.removePlayer(player)` | A player with no slots; removing one unbinds its slots first. |
+| `mgr.bindPlayerControllerSlot(player, controller, { how })` | Creates the slot and returns it. `null` when the controller is already in a slot, the limit is reached, or the player isn't one of `mgr.players`. Also `…ToGamepad(player, gamepad, pads)`, `…ToHidDevice(player, device)`, `…ToFirstAvailableGamepad(player, pads)`. |
+| `mgr.joinPlayerWithController(controller, { how })` | Makes a player and binds its slot. Returns the player, or `null`. |
+| `mgr.unbindPlayerControllerSlot(slot, { reason })` | Removes the slot. |
+| `mgr.playerControllerSlotOf(controller)` | The slot that holds it, or `null`. |
+| `mgr.on(fn)` / `mgr.on(type, fn)` | `'player-controller-slot-bound' { slot }`, `'player-controller-slot-unbound' { slot, reason }`, `'controller-availability-changed' { controller, available, unavailableBecause }`. |
+| `mgr.bindPlayerControllerSlotOnPress` | Setting: does a fresh press bind a slot? |
+| `mgr.controllerUnavailableAfterMs` | Setting: the detection time (4000). The same value as `opts.silentAfterMs`. |
+| `mgr.unbindPlayerControllerSlotAfterUnavailableMs` | Setting: how long a slot is kept after its controller became Unavailable. `0`, a duration, `Infinity`, or `null`. |
+| `mgr.maxPlayerControllerSlots` | Setting: how many slots can exist. |
+| `mgr.removePlayerWhenLastPlayerControllerSlotUnbound` | Setting: `true` (default) removes a player with its last slot. |
 
-**0.10.1** moves the inside of the manager to these names (private helpers, comments, log lines), with no change in behaviour. The older public names are now thin wrappers marked `@deprecated` in JSDoc; they give no console warning. One addition: every `controllerRoster()` row has an **`availability`** field, `'available'` or `'slotted'` (see *Showing controllers in a UI*).
+**A slot.** While it exists a `PlayerControllerSlot` also gives the controller's WebHID side, which is what a view needs: `slot.driver`, `slot.fusion`, `slot.synthetic`, `slot.hidDevice`, `slot.gamepadIndex`, `slot.effectiveGamepad(pads)`, `slot.ringPct` (the leave gesture) and `slot.on((slot, event, data) => …)` for `'ring'`, `'hid-bound'`, `'hid-unbound'`, `'calibration-start'`, `'rebound'` and its own `'player-controller-slot-unbound'`. After unbind `slot.exists` is false and those read null; `player`, `controller`, `how` and `boundAt` stay readable. `slot.id` is the id of the place it takes among `maxPlayerControllerSlots` (`'P1'`…); a later slot can reuse it.
+
+**The time setting.** `unbindPlayerControllerSlotAfterUnavailableMs` as a number covers both ways a slotted controller becomes Unavailable (it stopped reporting, or it disconnected), and the slot is unbound with reason `'unavailable'` when the time runs out. `null`, the default, is the behaviour before this setting: a controller that stopped reporting follows the older yes/no `releaseSilentSeats` (default: unbound at once), and a disconnected controller's slot is kept until something unbinds it.
+
+**A controller that comes back.** If its slot still exists it plays on in the same slot for the same player, with no press, and there is no bound event. A browser gives a returning device a new handle, so `slot.controller` is then a new record of the same physical controller.
+
+### The older API
+
+It still works, unchanged, and gives no console warning. It is removed at the end of lab #176.
+
+- `Slot`, `mgr.slots` and `mgr.getSlot(id)`: the pre-made places (`P1`…) a PlayerControllerSlot can take, with `slot.state` (`'empty'` | `'claimed'` | `'orphan'`), `slot.connected` and `slot.releaseReason`. `mgr.slots` lists them all, bound or not; `mgr.playerControllerSlots` lists what exists. `slot.playerControllerSlot` links one to the other.
+- `claimUnitForSlot`, `claimPadForSlot`, `claimHidDeviceForSlot`, `claimFirstAvailable`, `releaseSlotToPool`, `slot.claim()` / `release()` / `orphan()`. A slot bound this way is a PlayerControllerSlot too (`how: 'code'`), with a player the manager makes.
+- `autoClaimSuspended` (the inverse of `bindPlayerControllerSlotOnPress`), `releaseSilentSeats`, `opts.silentAfterMs`.
+- The per-place events `'claimed'`, `'released'`, `'orphaned'`, `'presence'`, `'rebound'`, `'hid-bound'`, `'hid-unbound'`. `'claimed'` and `'released'` are followed by `'player-controller-slot-bound'` / `'-unbound'` on the same listeners.
+- `units()`, `allUnits()`, `unitFor…`, `unit.slot` (the pre-made place), `unit.presence` (`'discovered'` | `'present'` | `'silent'` | `'gone'`): `'present'` is Available, the others are the three causes of Unavailable.
+
+### Changed in 0.11.0
+
+Only names that came in with 0.10 changed; nothing older did.
+
+- `mgr.playerControllerSlots` lists only slots that exist (it listed every pre-made place). `PlayerControllerSlot` is its own class; `Slot` is no longer the same class under an older name.
+- `bindPlayerControllerSlot(player, controller)` takes a player (it took a pre-made place), and the `…ToGamepad` / `…ToHidDevice` / `…ToFirstAvailableGamepad` variants all return the slot or `null`.
+- Removed: `player.participation`, `mgr.controllerAvailability()`, `mgr.isControllerAvailable()`, `slot.bound`, `slot.binding`, `mgr.unbindPlayerControllerSlotWhenSilent`, the events `'player-controller-slot-disconnected'` and `'-reconnected'` (use `'controller-availability-changed'`), and the roster row field `availability` (rows have `available` and `slotted`).
+- The bound and unbound events carry `{ slot }` and `{ slot, reason }`. The reasons `'silent'` and `'twin'` are now `'unavailable'` and `'duplicate'` (`Slot.releaseReason` keeps the older words).
 
 ## One controller, one unit (0.7)
 
-A pad can reach the page through WebHID, a live or **frozen** Gamepad-API pad, and Steam's virtual XInput twin at once. `ControllerManager` folds those into one `ControllerUnit` per physical controller, every frame, and binding, the roster and `units()` work on units: one controller is one row, one card, one slot. Each unit also has a **presence** (`discovered` / `present` / `silent` / `gone`), so a Steam Controller switched off on a Puck that stays connected is `silent` (its slot reads `connected === false`, and by default its slot is unbound) instead of JOINED forever.
+A pad can reach the page through WebHID, a live or **frozen** Gamepad-API pad, and Steam's virtual XInput twin at once. `ControllerManager` folds those into one `ControllerUnit` per physical controller, every frame, and binding, the roster and `units()` work on units: one controller is one row, one card, one slot. Each unit is Available or Unavailable (0.11; its older `presence` is `discovered` / `present` / `silent` / `gone`), so a Steam Controller switched off on a Puck that stays connected is Unavailable (`'stopped-reporting'`; and by default its slot is unbound) instead of JOINED forever.
 
 ```js
 const mgr = new ControllerManager({ slotIds: ['P1', 'P2', 'P3', 'P4'] });
@@ -65,17 +126,18 @@ mgr.setSteamInputMap(window.steam?.input?.getXInputMap?.() ?? null);
 const { claimed, released, why } = mgr.ingestFrame(navigator.getGamepads(), performance.now());
 // claimed / released: the ids of the slots bound / unbound this frame (the older field names)
 // why: { P2: 'silent' | 'twin' | 'gesture' }: tell the lobby screen whose slot was unbound and why
+// (the older words; the 'player-controller-slot-unbound' event says 'unavailable' | 'duplicate' | 'gesture')
 
-for (const u of mgr.units()) {          // one per physical controller, slotted ones included
-  u.key; u.identity.shortName; u.presence; u.slot;
+for (const u of mgr.controllers()) {    // one per physical controller, slotted ones included
+  u.key; u.identity.shortName; u.available; mgr.playerControllerSlotOf(u);
   u.sources;                            // [{ kind: 'webhid' | 'gamepad' | 'steam-xinput', … }]
   u.frame();                            // its input as ONE gamepad (OR of live sources)
 }
-mgr.bindPlayerControllerSlot('P2', unit);   // a navigator screen binds a slot to a unit, never a raw source
-                                        // (older name: claimUnitForSlot)
+mgr.bindPlayerControllerSlot(player, u);    // a navigator screen binds a slot to a controller, never a raw source
+                                        // (older: claimUnitForSlot('P2', u))
 mgr.isTwinPad(gp);                      // Steam's echo of a controller we already read
-mgr.unbindPlayerControllerSlotWhenSilent = state === 'lobby';   // keep slot bindings mid-game, unbind on lobby
-                                        // screens (older name: releaseSilentSeats)
+mgr.unbindPlayerControllerSlotAfterUnavailableMs = state === 'lobby' ? 0 : Infinity;
+                                        // keep slots mid-game, unbind on lobby screens (older: releaseSilentSeats)
 ```
 
 The model, the platform facts it encodes and the 0.6 → 0.7 migration: [`docs/controller-units.md`](../../docs/controller-units.md).
@@ -85,7 +147,7 @@ The model, the platform facts it encodes and the 0.6 → 0.7 migration: [`docs/c
 `gravityRollRadians()` cannot drift, but a consumer still needs a zero: the roll that means "no lean" for the way this player holds the controller. The lab owns it now (#112), so every consumer agrees and none has to guess when the controller is at rest.
 
 ```js
-const fusion = slot.fusion;
+const fusion = slot.fusion;   // a PlayerControllerSlot (or an older Slot)
 
 // "Recenter" button: the way it is held right now is level.
 const r = fusion.setRollZero();
@@ -121,11 +183,12 @@ manager.controllerRoster(navigator.getGamepads(), {
   // The app's own words: core passes `seat` through and never reads its names.
   seatOf: (slotId) => ({ player: 2, seat: { team: 'red', role: 'player', label: 'P2', tone: 'team-b' }, ready: false }),
   keyboard: true,
+  includeUnavailable: true,   // (0.11) also a row for a slotted controller that is disconnected
 });
 // → one row per controller the page can see:
 //   { key, kind: 'slot'|'pool'|'pad'|'keyboard', slotId, gamepadIndex,
 //     state: 'connected'|'joined'|'seated'|'ready',
-//     availability: 'available'|'slotted',          (0.10.1)
+//     available: boolean, slotted: boolean,         (0.11)
 //     player, seat,
 //     name, shortName, glyphFamily, swapAB,
 //     connection: 'usb'|'bluetooth'|'puck'|'webhid'|'gamepad'|'keyboard',
@@ -133,16 +196,16 @@ manager.controllerRoster(navigator.getGamepads(), {
 ```
 
 - **`shortName`** is what a player card or chip shows. **`glyphFamily`** (`playstation` · `xbox` · `nintendo` · `steam` · `generic` · `keyboard`) picks the button prompts. It comes from the entry's protocol unless the entry sets `glyphFamily`.
-- **Availability (0.10.1):** a row is `'slotted'` when its controller is in a PlayerControllerSlot and `'available'` when it is present and in no slot (it is listed, but it doesn't play until a press binds a slot). A slotted controller that goes silent while its slot keeps its binding stays `'slotted'` with `connected: false`. The keyboard row, which core has no slot for, is `'slotted'` when the app gives it a player or a seat.
-- **States:** a bound slot is `joined`. The app's `seatOf` makes it `seated` or `ready`. Pooled WebHID devices and pads in no slot are `connected`. `state` is unchanged; `availability` sits beside it.
-- **What the roster filters:** one row per unit (0.7): a pad that belongs to a WebHID controller (live or frozen) is that controller's row, Steam's XInput twins are never rows, and discovered receiver interfaces, silent (switched-off) controllers in no slot, stuck-stick Bluetooth ghost pads and pads the host's `padFilter` rejects are left out. Rows carry `connected` and `unitKey`.
-- **A player's position in the game belongs to the app.** The roster's `seat` field and `seatOf` option carry it (a team, a role, a place on the bike). Core only reports what the app tells it through `seatOf`, and it has no vocabulary for positions: `team` and `role` are whatever the game calls them, and `label` / `tone` tell a UI what to print on the row's badge and how to colour it. Tandemonium passes captain and stoker; another game would pass its own.
+- **`available` and `slotted` (0.11):** two independent facts. `available` is the controller's: connected and reporting. `slotted` says a PlayerControllerSlot exists for it. An Available controller with no slot is listed, but it doesn't play until a press binds a slot. A slotted controller that stopped reporting stays in the list with `available: false`; one that disconnected has a row only when you pass `includeUnavailable: true` (so older callers see what they saw before). The keyboard row is always Available, and core makes no slot for it: it reads `slotted` when the app gives it a player or a seat.
+- **`state` (the older field):** a slotted row is `joined`. The app's `seatOf` makes it `seated` or `ready`. Pooled WebHID devices and pads in no slot are `connected`. It is unchanged.
+- **What the roster filters:** one row per controller (0.7): a pad that belongs to a WebHID controller (live or frozen) is that controller's row, Steam's XInput twins are never rows, and Unavailable controllers no slot holds, stuck-stick Bluetooth ghost pads and pads the host's `padFilter` rejects are left out. Rows carry `connected` (the older field: false when `available` is false) and `unitKey`.
+- **A player's position in the game belongs to the app.** Core stores no position. The roster's `seat` field and `seatOf` option (older names, kept) carry it (a team, a role, a place on the bike). Core only reports what the app tells it through `seatOf`, and it has no vocabulary for positions: `team` and `role` are whatever the game calls them, and `label` / `tone` tell a UI what to print on the row's badge and how to colour it. Tandemonium passes captain and stoker; another game would pass its own.
 
-## Pairing a second controller (host HID picker)
+## Connecting a second controller (host HID picker)
 
 A renderer can only use HID devices the user has **granted**, and `requestDevice()`
 lets the host choose which one to hand back. Get that choice wrong and a second
-controller can never be paired: every prompt re-grants the pad you already have.
+controller can never be connected: every prompt re-grants the pad you already have.
 The policy is `pickNewHidDevice`, so every host answers it the same way.
 
 ```js
@@ -219,7 +282,7 @@ One line in [`src/devices.js`](./src/devices.js):
   protocol: 'dualsense', capabilities: PS_CAPS, gamepadIdPattern: /whatever/i },
 ```
 
-That's the whole change: registry lookups, HID filters, capability checks, seat names and button prompts all read from `DEVICES`. Give every entry a `shortName` (16 characters at most; `test/device-identity.test.js` checks it), and set `glyphFamily` only if the controller's printed buttons don't match its protocol's.
+That's the whole change: registry lookups, HID filters, capability checks, the names lists show and button prompts all read from `DEVICES`. Give every entry a `shortName` (16 characters at most; `test/device-identity.test.js` checks it), and set `glyphFamily` only if the controller's printed buttons don't match its protocol's.
 
 ### Adding a new protocol
 

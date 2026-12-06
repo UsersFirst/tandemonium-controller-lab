@@ -10,6 +10,8 @@
 
 export {
   ControllerManager,
+  Player,
+  PlayerControllerSlot,
   Slot,
   MAX_CONTROLLERS,
   playerSlotIds,
