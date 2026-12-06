@@ -1,4 +1,4 @@
-// #694 · the ride relay's Durable Object remembers when a room was last used and when each seat
+// #694 · the ride relay's Durable Object remembers when a room was last used and when each role's player
 // was last here (with its name), for a week, and says so on "waiting". Old clients read only
 // `type`, so the extra fields are harmless to them.
 import test from 'node:test';
@@ -26,7 +26,7 @@ function room(now) {
   };
   const r = new TandemRoom(state, {});
   const connect = async (role, name) => {
-    // Each seat dials from its own device, as the game does (the seat is that device's).
+    // Each player dials from its own device, as the game does (its place in the room is that device's).
     const q = new URLSearchParams({ room: 'TNDM-ABCD', role, device: 'device-' + role }); if (name) q.set('name', name);
     await r.fetch({ url: 'https://relay/?' + q });
     return socks.at(-1);
@@ -87,7 +87,7 @@ test('cleanName trims, drops control characters, caps at 32', () => {
   assert.equal(cleanName(null), null);
 });
 
-test('#620 still holds: a re-dial never tells the partner "disconnect" (no await between closing the old socket and seating the new)', async () => {
+test('#620 still holds: a re-dial never tells the partner "disconnect" (no await between closing the old socket and accepting the new)', async () => {
   const R = room();
   const sto = await R.connect('stoker');
   const cap1 = await R.connect('captain');
@@ -100,7 +100,7 @@ test('#620 still holds: a re-dial never tells the partner "disconnect" (no await
 });
 
 test('#694 partner-ready names each side to the other (null when a side gave no name)', async () => {
-  const pick = ({ type, role, name }) => ({ type, role, name });   // (2026-11-17 adds pair / p2p / partnerGuest: relay-seats.test.mjs)
+  const pick = ({ type, role, name }) => ({ type, role, name });   // (2026-11-17 adds pair / p2p / partnerGuest: relay-room-players.test.js)
   const R = room();
   const cap = await R.connect('captain', 'Pete');
   const sto = await R.connect('stoker', 'Sam');
