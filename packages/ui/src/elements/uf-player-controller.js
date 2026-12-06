@@ -188,8 +188,6 @@ export class UfPlayerController extends UfElement {
 
 UfPlayerController.define();
 
-let warnedSeat = false;
-
 /**
  * @deprecated `<uf-seat>` is the older tag of `<uf-player-controller>`: same
  * attributes, properties and looks. Here `seat` is the reflected attribute (as
@@ -201,13 +199,6 @@ export class UfSeat extends UfPlayerController {
   /** @override */ static props = { ...UfPlayerController.props, position: prop.string('Captain', { attribute: 'seat' }) };
   /** @override */ static attributeAliases = { position: 'position' };
   /** @override */ static legacyClassPrefix = 'uf-seat';
-
-  /** @override */
-  onConnect() {
-    if (warnedSeat || typeof console === 'undefined') return;
-    warnedSeat = true;
-    console.warn('[uf] <uf-seat> is deprecated: use <uf-player-controller> (and position="…" for seat="…"). It keeps working until the next major of @usersfirst/ui.');
-  }
 }
 
 UfSeat.define();

@@ -287,7 +287,6 @@ The kit moved to the vocabulary of [CONTROLLERS-AND-PLAYERS.md](CONTROLLERS-AND-
 | row field `position` | `seat` | `uf-controller-roster` |
 | chips AVAILABLE and SLOTTED | CONNECTED and JOINED. The words changed; there is no alias for visible text. | `uf-controller-roster variant="list"` |
 
-`<uf-seat>` logs one console warning per page the first time it is used.
 
 Not renamed, and why:
 - The states `open`, `candidate`, `joined`, `ready`, `locked`, and `who`, `dev`, `hint`, `tone`, `badge`: none of them is a retired word.
