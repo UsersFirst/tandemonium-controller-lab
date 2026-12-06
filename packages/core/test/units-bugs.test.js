@@ -156,6 +156,6 @@ test('bug 8 · "switched off" and "never streamed" are different states; timesta
     rig.tick(3000);
     assert.equal(unit.presence, 'silent', 'off after silentAfterMs');
     const idle = rig.mgr.allUnits().find((u) => rig.keyOf(u.device) === 'idle');
-    assert.equal(idle.presence, 'latent', 'an idle receiver interface never streamed: latent, not silent');
+    assert.equal(idle.presence, 'discovered', 'an idle receiver interface never streamed: discovered, not silent');
   });
 });

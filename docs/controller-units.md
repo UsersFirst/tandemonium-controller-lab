@@ -20,7 +20,7 @@ These are why the rules below look the way they do. Each is encoded in a test.
 | F3 | Steam always captures a Steam Controller. Other pads (DualSense, Switch Pro) only when the game's Steamworks settings let it. | A Steam Controller can have a twin even with no Steam map; any WebHID pad can when the page runs under Steam. |
 | F4 | Switching a DualSense to full reports (0x31) **freezes** its Gamepad entry (Chromium can't parse 0x31) instead of removing it, when it was listed first. | A listed pad can be a source that will never show a press. It must never be what a claim waits for. |
 | F5 | A Steam Controller streams STATE (IMU included) **continuously**, even lying still. | A few seconds of silence means it's switched off. |
-| F6 | The Puck exposes **five** HID interfaces; each paired body streams on its own; the rest never stream. The Puck never disconnects while a body is off. | "Never streamed" (latent) and "stopped streaming" (silent) are different states. Neither arrives as a `disconnect`. |
+| F6 | The Puck exposes **five** HID interfaces; each paired body streams on its own; the rest never stream. The Puck never disconnects while a body is off. | "Never streamed" (discovered) and "stopped streaming" (silent) are different states. Neither arrives as a `disconnect`. |
 | F7 | Steam's XInput slot map (`getControllerForGamepadIndex` + `getInputTypeForHandle`) can be matched to Chromium's XInput pads **by rank**, but only while the counts agree (see F1). A Steam Controller switched on after launch keeps type 0 (#535). | The map is evidence, not truth: used when sound, press correlation otherwise. |
 
 ## 3. The model
@@ -37,7 +37,7 @@ ControllerUnit
   padFrozen               that pad stopped changing while WebHID keeps pressing (F4)
   twinPadIndex, twinPadId Steam's XInput twin, or null (F2)
   steamSlot               { index, handle, type } from Steam's map, when known
-  presence                'latent' | 'present' | 'silent' | 'gone'
+  presence                'discovered' | 'present' | 'silent' | 'gone'
   presenceSince, lastReportAt (never zeroed)
   slot                    the slot holding it, or null
   sources                 [{ kind: 'webhid' | 'gamepad' | 'steam-xinput', … }]
@@ -64,13 +64,13 @@ ControllerUnit
 
 ```
             first report                       silentAfterMs without a report
- latent ───────────────────▶ present ───────────────────────────────────▶ silent
+ discovered ───────────────▶ present ───────────────────────────────────▶ silent
  (fan-out interface,          ▲   (streamsWhileIdle drivers only)            │
   never streamed)             └───────────── next report ◀───────────────────┘
  any ── disconnect / unplug ──▶ gone (dropped)
 ```
 
-- `latent`: a fan-out receiver interface (Puck) that has never streamed. Not a controller, never listed, can't claim (F6).
+- `discovered` (called `latent` before 0.10): a fan-out receiver interface (Puck) that has never streamed. Not a controller, never listed, can't claim (F6).
 - `present`: connected. For drivers that declare `static streamsWhileIdle = true` (the Steam Controller, F5), it also means a report within `silentAfterMs` (4000).
 - `silent`: connected device, controller switched off. Its slot reads `slot.connected === false` and emits `'presence'`. If `mgr.releaseSilentSeats` is true (the default), the seat is freed with reason `'silent'`, without a reclaim cooldown, so the first press back seats it again. Its first report back makes it `present` again with no press needed.
 - Non-streaming sources (Gamepad pads, controllers that only report on change) can't tell "off" from "idle". They are `present` while listed, and their disconnect is the existing orphan path.
@@ -87,14 +87,14 @@ ControllerUnit
 
 ### 3.5 Roster and lists
 
-`controllerRoster()` and `units()` list **units**: claimed slots, present WebHID units, and pad-only units. A pad linked to a WebHID unit is that unit's row. Twins, pending pads, ambiguous look-alikes, latent and silent units, stuck-stick ghosts and `padFilter` rejects are not listed. Rows gain `connected` and `unitKey`.
+`controllerRoster()` and `units()` list **units**: claimed slots, present WebHID units, and pad-only units. A pad linked to a WebHID unit is that unit's row. Twins, pending pads, ambiguous look-alikes, discovered and silent units, stuck-stick ghosts and `padFilter` rejects are not listed. Rows gain `connected` and `unitKey`.
 
 ## 4. Public API (0.7)
 
 | API | What |
 |---|---|
 | `mgr.units()` | Present controllers, one per physical unit, oldest first, seated included. |
-| `mgr.allUnits()` | Every unit incl. latent/silent (diagnostics). |
+| `mgr.allUnits()` | Every unit incl. discovered/silent (diagnostics). |
 | `mgr.unitForSlot(slot\|id)`, `mgr.unitForPad(index)`, `mgr.unitForDevice(hidDevice)` | Lookups. `unitForPad` resolves a twin to its controller (rumble: send to `unit.twinPadIndex` / `unit.steamSlot.handle`). |
 | `mgr.isTwinPad(gp\|index)` | Steam's echo of a controller already read over WebHID. |
 | `mgr.claimUnitForSlot(slotId, unit)` | Seat a unit (seat screens with `autoClaimSuspended`). |
@@ -134,7 +134,7 @@ ControllerUnit
 | 5 | Quick taps: twin JOINED, twice became P1 | twin late (F2) + no history for seated entries | history for all entries, `twinWindowMs`, pending hold, twin-seat move/release | `bug 5`, `bug 5b`, `MC-18` |
 | 6 | DualSense switched on later: seen, presses seen, never P1 | HID claim skipped for a same-name unclaimed pad, which was frozen: deadlock | skip removed; the unit is claimed by whichever source pressed | `bug 6`, `MC-19` |
 | 7 | Steam Controllers switched off stay JOINED, holding P1 | no presence | `silent` presence, `slot.connected`, `releaseSilentSeats` | `bug 7`, `MC-20` |
-| 8 | "Switched off" read as "never streamed" | `effectiveGamepad` zeroed `hidActiveSince` | `lastReportAt` never zeroed; `latent` vs `silent` | `bug 8` |
+| 8 | "Switched off" read as "never streamed" | `effectiveGamepad` zeroed `hidActiveSince` | `lastReportAt` never zeroed; `discovered` vs `silent` | `bug 8` |
 
 On core 0.6.3, 14 of the 18 acceptance and bug tests fail (all eight bug rows, MC-12, MC-17, MC-18, MC-19, MC-20). IN-10, MC-11, MC-16 and IN-19 already passed there; they stay as regression guards.
 

@@ -1,6 +1,6 @@
 # Controllers and players
 
-**Status:** the vocabulary and design for the lab and every House Tandem game (lab #174). It defines three entities, the state each one holds, and the names new code uses. controller-core predates it; *Mapping to today's code* shows where the code still uses older names.
+**Status:** the vocabulary and design for the lab and every House Tandem game (lab #174). It defines three entities, the state each one holds, and the names new code uses. controller-core has these names from 0.10; *Older names in the code* lists the ones it had before, which still work.
 
 ## How we name things
 
@@ -101,7 +101,7 @@ How a slot changes:
 | It presses a button in the lobby | present (**Active**) | created and bound | created, joined |
 | It is switched off or drops mid-game | silent or gone | bound, binding kept | waiting |
 | The same controller comes back | present (**Active**) | bound and connected | joined |
-| The player holds the release gesture | present (**Available**) | unbound | waiting, then left |
+| The player holds the release gesture | present (**Available**) | unbound | left |
 
 ## How games use it
 
@@ -111,7 +111,7 @@ How a slot changes:
 | **Playing** | No, unless the game allows drop-in. | Keep the slot binding, and pause while the player is waiting. |
 | **Results** | No. | As in Playing. |
 
-A game can also refuse a controller it can't use (today's `padFilter`), and a lobby lists Available and Active controllers together so people can see the ones waiting for a press.
+A game can also refuse a controller it can't use (`padFilter`), and a lobby lists Available and Active controllers together so people can see the ones waiting for a press.
 
 ## Phones are controllers
 
@@ -133,58 +133,65 @@ A player whose slot is bound to a phone carries the House Tandem account when on
 
 New API names use **bind** and **unbind**, and **PlayerControllerSlot** in full. They don't use "claim", "release", "seat", "pair", "assign" or "orphan".
 
+In `@usersfirst/controller-core` from **0.10** (`ControllerManager`, `packages/core/src/manager.js`):
+
 | Name | What it does |
 |---|---|
-| `addPlayerControllerSlot(player)` | Adds an unbound slot to the player and returns it. |
-| `bindPlayerControllerSlot(slot, controller, { how })` | Puts the controller in the slot. Refused if the slot is bound, or the controller is in another slot. `how`: `'press'`, `'qr'`, `'navigator'`. |
-| `unbindPlayerControllerSlot(slot, { reason })` | Takes the controller out; if it is present, it is Available again. `reason`: `'gesture'`, `'silent'`, `'gone'`, `'left'`, `'twin'`, `'game'`. |
-| `joinPlayerWithController(controller, { how })` | The lobby's one step: creates a player, adds a slot and binds it. Returns the player. |
-| `playerControllerSlotsOf(player)` | The player's slots (one today). |
-| `playerControllerSlotOf(controller)` | The slot the controller is in, or `null`. |
-| `isControllerAvailable(controller)` | Present and in no slot. |
-| event `'player-controller-slot-bound'` | `{ slot, player, controller, how }` |
-| event `'player-controller-slot-unbound'` | `{ slot, player, controller, reason }` |
-| event `'player-controller-slot-disconnected'` / `'-reconnected'` | The binding is kept; `slot.connected` changed. |
-| event `'controller-presence-changed'` | `{ controller, presence, previous }` |
-| policy `bindPlayerControllerSlotOnPress` | Whether a fresh press binds a slot. |
-| policy `unbindPlayerControllerSlotWhenSilent` | Whether a silent controller's slot is unbound, or keeps its binding. |
+| `mgr.players` | The players taking part, each a `Player` with `id`, `number`, `playerControllerSlots` and `participation`. |
+| `mgr.playerControllerSlots` | Every slot, bound or not. Each has `binding` (`{ controller, how, boundAt }` or `null`), `bound`, `connected` and `player`. |
+| `mgr.controllers()` / `mgr.allControllers()` | Present controllers / every controller, discovered and silent included. Each has `presence`. |
+| `mgr.bindPlayerControllerSlot(slot, controller, { how })` | Puts the controller in the slot and makes the slot's player. Returns the slot, or `null` if the slot is bound or the controller is in another slot. `how`: `'press'`, `'qr'`, `'code'` (a navigator screen or the game; the default). |
+| `mgr.bindPlayerControllerSlotToGamepad(slot, gamepad)`, `…ToHidDevice(slot, device)`, `…ToFirstAvailableGamepad(slot, pads)` | Bind slot, starting from a browser device, not a controller. |
+| `mgr.unbindPlayerControllerSlot(slot, { reason })` | Takes the controller out; if it is present, it is Available again. The player leaves with its last slot. `reason`: `'gesture'`, `'silent'`, `'gone'`, `'left'`, `'twin'`, `'game'` (the default). |
+| `mgr.joinPlayerWithController(controller, { how })` | The lobby's one step: binds the first unbound slot. Returns the player. |
+| `mgr.playerControllerSlotsOf(player)` | The player's slots (one today). |
+| `mgr.playerControllerSlotOf(controller)` | The slot the controller is in, or `null`. |
+| `mgr.isControllerAvailable(controller)` | Present and in no slot. |
+| slot event `'player-controller-slot-bound'` | `{ how, player }` |
+| slot event `'player-controller-slot-unbound'` | `{ reason, player }` |
+| slot event `'player-controller-slot-disconnected'` / `'-reconnected'` | `{ presence }`. The binding is kept; `slot.connected` changed. |
+| policy `mgr.bindPlayerControllerSlotOnPress` | Whether a fresh press binds a slot. |
+| policy `mgr.unbindPlayerControllerSlotWhenSilent` | Whether a silent controller's slot is unbound, or keeps its binding. |
 
-These are the names to use when controller-core's `Slot` is split (future work). Until then a game that keeps players of its own (Energy Blade is the first) uses them for its own functions.
+Not built yet, and named here so they are ready:
 
-## Mapping to today's code
+- `addPlayerControllerSlot(player)`: a second slot on a player. Today the manager makes a player with exactly one slot when that slot is bound, and the player leaves when it is unbound. So a player can't yet swap controllers and keep its place.
+- event `'controller-presence-changed'` (`{ controller, presence, previous }`). Today presence changes reach a slot's listeners only.
 
-controller-core predates this vocabulary. Until it is renamed, read it like this:
+A game that keeps players of its own (Energy Blade is the first) uses the same names for its own functions.
 
-| Here | In controller-core today |
+## Older names in the code
+
+controller-core predates this vocabulary. The older names still work and mean the same things; new code uses the names above.
+
+| Here | Older name, still in controller-core |
 |---|---|
-| Controller | A **unit** (`mgr.units()`, `docs/controller-units.md`), backed by a pooled WebHID `HidEntry` and/or a Gamepad API pad |
-| Presence `discovered` | `unit.presence === 'latent'` |
-| Presence `present`, `silent`, `gone` | The same values of `unit.presence` |
-| Available | A present unit with no slot: `presentablePoolEntries()`, an unseated row of `controllerRoster()` |
-| Active | A unit held by a `Slot` whose `slot.connected` is true |
-| Player + its one PlayerControllerSlot | A **`Slot`** (`P1`…`P16`). The two are one object, and it holds one controller. |
+| Controller | A **unit** (`mgr.units()`, `mgr.allUnits()`, `docs/controller-units.md`), backed by a pooled WebHID `HidEntry` and/or a Gamepad API pad |
+| Presence `discovered` | Called `'latent'` before 0.10. The value changed; there is no alias. |
+| Available | A present unit with no slot: `presentablePoolEntries()`, an unbound row of `controllerRoster()` |
+| `PlayerControllerSlot` | `Slot` (the same class), ids `P1`…`P16` |
 | Unbound slot | `slot.state === 'empty'` |
 | Bound and connected | `slot.state === 'claimed'` and `slot.connected` |
 | Bound, binding kept (controller silent) | `slot.state === 'claimed'`, `slot.connected === false`; `'presence'` event |
 | Bound, binding kept (controller gone) | `slot.state === 'orphan'`; `'orphaned'` event |
-| The same controller returns | An orphan slot emits `'claimed'` again; a silent one emits `'presence'` |
-| `bindPlayerControllerSlot` (press) | `'claimed'` event; `ingestFrame()` returns `why[slotId] === 'gesture'` |
-| `bindPlayerControllerSlot` (from code) | `claimFirstAvailable()`, `claimPadForSlot()`, `claimHidDeviceForSlot()`, `claimUnitForSlot()` |
-| `unbindPlayerControllerSlot` | `releaseSlotToPool()`; `'released'` event; `slot.releaseReason` |
+| `'player-controller-slot-bound'` | `'claimed'`, sent just before it. A controller returning to a kept binding sends `'claimed'` then `'-reconnected'`, not `'-bound'`. |
+| `'player-controller-slot-unbound'` | `'released'`, sent just before it; `slot.releaseReason` |
+| `bindPlayerControllerSlot…` | `claimUnitForSlot()`, `claimPadForSlot()`, `claimHidDeviceForSlot()`, `claimFirstAvailable()` |
+| `unbindPlayerControllerSlot` | `releaseSlotToPool()` |
 | `bindPlayerControllerSlotOnPress` | `mgr.autoClaimSuspended`, inverted |
 | `unbindPlayerControllerSlotWhenSilent` | `mgr.releaseSilentSeats` |
 | Cooldown after the release gesture | `reclaimCooldownMs` (1500) |
 
-Differences to know about until the code is split:
+To know:
 
-- A `Slot` is a player and its one PlayerControllerSlot rolled together, so unbinding it also removes the player.
-- `'rebound'` on a `Slot` is not a controller returning. It means the slot moved from Steam's XInput twin onto the controller's own WebHID source.
-- A discovered (`'latent'`) unit in the code is specifically a Puck receiver interface that has never streamed.
+- `'rebound'` on a slot is not a controller returning. It means the slot moved from Steam's XInput twin onto the controller's own WebHID source.
+- A discovered controller in the code is specifically a Puck receiver interface that has never streamed.
+- Inside `manager.js` the private helpers and comments still say claim, release and seat. They are renamed as the code around them is next changed.
 
 ## Words we don't use for the entities
 
 - **Seat.** It came from Tandemonium, where a tandem has two places on the bike. A game may still have **positions** or **roles** of its own (Captain and Stoker, Team A, a place in a row), and a player fills one. That belongs to the game, not to this model. `<uf-seat>` is the UI component that shows a player in a lobby; its name stays for now.
-- **Slot** on its own. It is controller-core's current class (see the mapping). New code says **Player** or **PlayerControllerSlot**, whichever it means.
+- **Slot** on its own. It is the older name of the class (see *Older names in the code*). New code says **Player** or **PlayerControllerSlot**, whichever it means.
 - **PlayerController** on its own. In other engines (Unreal) it means the player's own agent object. The full name, PlayerControllerSlot, makes clear it is the controller's place on a player.
 - **Latent, orphan, released, claimed.** Replaced by `discovered`, "binding kept", and the bound and unbound events.
 

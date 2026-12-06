@@ -26,9 +26,10 @@ import { identityOf, identifyGamepadId, identifyHidDevice, connectionOf } from '
 export const DEFAULT_SILENT_AFTER_MS = 4000;
 
 /**
- * @typedef {'latent' | 'present' | 'silent' | 'gone'} UnitPresence
- *   latent   a receiver interface that has never streamed (an idle Puck slot):
- *            not a controller yet, never listed, can't claim
+ * @typedef {'discovered' | 'present' | 'silent' | 'gone'} UnitPresence
+ *   discovered  found and connected, but never heard from: a receiver interface
+ *            that has never streamed (an idle Puck slot). Not listed, can't be
+ *            bound. Called 'latent' before 0.10.
  *   present  connected (and, for a controller that streams while idle,
  *            reporting within silentAfterMs)
  *   silent   connected device, but a controller that streams while idle has
@@ -77,7 +78,7 @@ export function lastReportOf(entry) {
  */
 export function hidPresence(entry, now, silentAfterMs = DEFAULT_SILENT_AFTER_MS) {
   const last = lastReportOf(entry);
-  if (!last) return isFanoutEntry(entry) ? 'latent' : 'present';
+  if (!last) return isFanoutEntry(entry) ? 'discovered' : 'present';
   if (streamsWhileIdle(entry) && now - last > silentAfterMs) return 'silent';
   return 'present';
 }
