@@ -2,7 +2,7 @@
 
 **Status:** shipped in `@usersfirst/controller-core` **0.7.0** (lab #141, hand-off from Tandemonium #607 / the #581 TV playtests).
 **Code:** `packages/core/src/units.js` (the unit record and platform helpers), `packages/core/src/manager.js` (`_reconcileUnits` and the claim, roster and presence paths).
-**Vocabulary:** controllers, players and bindings, and the controller states games use, are in [CONTROLLERS-AND-PLAYERS.md](./CONTROLLERS-AND-PLAYERS.md).
+**Vocabulary:** players, controllers and PlayerControllerSlots, and the controller states games use, are in [CONTROLLERS-AND-PLAYERS.md](./CONTROLLERS-AND-PLAYERS.md).
 **Tests:** `packages/core/test/units-acceptance.test.js` (the game's MC/IN cases), `units-bugs.test.js` (the #581 bug table), `units-api.test.js` (API and twin-rule edges), all on the fake-device rig in `packages/core/test/harness/`.
 
 ## 1. The problem
