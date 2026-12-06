@@ -192,7 +192,7 @@ To know:
 
 ## Words we don't use for the entities
 
-- **Seat.** It came from Tandemonium, where a tandem has two places on the bike. A game may still have **positions** or **roles** of its own (Captain and Stoker, Team A, a place in a row), and a player fills one. That belongs to the game, not to this model. `<uf-seat>` is the UI component that shows a player in a lobby; its name stays for now.
+- **Seat.** It came from Tandemonium, where a tandem has two places on the bike. A game may still have **positions** or **roles** of its own (Captain and Stoker, Team A, a place in a row), and a player fills one. That belongs to the game, not to this model. `<uf-seat>` is the UI component that shows a player and its controller in a lobby; it becomes `<uf-player-controller>` (lab #176). Tandemonium keeps "seat" for places on the bike.
 - **Slot** on its own. It is the older name of the class (see *Older names in the code*). New code says **Player** or **PlayerControllerSlot**, whichever it means.
 - **PlayerController** on its own. In other engines (Unreal) it means the player's own agent object. The full name, PlayerControllerSlot, makes clear it is the controller's place on a player.
 - **Latent, orphan, released, claimed.** Replaced by `discovered`, "binding kept", and the bound and unbound events.
