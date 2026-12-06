@@ -4,31 +4,50 @@
 //
 // The blade page (the "host": a laptop or TV everyone watches) shows a QR. A
 // phone that scans it opens blade-pad.html, which swings one blade. Up to four
-// phones, each on its own seat.
+// phone controllers, each on its own relay seat.
 //
-// Transport: the House Tandem phone-pad relay that Tandemonium's phone remote
+// Transport: the House Tandem phone-pad relay that Tandemonium's phone controller
 // already uses (tandemonium/worker/pad-relay.js; one host and seats pad-1..pad-4
 // per room code; frames from a phone are forwarded to the host unread, with the
 // seat number in front). Moving that relay into the lab is lab #140 / #137;
 // until then the blade dials the deployed one. Nothing in the frames below is
 // Tandemonium's: the relay only checks their length (at most 64 bytes).
 //
-// Pairing (the relay's rules): the host claims the room with its own key, and
-// registers SHA-256 of a secret per seat. The QR carries one shared secret in
+// "Seat" in this file is always the relay's word: its connection number 1..4
+// for a phone (role pad-1..pad-4). It is not a player and not a
+// PlayerControllerSlot; the relay's wire format (seat, allow, pair, pad-joined)
+// is Tandemonium's and is used as deployed.
+//
+// Getting in (the relay's rules): the host takes the room with its own key, and
+// registers SHA-256 of a secret per relay seat. The QR carries one shared secret in
 // the link's #fragment (never sent to a server), so it opens every free seat;
 // the phone tries the seats in order. When a phone takes a seat the host gives
 // it a private key of its own and closes that seat to the QR, so a reload of
 // the phone page gets its seat back and nobody else can take it.
 //
-// Phone → host: an 8-byte frame per tick (the host sees 9: seat first)
-//   [0] u8  0x61         blade aim frame, layout 1
-//   [1] u8  seq          wraps at 256
-//   [2] i16 yaw × 10000  radians, little-endian
-//   [4] i16 pitch × 10000
-//   [6] u8  flags        bit0 lit, bit1 aim valid
-//   [7] u8  colour index
-// Host → phone (JSON): {type:'welcome', player, color}, {type:'key', k},
-//   {type:'hit'}, {type:'full'}.
+// A phone that connects is an AVAILABLE phone controller: connected and listed,
+// not a player. Pressing Join on the phone binds a PlayerControllerSlot to it
+// (that makes its player); Leave unbinds the slot and the phone is Available
+// again (docs/CONTROLLERS-AND-PLAYERS.md, "Phones are controllers").
+//
+// Phone → host, binary (the relay puts its seat number in front, so the host
+// sees one byte more). The first byte is the frame type:
+//   Aim, 8 bytes, every tick while its player is in the game
+//     [0] u8  0x61         blade aim frame, layout 1
+//     [1] u8  seq          wraps at 256
+//     [2] i16 yaw × 10000  radians, little-endian
+//     [4] i16 pitch × 10000
+//     [6] u8  flags        bit0 lit, bit1 aim valid
+//     [7] u8  colour index
+//   Control, 2 bytes, on a press
+//     [0] u8  0x62         blade control frame, layout 1
+//     [1] u8  1 join (bind a slot to this phone controller) · 2 leave (unbind it)
+// Host → phone (JSON, inside the relay's to-pad):
+//   {type:'key', k}                    the phone's own key for its relay seat
+//   {type:'available', full}           connected and not a player; full: the game has four
+//   {type:'welcome', player, color}    its slot is bound: it is Player n
+//   {type:'full'}                      Join refused: the game has four players
+//   {type:'hit'}                       its blade hit a target (buzz)
 // Pure apart from PhoneHost (WebSocket, timers); no imports.
 // ============================================================
 
@@ -47,10 +66,10 @@ export const COLORS = [
 export const cssColor = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
 export const BLADE_FRAME = 0x61;
 export const FRAME_BYTES = 8;
-export const SEATS = [1, 2, 3, 4];
+export const RELAY_SEATS = [1, 2, 3, 4];    // the relay's seat numbers (its connections for phones)
 export const SEND_MS = 20;              // 50 frames a second; the relay allows 90
 export const STALE_MS = 1500;           // no frame for this long: the phone's blade goes out
-export const SEAT_GRACE_MS = 30000;     // a phone that left keeps its seat this long
+export const BINDING_GRACE_MS = 30000;  // a phone that went away keeps its relay seat (and so its player) this long
 
 /** @param {{seq:number, yaw:number, pitch:number, lit:boolean, valid:boolean, color:number}} f */
 export function encodeFrame(f) {
@@ -79,6 +98,38 @@ export function decodeFrame(buf, offset = 0) {
     valid: !!(flags & 2),
     color: buf[offset + 7],
   };
+}
+
+export const CONTROL_FRAME = 0x62;
+export const CONTROL_BYTES = 2;
+const CONTROL_OPS = { join: 1, leave: 2 };
+
+/** A control frame from the phone. @param {'join'|'leave'} op */
+export function encodeControl(op) {
+  if (!CONTROL_OPS[op]) throw new Error(`Unknown control: ${op}`);
+  return new Uint8Array([CONTROL_FRAME, CONTROL_OPS[op]]);
+}
+
+/** @param {Uint8Array} buf @param {number} [offset] @returns {'join'|'leave'|null} */
+export function decodeControl(buf, offset = 0) {
+  if (!buf || buf.length < offset + CONTROL_BYTES || buf[offset] !== CONTROL_FRAME) return null;
+  return Object.keys(CONTROL_OPS).find((k) => CONTROL_OPS[k] === buf[offset + 1]) || null;
+}
+
+/**
+ * What the host got from a phone through the relay: the relay's seat number,
+ * then the phone's frame.
+ * @param {Uint8Array} bytes
+ * @returns {{relaySeat: number, aim: ReturnType<typeof decodeFrame>}|{relaySeat: number, control: 'join'|'leave'}|null}
+ */
+export function decodeFromPhone(bytes) {
+  if (!bytes || bytes.length < 2) return null;
+  const relaySeat = bytes[0];
+  if (!RELAY_SEATS.includes(relaySeat)) return null;
+  const aim = decodeFrame(bytes, 1);
+  if (aim) return { relaySeat, aim };
+  const control = decodeControl(bytes, 1);
+  return control ? { relaySeat, control } : null;
 }
 
 /** Is `seq` newer than `last` (u8, wrapping)? */
@@ -133,17 +184,25 @@ export function socketUrl(code, role, key) {
 }
 
 /**
- * The host side: holds the room, pairs phones, and keeps each seat's latest
- * aim. The game reads `seats` every frame and gets callbacks for changes.
+ * The host side: holds the room, lets phones in, and says when a phone
+ * controller connects, disconnects, is gone for good, aims or presses.
+ * It knows nothing about players: the game decides what a Join press does.
+ * Every callback's first argument is the relay's seat number for that phone.
  *
- *   const host = new PhoneHost({ onJoin(seat), onLeave(seat), onFrame(seat, frame, t) });
- *   host.connect(); host.link(pageUrl); host.send(seat, msg); host.close();
+ *   const host = new PhoneHost({
+ *     onConnected(relaySeat, { returning }),  // present; returning: the same phone, back within the grace
+ *     onDisconnected(relaySeat),              // gone for now; its relay seat is kept for BINDING_GRACE_MS
+ *     onGone(relaySeat),                      // the grace ran out (or the host closed): forget it
+ *     onFrame(relaySeat, aim, t),             // an aim frame
+ *     onControl(relaySeat, 'join' | 'leave'), // a press on the phone
+ *   });
+ *   host.connect(); host.link(pageUrl); host.send(relaySeat, msg); host.close();
  */
 export class PhoneHost {
-  constructor({ onJoin = () => {}, onLeave = () => {}, onFrame = () => {}, onStatus = () => {}, canJoin = () => true } = {}) {
-    Object.assign(this, { onJoin, onLeave, onFrame, onStatus, canJoin });
-    /** @type {Map<number, {state: 'here'|'away', since: number, lastSeq: number, lastAt: number}>} */
-    this.seats = new Map();
+  constructor({ onConnected = () => {}, onDisconnected = () => {}, onGone = () => {}, onFrame = () => {}, onControl = () => {}, onStatus = () => {} } = {}) {
+    Object.assign(this, { onConnected, onDisconnected, onGone, onFrame, onControl, onStatus });
+    /** By the relay's seat number. @type {Map<number, {state: 'here'|'away', since: number, lastSeq: number, lastAt: number}>} */
+    this.relaySeats = new Map();
     this.status = 'closed';   // closed | connecting | open | retrying
     this._ws = null;
     this._retry = 0;
@@ -185,7 +244,7 @@ export class PhoneHost {
       this._ws = null;
       if (this.status === 'closed') return;
       // Every phone is away until the relay says otherwise.
-      for (const [seat, s] of this.seats) if (s.state === 'here') { s.state = 'away'; s.since = performance.now(); this.onLeave(seat); }
+      for (const [seat, s] of this.relaySeats) if (s.state === 'here') { s.state = 'away'; s.since = performance.now(); this.onDisconnected(seat); }
       this._retry++;
       this._setStatus('retrying');
       const wait = Math.min(15000, 600 * 2 ** Math.min(this._retry, 5));
@@ -201,20 +260,26 @@ export class PhoneHost {
     const ws = this._ws;
     this._ws = null;
     try { ws?.close(1000); } catch { /* closed */ }
-    for (const [seat, s] of this.seats) if (s.state === 'here') this.onLeave(seat);
-    this.seats.clear();
+    const seats = [...this.relaySeats.keys()];
+    this.relaySeats.clear();
+    for (const seat of seats) this.onGone(seat);
   }
 
-  /** Send a JSON message to one phone (or every phone with seat 0). */
-  send(seat, msg) {
+  /** Send a JSON message to one phone (or to every phone, with relay seat 0). */
+  send(relaySeat, msg) {
     if (!this._ws || this._ws.readyState !== 1) return;
-    this._ws.send(JSON.stringify(seat ? { type: 'to-pad', seat, msg } : { type: 'to-pad', msg }));
+    // `seat` is the relay's field name.
+    this._ws.send(JSON.stringify(relaySeat ? { type: 'to-pad', seat: relaySeat, msg } : { type: 'to-pad', msg }));
   }
 
-  /** Free seats go back to the QR; seats away too long are freed first. Call now and then. */
+  /** A phone away longer than the grace is gone: its relay seat goes back to the QR. Call now and then. */
   tick(now = performance.now()) {
-    for (const [seat, s] of this.seats) {
-      if (s.state === 'away' && now - s.since > SEAT_GRACE_MS) { this.seats.delete(seat); this._allow(seat); }
+    for (const [seat, s] of this.relaySeats) {
+      if (s.state === 'away' && now - s.since > BINDING_GRACE_MS) {
+        this.relaySeats.delete(seat);
+        this._allow(seat);
+        this.onGone(seat);
+      }
     }
   }
 
@@ -222,22 +287,22 @@ export class PhoneHost {
 
   _raw(obj) { if (this._ws && this._ws.readyState === 1) this._ws.send(JSON.stringify(obj)); }
 
-  /** Open a seat to the QR (this drops any phone key the seat had). */
+  /** Open a relay seat to the QR (this drops any phone key the seat had). */
   async _allow(seat) {
     this._raw({ type: 'allow', seat, hash: await sha256hex(this._room.shared) });
   }
 
   async _onMessage(data) {
     if (typeof data !== 'string') {
-      const bytes = new Uint8Array(data);
-      const seat = bytes[0];
-      const f = decodeFrame(bytes, 1);
-      const s = this.seats.get(seat);
-      if (!f || !s || s.state !== 'here') return;
+      const m = decodeFromPhone(new Uint8Array(data));
+      const s = m && this.relaySeats.get(m.relaySeat);
+      if (!s || s.state !== 'here') return;
+      if (m.control) { this.onControl(m.relaySeat, m.control); return; }
+      const f = m.aim;
       if (s.lastAt && !isNewerSeq(s.lastSeq, f.seq)) return;
       s.lastSeq = f.seq;
       s.lastAt = performance.now();
-      this.onFrame(seat, f, s.lastAt);
+      this.onFrame(m.relaySeat, f, s.lastAt);
       return;
     }
     if (data === 'pong') return;
@@ -245,35 +310,35 @@ export class PhoneHost {
     try { m = JSON.parse(data); } catch { return; }
     if (m.type === 'relay') {
       // The phones already here are announced right after this; wait for
-      // them, then open the other seats to the QR.
+      // them, then open the other relay seats to the QR.
       this._timers.push(setTimeout(() => {
-        for (const seat of SEATS) if (!this.seats.has(seat)) this._allow(seat);
+        for (const seat of RELAY_SEATS) if (!this.relaySeats.has(seat)) this._allow(seat);
       }, 400));
     } else if (m.type === 'pad-joined') {
+      // The relay's word: a phone connected on this relay seat. It is an
+      // Available phone controller now; nobody has joined the game yet.
       const seat = Number(m.seat);
-      if (!SEATS.includes(seat)) return;
+      if (!RELAY_SEATS.includes(seat)) return;
+      let had = this.relaySeats.get(seat);
       if (m.via === 'qr') {
-        if (!this.canJoin(seat)) {
-          this.send(seat, { type: 'full' });
-          this._allow(seat);   // drops it
-          return;
-        }
-        // Its own key, and the QR no longer opens this seat.
+        // It came in with the QR, so it is a phone we don't know: one we knew
+        // on this relay seat is gone.
+        if (had) { this.relaySeats.delete(seat); this.onGone(seat); had = null; }
+        // Its own key, and the QR no longer opens this relay seat.
         const key = makeSecret();
         const [qr, phone] = await Promise.all([sha256hex(makeSecret()), sha256hex(key)]);
         this._raw({ type: 'pair', seat, qr, phone });
         this.send(seat, { type: 'key', k: key });
       }
-      const had = this.seats.get(seat);
-      this.seats.set(seat, { state: 'here', since: performance.now(), lastSeq: 0, lastAt: 0 });
-      if (!had || had.state !== 'here') this.onJoin(seat);
+      this.relaySeats.set(seat, { state: 'here', since: performance.now(), lastSeq: 0, lastAt: 0 });
+      if (!had || had.state !== 'here') this.onConnected(seat, { returning: !!had });
     } else if (m.type === 'pad-left') {
       const seat = Number(m.seat);
-      const s = this.seats.get(seat);
+      const s = this.relaySeats.get(seat);
       if (!s || s.state !== 'here') return;
       s.state = 'away';
       s.since = performance.now();
-      this.onLeave(seat);
+      this.onDisconnected(seat);
     }
   }
 }

@@ -2,7 +2,7 @@
 // sources: the main process's HID device events (devices WITH serials, pushed
 // as snapshots over IPC) and the renderer's Gamepad API (covers pads without
 // HID serials, e.g. Xbox). Renders the table; persists to localStorage. The
-// MAC (when present, over Bluetooth) is the per-unit identity; we don't try to
+// MAC (when present, over Bluetooth) is the per-controller identity; we don't try to
 // classify genuine-vs-clone by OUI (unreliable — see controller-identity memo).
 
 import { ControllerInventory, formatSerial, isMacSerial } from '@usersfirst/controller-core/controller-inventory';
