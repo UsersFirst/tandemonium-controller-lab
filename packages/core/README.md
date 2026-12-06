@@ -28,9 +28,33 @@ Vendor-agnostic gamepad drivers, WebHID sensor fusion, and the slot/claim `Contr
 
 No bundler is required — this is plain ESM. Designed for direct use in Electron + browser contexts via importmap, as well as bundlers (Vite, webpack, esbuild) for web apps.
 
+## Players, controllers and PlayerControllerSlots (0.10)
+
+The manager now has the names of [`docs/CONTROLLERS-AND-PLAYERS.md`](../../docs/CONTROLLERS-AND-PLAYERS.md): a `Player` takes part, a controller is a device with a `presence`, and a `PlayerControllerSlot` is one controller's place on a player, with a `binding`.
+
+```js
+const slot = mgr.playerControllerSlots[0];
+slot.on((slot, event, data) => {
+  if (event === 'player-controller-slot-bound') show(data.player, data.how);        // 'press' | 'qr' | 'code'
+  if (event === 'player-controller-slot-unbound') hide(data.player, data.reason);
+  if (event === 'player-controller-slot-disconnected') pause();                      // binding kept
+  if (event === 'player-controller-slot-reconnected') resume();
+});
+
+mgr.bindPlayerControllerSlotOnPress = false;          // a navigator screen binds slots itself
+mgr.unbindPlayerControllerSlotWhenSilent = false;     // mid-game: keep the slot binding, and pause
+const available = mgr.controllers().filter((c) => mgr.isControllerAvailable(c));
+mgr.bindPlayerControllerSlot(slot, available[0], { how: 'code' });
+mgr.players;                                          // [Player { id: 'P1', number: 1, participation: 'joined' }]
+mgr.unbindPlayerControllerSlot(slot, { reason: 'left' });
+```
+
+- **Nothing older was removed.** `Slot`, `claim…ForSlot`, `releaseSlotToPool`, `autoClaimSuspended`, `releaseSilentSeats`, `slot.state` and the `'claimed'` / `'released'` / `'orphaned'` / `'presence'` events all still work; each older event is followed by its new one.
+- **One breaking change:** the presence value `'latent'` is now `'discovered'`.
+
 ## One controller, one unit (0.7)
 
-A pad can reach the page through WebHID, a live or **frozen** Gamepad-API pad, and Steam's virtual XInput twin at once. `ControllerManager` folds those into one `ControllerUnit` per physical controller, every frame, and claims, the roster and `units()` work on units: one controller is one row, one card, one seat. Each unit also has a **presence** (`latent` / `present` / `silent` / `gone`), so a Steam Controller switched off on a Puck that stays plugged in is `silent` (its slot reads `connected === false`, and by default its seat is freed) instead of JOINED forever.
+A pad can reach the page through WebHID, a live or **frozen** Gamepad-API pad, and Steam's virtual XInput twin at once. `ControllerManager` folds those into one `ControllerUnit` per physical controller, every frame, and claims, the roster and `units()` work on units: one controller is one row, one card, one seat. Each unit also has a **presence** (`discovered` / `present` / `silent` / `gone`), so a Steam Controller switched off on a Puck that stays plugged in is `silent` (its slot reads `connected === false`, and by default its seat is freed) instead of JOINED forever.
 
 ```js
 const mgr = new ControllerManager({ slotIds: ['P1', 'P2', 'P3', 'P4'] });
