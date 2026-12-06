@@ -6,17 +6,17 @@
   </a>
 </p>
 
-Controller driver lab extracted from [Tandemonium](https://github.com/petegordon/Tandemonium). Vendor-agnostic gamepad drivers, a 3D visualizer, and a slot/claim manager for multi-controller coordination.
+Controller driver lab extracted from [Tandemonium](https://github.com/petegordon/Tandemonium). Vendor-agnostic gamepad drivers, a 3D visualizer, and a manager for players, controllers and the PlayerControllerSlots that bind one to the other.
 
 Pre-1.0 — the API will change.
 
 ## Packages
 
-- [`@usersfirst/controller-core`](./packages/core) — vendor-agnostic gamepad drivers (DualSense, Switch Pro, Xbox) plus the WebHID sensor-fusion runtime and the slot/claim `ControllerManager` (exported at `@usersfirst/controller-core/manager`, drivers at `@usersfirst/controller-core/drivers/*`, sensor fusion at `@usersfirst/controller-core/sensor-fusion`).
+- [`@usersfirst/controller-core`](./packages/core) — vendor-agnostic gamepad drivers (DualSense, Switch Pro, Xbox) plus the WebHID sensor-fusion runtime and the `ControllerManager` (players, controllers, PlayerControllerSlots) (exported at `@usersfirst/controller-core/manager`, drivers at `@usersfirst/controller-core/drivers/*`, sensor fusion at `@usersfirst/controller-core/sensor-fusion`).
 - [`@usersfirst/controller-visualizer`](./packages/visualizer) — Three.js-based 3D controller overlay/visualizer. Ships per-vendor GLB models and the `controller-profiles` that bind Gamepad-API indices to mesh names. `three` is a peer dependency.
-- [`@usersfirst/ui`](./packages/ui) — the shared design system: `tokens.css` plus typed, build-free Web Components (`uf-button`, `uf-step`, `uf-flow`, `uf-seat`, `uf-chip`) used by the overlay lobby and vendored into the game (`shared/ui/`). Rationale and roadmap in [`docs/UI-DESIGN-SYSTEM-PLAN.md`](./docs/UI-DESIGN-SYSTEM-PLAN.md).
-- [`docs/CONTROLLERS-AND-PLAYERS.md`](./docs/CONTROLLERS-AND-PLAYERS.md) — the shared vocabulary: Player, Controller and PlayerControllerSlot, controller states (available → active …), and how games use them.
-- [`apps/overlay`](./apps/overlay) — reference Electron overlay app that consumes both packages. Mirrors the original `petegordon/tandemonium/controller-overlay` UX (transparent always-on-top window, button-combo settings, gyro HUD, multi-player slot/claim demo).
+- [`@usersfirst/ui`](./packages/ui) — the shared design system: `tokens.css` plus typed, build-free Web Components (`uf-button`, `uf-step`, `uf-flow`, `uf-player-controller`, `uf-controller-roster`, `uf-chip`) used by the overlay lobby and vendored into the game (`shared/ui/`). Rationale and roadmap in [`docs/UI-DESIGN-SYSTEM-PLAN.md`](./docs/UI-DESIGN-SYSTEM-PLAN.md).
+- [`docs/CONTROLLERS-AND-PLAYERS.md`](./docs/CONTROLLERS-AND-PLAYERS.md) — the shared vocabulary: Player, Controller and PlayerControllerSlot, a controller is Available or Unavailable, a slot exists from bind to unbind, and how games use them.
+- [`apps/overlay`](./apps/overlay) — reference Electron overlay app that consumes both packages. Mirrors the original `petegordon/tandemonium/controller-overlay` UX (transparent always-on-top window, button-combo settings, gyro HUD, a multi-player demo).
 
 A Steam companion package (`@usersfirst/controller-steam`) will land in a later pass. The Steamworks SDK is never bundled or auto-downloaded by this repo.
 
@@ -25,7 +25,7 @@ A Steam companion package (`@usersfirst/controller-steam`) will land in a later 
 ```bash
 npm install
 npm --workspace @usersfirst/overlay run start         # single controller
-npm --workspace @usersfirst/overlay run start:multi   # two-player slot/claim
+npm --workspace @usersfirst/overlay run start:multi   # one panel per player
 ```
 
 See [`apps/overlay/README.md`](./apps/overlay/README.md) for build/packaging.

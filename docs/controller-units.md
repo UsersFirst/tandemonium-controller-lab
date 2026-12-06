@@ -1,8 +1,17 @@
-# Controller units: one physical controller, its sources, its presence
+# Controller units: one physical controller and its sources
 
 **Status:** shipped in `@usersfirst/controller-core` **0.7.0** (lab #141, hand-off from Tandemonium #607 / the #581 TV playtests).
 **Code:** `packages/core/src/units.js` (the unit record and platform helpers), `packages/core/src/manager.js` (`_reconcileUnits` and the bind, roster and presence paths).
-**Vocabulary:** players, controllers and PlayerControllerSlots, and the controller states games use, are in [CONTROLLERS-AND-PLAYERS.md](./CONTROLLERS-AND-PLAYERS.md). This document uses those words. A **unit** is a Controller (`ControllerUnit` in the code), and "slot" is short for PlayerControllerSlot. Where an older public name is still the API name (`claimPadForSlot`, `releaseSilentSeats`, `slot.state === 'claimed'`, the `'released'` event), it is given in code font; the newer name for each is in that document's *Older names in the code* table.
+**Vocabulary:** players, controllers and PlayerControllerSlots, and the controller states games use, are in [CONTROLLERS-AND-PLAYERS.md](./CONTROLLERS-AND-PLAYERS.md). This document is about the layer under that model, as shipped in 0.7, and it keeps that layer's names in code font: a **unit** is a Controller (`ControllerUnit` in the code), and `unit.presence` is the record behind `controller.available` and `controller.unavailableBecause`:
+
+| `unit.presence` | In the model |
+|---|---|
+| `'present'` | Available |
+| `'discovered'` | Unavailable, `never-reported` |
+| `'silent'` | Unavailable, `stopped-reporting` |
+| `'gone'` | Unavailable, `disconnected` |
+
+"Slot" here is the manager's older `Slot` object (`mgr.slots`, `slot.state`), which the older API still uses. A PlayerControllerSlot (controller-core 0.11) exists only while a `Slot` is bound. The older names (`claimPadForSlot`, `releaseSilentSeats`, `slot.state === 'claimed'`, the `'released'` event) still work; that document's *Where the code is today* lists them.
 **Tests:** `packages/core/test/units-acceptance.test.js` (the game's MC/IN cases), `units-bugs.test.js` (the #581 bug table), `units-api.test.js` (API and twin-rule edges), all on the fake-device rig in `packages/core/test/harness/`.
 
 ## 1. The problem
@@ -70,10 +79,10 @@ ControllerUnit
  any ── disconnect ──▶ gone (dropped)
 ```
 
-- `discovered` (called `latent` before 0.10): a fan-out receiver interface (Puck) that has never streamed. Not a controller a player can take: never listed, can't be bound (F6).
+- `discovered`: a fan-out receiver interface (Puck) that has never streamed. Not a controller a player can take: never listed, can't be bound (F6).
 - `present`: connected. For drivers that declare `static streamsWhileIdle = true` (the Steam Controller, F5), it also means a report within `silentAfterMs` (4000).
-- `silent`: connected device, controller switched off. Its slot reads `slot.connected === false` and emits `'presence'`. If `mgr.unbindPlayerControllerSlotWhenSilent` (older name: `mgr.releaseSilentSeats`) is true (the default), the slot is unbound with reason `'silent'`, without the cooldown, so the first press back binds a slot again. If it is false, the slot keeps its binding. Its first report back makes it `present` again with no press needed.
-- Non-streaming sources (Gamepad pads, controllers that only report on change) can't tell "off" from "idle". They are `present` while listed, and their disconnect is the existing path where the slot keeps its binding (`slot.state === 'orphan'`, the `'orphaned'` event).
+- `silent`: connected device, controller switched off. Its slot reads `slot.connected === false` and emits `'presence'`. If `mgr.releaseSilentSeats` is true (the default), the slot is unbound with reason `'silent'`, without the cooldown, so the first press back binds a slot again. If it is false, the slot is kept. (From 0.11 a game sets one time instead, `unbindPlayerControllerSlotAfterUnavailableMs`, and `releaseSilentSeats` is read only while that is not set.) Its first report back makes it `present` again with no press needed.
+- Non-streaming sources (Gamepad pads, controllers that only report on change) can't tell "off" from "idle". They are `present` while listed, and their disconnect is the existing path where the slot is kept (`slot.state === 'orphan'`, the `'orphaned'` event).
 - `HidEntry.lastReportAt` / `firstReportAt` are **never zeroed**. `slot.effectiveGamepad()` no longer zeroes `hidActiveSince` when stale (0 used to mean both "never streamed" and "switched off").
 
 ### 3.4 Slots are bound to units
@@ -82,12 +91,12 @@ ControllerUnit
 - The Gamepad bind path skips twins, pending pads, and pads whose unit is already slotted over WebHID. Binding a slot to a `linked` pad attaches **that** unit's entry.
 - **A twin never holds a slot.** If a slot was bound to one before it could be recognised (F2: twin first, hardware late), the next frame either **moves the slot to the twin's controller** (same slot, same player, now on its WebHID source; slot emits `'rebound'`) when that controller is in no slot, or unbinds the slot with reason `'twin'` when the controller is in another slot. This runs even while a press does not bind a slot (`bindPlayerControllerSlotOnPress` false; older name `autoClaimSuspended` true).
 - **Bind at boot** (`bindPlayerControllerSlotToFirstAvailableGamepad`, older name `claimFirstAvailable`; a press-free convenience) skips twins, pending and ambiguous pads, pads whose controller is already slotted, and any XInput pad while a mirrorable WebHID controller has no twin yet: with no press there is no evidence it isn't that controller's echo.
-- `bindPlayerControllerSlotToGamepad` (older name `claimPadForSlot`) on a twin binds the slot to its controller. `bindPlayerControllerSlot(slot, controller)` (older name `claimUnitForSlot(slotId, unit)`) is the call a navigator screen makes: WebHID source plus its own pad, never the twin.
-- `PlayerControllerSlot` (older name `Slot`) keeps `_hidEntry` and `gamepadIndex` (the sources of the unit in it) for compatibility. `slot.unit` and `slot.connected` are new.
+- `bindPlayerControllerSlotToGamepad` (older name `claimPadForSlot`) on a twin binds the slot to its controller. `claimUnitForSlot(slotId, unit)` (from 0.11: `bindPlayerControllerSlot(player, controller)`) is the call a navigator screen makes: WebHID source plus its own pad, never the twin.
+- `Slot` keeps `_hidEntry` and `gamepadIndex` (the sources of the unit in it) for compatibility. `slot.unit` and `slot.connected` are new.
 
 ### 3.5 Roster and lists
 
-`controllerRoster()` and `units()` list **units**: the ones in bound slots, present WebHID units, and pad-only units. A pad linked to a WebHID unit is that unit's row. Twins, pending pads, ambiguous look-alikes, discovered and silent units, stuck-stick ghosts and `padFilter` rejects are not listed. Rows gain `connected` and `unitKey`. From 0.10.1 each row also has `availability`: `'slotted'` for a controller in a slot (it stays `'slotted'` with `connected: false` while that controller is silent and the slot keeps its binding), `'available'` for a present controller in no slot. The optional keyboard row is `'slotted'` when the app gives it a player or a seat.
+`controllerRoster()` and `units()` list **units**: the ones in bound slots, present WebHID units, and pad-only units. A pad linked to a WebHID unit is that unit's row. Twins, pending pads, ambiguous look-alikes, discovered and silent units, stuck-stick ghosts and `padFilter` rejects are not listed. Rows gain `connected` and `unitKey`. From 0.11 each row also has `slotted` (a PlayerControllerSlot holds the controller) and `available` (`false` on a slotted row while the slot is kept for an Unavailable controller). The optional keyboard row is slotted when the app gives it a player or a position. A slot whose controller is disconnected is a row only with `{ includeUnavailable: true }`.
 
 ## 4. Public API (0.7)
 
@@ -97,9 +106,9 @@ ControllerUnit
 | `mgr.allUnits()` | Every unit incl. discovered/silent (diagnostics). |
 | `mgr.unitForSlot(slot\|id)`, `mgr.unitForPad(index)`, `mgr.unitForDevice(hidDevice)` | Lookups. `unitForPad` resolves a twin to its controller (rumble: send to `unit.twinPadIndex` / `unit.steamSlot.handle`). |
 | `mgr.isTwinPad(gp\|index)` | Steam's echo of a controller already read over WebHID. |
-| `mgr.claimUnitForSlot(slotId, unit)` | Bind a slot to a unit (navigator screens with `autoClaimSuspended`). Older name of `mgr.bindPlayerControllerSlot(slot, controller)`. |
+| `mgr.claimUnitForSlot(slotId, unit)` | Bind a slot to a unit (navigator screens with `autoClaimSuspended`). From 0.11: `mgr.bindPlayerControllerSlot(player, controller)`. |
 | `mgr.setSteamInputMap(map\|null)` | Feed Steam's XInput slots each frame before `ingestFrame`; `null` = not under Steam. Core never talks to Steam. |
-| `mgr.releaseSilentSeats` | Writable policy: unbind a silent controller's slot. Older name of `mgr.unbindPlayerControllerSlotWhenSilent`. |
+| `mgr.releaseSilentSeats` | Writable policy: unbind a silent controller's slot. From 0.11 a game sets `mgr.unbindPlayerControllerSlotAfterUnavailableMs` instead; this is read only while that is not set. |
 | `ingestFrame()` → `{ claimed, released, why }` | The ids of the slots bound (`claimed`) and unbound (`released`) this frame. `why[slotId]` is `'gesture'`, `'silent'` or `'twin'`. |
 | `slot.connected`, `slot.unit`, `slot.releaseReason` | Per slot. Slot events add `'presence'` ({ connected, presence }) and `'rebound'`. |
 | `unit.frame()` | The unit's merged input (replaces app-side merges). |

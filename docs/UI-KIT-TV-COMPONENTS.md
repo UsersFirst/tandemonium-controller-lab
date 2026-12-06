@@ -4,7 +4,7 @@ Status: proposal, 2026-10-20. Nothing here is built yet.
 Source: the Tandemonium desktop/TV review ([petegordon/Tandemonium#428](https://github.com/petegordon/Tandemonium/issues/428), mockups on draft PR [#429](https://github.com/petegordon/Tandemonium/pull/429), `scripts/ui-audit/layouts/` rounds 1–5).
 Builds on: [UI-DESIGN-SYSTEM-PLAN.md](UI-DESIGN-SYSTEM-PLAN.md) (D1–D4, "Next" item 5: `uf-card` / `uf-sheet` "when the second use appears").
 
-**Names (ui 0.7, lab #176):** this document uses the vocabulary of [CONTROLLERS-AND-PLAYERS.md](CONTROLLERS-AND-PLAYERS.md). The lobby element is `<uf-player-controller>` (it was `<uf-seat>`, which still works as a deprecated alias), its label attribute is `position` (was `seat`), and a controller is **Available** or **Slotted** (the roster's older words were CONNECTED and JOINED). "Seat" is left only where it is Tandemonium's own word for a place on the bike, or the name of something in the game's code. See *Names and deprecated aliases* at the end.
+**Names (ui 0.8, lab #176):** this document uses the vocabulary of [CONTROLLERS-AND-PLAYERS.md](CONTROLLERS-AND-PLAYERS.md). The lobby element is `<uf-player-controller>` (it was `<uf-seat>`, which still works as a deprecated alias), its label attribute is `position` (was `seat`), and the roster says a controller is **Available** (no slot yet) or **Slotted** (a PlayerControllerSlot binds it to a player); its older words were CONNECTED and JOINED. A slotted controller that is Unavailable says so. "Seat" is left only where it is Tandemonium's own word for a place on the bike, or the name of something in the game's code. See *Names and deprecated aliases* at the end.
 
 The review settled on one TV/desktop lobby layout:
 - The painting is a fixed panel on the right, with the wordmark on it.
@@ -20,7 +20,7 @@ Building it screen by screen would repeat what already happened: the lab lobby a
 | # | Piece | Layer | Status | Replaces (game · lab) |
 |---|---|---|---|---|
 | 1 | Device display identity (`shortName`, `glyphFamily`, connection) | core | new fields | game `_prettyGamepadName`, mock name maps · lab `devName()` |
-| 2 | Roster snapshot (every controller + availability + position) | core | new function | game `_versusCandidates` + `_renderVersusControllers` · lab lobby-app `cstate/gstate` derivation |
+| 2 | Roster snapshot (every controller + whether it has a slot + position) | core | new function | game `_versusCandidates` + `_renderVersusControllers` · lab lobby-app `cstate/gstate` derivation |
 | 3 | `uf-controller-glyph` | kit | new | hand-typed `<b>A</b>` / `✕` in hints, spinner icons, join hints |
 | 4 | `uf-button` `sub` + `icon` | kit | extend | game two-line mode buttons, `.lobby-toggle` round icons, bar pills |
 | 5 | `uf-player-controller` (was `uf-seat`) TV size, `candidate` state, glyph hint | kit | extend | game `.versus-player-card` (+ `.vp-join` / `.vp-empty`), `.lobby-btn-p2-*` join buttons |
@@ -48,11 +48,11 @@ Compositions built from these pieces (not new elements): **Player select** (co-o
 Bug to fix while doing this: with a Puck (`28de:1304`) the game labels the controller "Steam Controller 2026 (direct USB-C)". The registry has the right `via Puck` entry, so the lookup picks the wrong one. It was seen with the review's simulated Puck, so confirm it on real hardware.
 
 ### 2. Roster snapshot
-Both the strip and the list need the same thing: every controller the page can see, its availability, and its player's position in the game. The lab lobby derived this in `lobby-app.js` (`STATE_LABEL`: CONNECTED → JOINED → SEATED → READY), and the game derived it again in `_renderVersusCards` / `_renderVersusControllers`. It is in core:
+Both the strip and the list need the same thing: every controller the page can see, whether a slot holds it, and its player's position in the game. The lab lobby derived this in `lobby-app.js` (`STATE_LABEL`: CONNECTED → JOINED → SEATED → READY), and the game derived it again in `_renderVersusCards` / `_renderVersusControllers`. It is in core:
 
 ```js
 manager.controllerRoster() → [{ id, device /* DEVICES entry */, shortName, glyphFamily, connection,
-                      availability: 'available' | 'slotted',
+                      available: boolean, slotted: boolean,
                       state: 'connected' | 'joined' | 'seated' | 'ready',   /* the older field */
                       seat?: { team, role, label, tone },                  /* the game's position, in the app's words */
                       active: boolean /* input in the last ~1 s */ }]
@@ -62,11 +62,12 @@ How the fields read:
 
 | Row | Means | Older `state` |
 |---|---|---|
-| `availability: 'available'` | The controller is present and in no PlayerControllerSlot. It waits for a press. | `'connected'` |
-| `availability: 'slotted'` | It is in a PlayerControllerSlot, so it plays for a player. | `'joined'`; `'seated'` and `'ready'` once the app has given the player a position |
+| `slotted: false` | The controller is Available and no PlayerControllerSlot holds it. It waits for a press. | `'connected'` |
+| `slotted: true` | A PlayerControllerSlot holds it, so it plays for a player. | `'joined'`; `'seated'` and `'ready'` once the app has given the player a position |
+| `available: false` | Only on a slotted row: the slot is kept while its controller is Unavailable. The roster says "Unavailable". A row for a disconnected controller needs `controllerRoster(pads, { includeUnavailable: true })`. | none |
 | `active` | Input in the last second: the "in use now" dot. An Available controller can be active, so this is never the word for Slotted. | same |
 
-Unavailable controllers (discovered, silent, gone, or refused by the game) are not rows. `uf-controller-roster` reads `availability` when a row has it and works it out from `state` when it doesn't, so rows from an older core show the same thing. It also reads the game's position from `position`, or from the older field name `seat`.
+An Unavailable controller that no slot holds is not a row, and neither is one the game refused. `uf-controller-roster` reads `slotted` and `available` when a row has them and works them out from `state` when it doesn't, so rows from an older core show the same thing. It also reads the game's position from `position`, or from the older field name `seat`.
 
 The keyboard is a row too, so the roster is complete (the game's versus list already lists it). Which position a player fills stays with the app. Core only reports it.
 
@@ -104,15 +105,15 @@ Every new element goes through `npm run ui:new-element`: typed props, a gallery 
 
 **States.** What each one looks like and means is unchanged. In the words of CONTROLLERS-AND-PLAYERS.md:
 
-| `state` | Player participation | Controller availability | PlayerControllerSlot |
+| `state` | Player | Controller | PlayerControllerSlot |
 |---|---|---|---|
-| `open` | no player yet | none here: waiting for a press on any Available controller | none, or unbound |
-| `candidate` | no player yet | **Available**: present, in no slot, offered for this position. Its press joins. | none yet |
-| `joined` | **joined** | **Slotted** | bound and connected |
-| `ready` | **joined**, and ready | **Slotted** | bound and connected |
+| `open` | none yet | none here: waiting for a press on any Available controller | none |
+| `candidate` | none yet | Available, no slot holds it, offered for this position. Its press joins. | none yet |
+| `joined` | in this position | Available or Unavailable | exists |
+| `ready` | in this position, and ready | Available or Unavailable | exists |
 | `locked` | none: the game has closed this position (a solo ride) | none | none |
 
-"Ready" is the game's own flag on a joined player, not a participation. A player who is **waiting** (its controller silent or gone, the slot binding kept) has no state of its own yet: the app keeps `joined` and says what is happening in `dev` or `hint`.
+These are looks, not states of a player or a slot: neither has a state. "Ready" is the game's own flag. While a slot is kept for an Unavailable controller, the app keeps `joined` and says "Unavailable" in `dev` or `hint`.
 
 ### 6. `uf-team`: the team box
 ```html
@@ -125,11 +126,11 @@ Every new element goes through `npm run ui:new-element`: typed props, a gallery 
 
 ### 7. `uf-controller-roster`: every connected controller
 One element, two densities, fed by core's `controllerRoster()`.
-- **`variant="strip"`** (lobby screens): one chip per controller. A Slotted controller whose player has a position carries that position's badge in its team or role colour (Captain, P1–P4). The other chips say "press ✕ / A", or "seats full" once the screen is full. The header reads "Connected controllers · 8" and "4 of 4 seats taken". It's always visible and wraps to a second row.
+- **`variant="strip"`** (lobby screens): one chip per controller. A Slotted controller whose player has a position carries that position's badge in its team or role colour (Captain, P1–P4). The other chips say "press ✕ / A", or "slots full" once the screen is full. The header reads "Connected controllers · 8" and "4 of 4 slots taken". A game passes its own words in `labels` (Tandemonium: "4 of 4 seats taken", "seats full", "take a seat"). It's always visible and wraps to a second row.
   - This settles the review's question: the expandable list hid controllers, and a one-line "Also connected" didn't scale to 8.
   - It replaces the lab's `.lounge` chips and the game's collapsed list.
-- **`variant="list"`** (the Controls sheet, the lab's Controllers panel): one row per controller with `shortName`, connection (`Gamepad`, `WebHID · gyro`, `Steam`) and chips in the existing `uf-chip` tones: **AVAILABLE** or **SLOTTED** (these read CONNECTED and JOINED before ui 0.7), then SEATED or READY once the player has a position. This is the troubleshooting view: "does the game see my controller?"
-- **`active`** pulses the lab's "being used now" dot. It means input in the last second, on an Available or a Slotted controller alike.
+- **`variant="list"`** (the Controls sheet, the lab's Controllers panel): one row per controller with `shortName`, connection (`Gamepad`, `WebHID · gyro`, `Steam`) and chips in the existing `uf-chip` tones: **AVAILABLE** or **SLOTTED** (these read CONNECTED and JOINED before ui 0.7), the game's own chip for a player in a position when it passes one (`labels.positioned`: Tandemonium's SEATED), READY, and UNAVAILABLE while a slotted controller is. This is the troubleshooting view: "does the game see my controller?"
+- **`active`** pulses the lab's "being used now" dot. It means input in the last second, whether or not a slot holds the controller.
 - **Events:** `uf-controller-roster:select` (`detail.id`), for "Change controller".
 
 ### 8. `uf-sheet`: one shell for panels and dialogs
@@ -235,7 +236,7 @@ These are filed under #428. They're behaviour, not layout, and the new component
 1. With several pads connected at boot, no slot is bound for P1. In versus the last joiner becomes P1. On the captain step the game shows "Player 1: —" and offers every pad, the captain's own included, as Player 2.
 2. A fifth versus controller appears nowhere once the teams are full. `uf-controller-roster` lists it, but the candidate logic should also stop dropping it.
 3. The Puck is labelled "direct USB-C" (see §1).
-4. Unplugging a controller mid-ride does nothing. The player's `uf-player-controller` should say so, with a "reconnect" prompt.
+4. Disconnecting a controller mid-ride does nothing. The player's `uf-player-controller` should say "Unavailable", and ask the player to connect it again.
 
 ## Order of work
 1. **Core:** `shortName`, `glyphFamily`, `connection`, `controllerRoster()`, with tests in `packages/core/test`. The lab lobby switches its `devName()` / state derivation to them.
@@ -283,11 +284,13 @@ The kit moved to the vocabulary of [CONTROLLERS-AND-PLAYERS.md](CONTROLLERS-AND-
 | class names `uf-player-controller__position`, `__who`, `__dev`, `__badge`, `__check` | `uf-seat__role`, `__who`, `__dev`, `__badge`, `__check`: printed beside the new ones on `<uf-seat>` only | `uf-player-controller` |
 | keyframes `uf-player-controller-pop`, `-bob` | `uf-seat-pop`, `uf-seat-bob` | `uf-player-controller` |
 | `team.playerControllers()` | `team.seats()` | `uf-team` |
-| row field `availability: 'available' \| 'slotted'` | `state: 'connected'` (available) and `'joined' \| 'seated' \| 'ready'` (slotted) | `uf-controller-roster` |
+| row fields `slotted` and `available` (booleans) | `state: 'connected'` (no slot) and `'joined' \| 'seated' \| 'ready'` (slotted) | `uf-controller-roster` |
 | row field `position` | `seat` | `uf-controller-roster` |
 | chips AVAILABLE and SLOTTED | CONNECTED and JOINED. The words changed; there is no alias for visible text. | `uf-controller-roster variant="list"` |
 
 
 Not renamed, and why:
 - The states `open`, `candidate`, `joined`, `ready`, `locked`, and `who`, `dev`, `hint`, `tone`, `badge`: none of them is a retired word.
-- The roster's own wording about the game's positions ("2 of 4 seats taken", "seats full", "take a seat", the SEATED chip, and `'seated'` in the older `state`): it is right for Tandemonium, where a position is a seat on the bike, and wrong for a game without seats. It needs a decision on the word, or on the app supplying it (lab #176).
+- `'seated'` in the older `state` field: it goes with that field.
+
+Decided in ui 0.8: the roster's wording about places. It says "slots" by default ("2 of 4 slots taken", "slots full", SLOTTED), and a game supplies its own words in `roster.labels`. Tandemonium, where a position is a seat on the bike, passes `{ slots: 'seats', slotted: 'JOINED', positioned: 'SEATED', takePosition: 'take a seat' }` to keep what its players see today.

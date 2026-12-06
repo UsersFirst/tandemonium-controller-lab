@@ -7,7 +7,7 @@
 
 ## The goal
 
-A phone is a Controller in `@usersfirst/controller-core`, and goes through the same states as a DualSense: presence (discovered, present, silent, gone), availability (unavailable, available, slotted), and a PlayerControllerSlot binding. A game that already reads players through the manager gets phones with no code of its own.
+A phone is a Controller in `@usersfirst/controller-core`, and is modelled like a DualSense: it is Available or Unavailable, and a PlayerControllerSlot can bind it to a player. A game that already reads players through the manager gets phones with no code of its own.
 
 ## What exists today
 
@@ -36,7 +36,7 @@ So the phone already behaves like a controller in one game, and the relay alread
     buzz: true,                 // false on iPhone Safari, which has no vibrate
     screen: true,               // it can show its player's number, name and colour
   },
-  presence: 'present',
+  available: true,
   gamepad: { mapping: 'standard', buttons: [17], axes: [4] },   // the synthetic pad
 }
 ```
@@ -58,38 +58,42 @@ The id is never a secret and never the key that lets a phone in.
 
 **Own screen.** The one thing no other controller has. The manager tells the phone what to show about its player (number, name, colour, a short note such as "Watch the TV"); the game decides the rest of the phone page.
 
-## Presence, from relay events
+## Available and Unavailable, from relay events
 
-| Presence | What the host has seen | Today's wire |
+A phone controller is Available or Unavailable, like every controller. The causes of Unavailable are for diagnostics (`controller.unavailableBecause`).
+
+| The phone controller is | What the host has seen | Today's wire |
 |---|---|---|
-| **Discovered** | The relay says a phone connected and its secret was right. Nothing from the phone yet. | `{type:'pad-joined', seat, via}` |
-| **Present** | The phone's `hello`, or its first input frame. It stays present while frames arrive; an idle phone still sends one every 500 ms. | `hello`, binary frames |
-| **Silent** | The socket is still there, but no frame for 2 s (the heartbeat is lost), or the phone said its page is hidden. | nothing arrives; protocol 3 adds `{type:'presence', hidden:true}` |
-| **Gone** | The relay says the socket closed; or the phone tapped Leave; or the host's own relay socket has been down for 5 s. | `{type:'pad-left', seat}`; protocol 3 adds `{type:'leave'}` |
+| Unavailable, `never-reported` | The relay says a phone connected and its secret was right. Nothing from the phone yet. | `{type:'pad-joined', seat, via}` |
+| **Available** | The phone's `hello`, or its first input frame. It stays Available while frames arrive; an idle phone still sends one every 500 ms. | `hello`, binary frames |
+| Unavailable, `stopped-reporting` | The socket is still there, but no frame for 2 s (the heartbeat is lost), or the phone said its page is hidden. | nothing arrives; protocol 3 adds `{type:'hidden', hidden:true}` |
+| Unavailable, `disconnected` | The relay says the socket closed; or the host's own relay socket has been down for 5 s. | `{type:'pad-left', seat}` |
 
-From silent, the next frame makes it present again. From gone, the phone reconnecting with its own key is the same controller (same `id`), so a slot that kept its binding takes it straight back with no press.
+The detection time for a phone is 2 s (its heartbeat is 500 ms), not the manager's default of 4 s.
 
-`CONTROLLERS-AND-PLAYERS.md` says a locked phone is "gone". With this mapping a locked phone is silent first, then gone when the browser closes its socket, which iOS does within seconds. Either way the slot keeps its binding. See question 4.
+**A locked phone is an Unavailable controller.** It stops reporting first, then is disconnected when the browser closes its socket, which iOS does within seconds. A game treats both the same: the slot is kept for `unbindPlayerControllerSlotAfterUnavailableMs`, and then unbound. The next frame, or the phone connecting again with its own key (the same `id`), makes it Available, and a slot that still holds it plays on with no press.
 
-**Availability** is worked out as for every controller: `available` when presence is `present` and it is in no slot; `slotted` when it is in one; `unavailable` otherwise, or when the game refuses it (`padFilter`; the room is full).
+**Leave** on the phone is not Unavailable. It unbinds the slot; the phone stays connected and Available.
+
+A game can refuse a phone (`padFilter`; the game is full). That is the game's choice and not a controller state: the phone is still Available.
 
 ## Binding
 
 **On a TV (a lobby).**
 
-1. The lobby shows a QR. A phone that scans it connects: discovered, then present, so **Available**. It is listed with the other controllers. There is no player yet.
+1. The lobby shows a QR. A phone that scans it connects and sends its `hello`: it is **Available**. It is listed with the other controllers. There is no player yet.
 2. The phone shows **Join** (a motion game: "Point at the screen and press Join").
-3. Join is the phone's OK button, so it reaches the manager as a fresh press on an available controller. With `bindPlayerControllerSlotOnPress` on, that is `joinPlayerWithController(controller, { how: 'press' })`: the player and its slot are created and the slot is bound. Nothing here is special to phones.
+3. Join is the phone's OK button, so it reaches the manager as a fresh press on an Available controller that no slot holds. With `bindPlayerControllerSlotOnPress` on, that is `joinPlayerWithController(controller, { how: 'press' })`: the player and its slot are created and the slot is bound. Nothing here is special to phones.
 4. For a motion game the Join frame carries the phone's orientation, and the game takes it as straight ahead in its `player-controller-slot-bound` handler.
 5. The manager tells the phone what to show (its player's number, name and colour).
-6. **Leave** on the phone is `unbindPlayerControllerSlot(slot, { reason: 'left' })`. The phone is Available again.
+6. **Leave** on the phone is `unbindPlayerControllerSlot(slot, { reason: 'gesture' })`. The phone stays Available, with no slot.
 
 **In a Discord Activity.**
 
 1. The player exists first (the Discord user). They choose "Phone as controller" and get a QR or a link.
 2. That link is for this player: the host opens one place to it and remembers which player asked.
-3. When that phone connects and is present, the game binds a slot on that player to it: `bindPlayerControllerSlot(slot, controller, { how: 'qr' })`. No Join press is needed, because the scan was the player's choice.
-4. This needs a player that exists without a bound slot, which is #176 step 6 (`addPlayerControllerSlot(player)`). Until then an Activity keeps its own players, as Energy Blade does, and uses the same names for its own functions.
+3. When that phone connects and is Available, the game binds a slot of that player to it: `bindPlayerControllerSlot(player, controller, { how: 'qr' })`. No Join press is needed, because the scan was the player's choice.
+4. This needs a player that exists with no slot: `mgr.addPlayer(…)` (controller-core 0.11). An Activity can also keep its own players, as Energy Blade does, with the same names for its own functions.
 
 Both are "bind slot". The only differences are who made the player, and `how`.
 
@@ -120,7 +124,7 @@ Added in 3:
 | Message | Direction | For |
 |---|---|---|
 | `hello` gains `id` and `caps` (`{ nav, motion, touch, buzz, screen }`) | phone → host | identity and capabilities |
-| `{type:'presence', hidden: true or false}` | phone → host | silent at once when the page is hidden, not after 2 s |
+| `{type:'hidden', hidden: true or false}` | phone → host | Unavailable at once when the page is hidden, not after 2 s |
 | `{type:'leave'}` | phone → host | the Leave tap: unbind the slot now, with no grace wait |
 | `{type:'slot-bound', player: {number, name, color}, note}` | host → phone | what the phone's screen shows; replaces `{type:'seat', …}` for a protocol 3 phone |
 | `{type:'slot-unbound', reason}` | host → phone | back to the Join screen |
@@ -154,16 +158,16 @@ In `@usersfirst/controller-core`:
 | `mgr.buzzController(controller, pattern)` | Buzz one controller that can. Rumble for a pad, vibrate for a phone. |
 | `mgr.buzzPlayer(player, pattern)` | Buzz every controller of the player that can. |
 | `mgr.showOnControllerScreen(controller, { note })` | For a controller with `capabilities.screen`. The player's number, name and colour are sent by the manager when the slot is bound. |
-| event `'controller-presence-changed'` | `{ controller, presence, previous }`. Already named in the vocabulary doc; phones are the first to need it outside a slot. |
+| event `'controller-availability-changed'` | `{ controller, available, unavailableBecause }`. In controller-core 0.11; a phone sends it like any controller. |
 | `how: 'qr'` | Already a value of `how`; first used here. |
-| `reason: 'left'` | Already a value of `reason`; the phone's Leave tap. |
+| `reason: 'gesture'` | Already a value of `reason`: the player's own leave, so also the phone's Leave tap. |
 
 The interface core needs from a room (and what a test fake implements):
 
 | Name | What it is |
 |---|---|
-| `room.phoneControllers()` | The phones connected now: `{ id, padNumber, capabilities, presence, gamepad, motion, touch }`. |
-| events `'phone-controller-connected'`, `'phone-controller-disconnected'`, `'phone-controller-presence-changed'` | With the phone's record. |
+| `room.phoneControllers()` | The phones connected now: `{ id, padNumber, capabilities, available, unavailableBecause, gamepad, motion, touch }`. |
+| events `'phone-controller-connected'`, `'phone-controller-disconnected'`, `'phone-controller-availability-changed'` | With the phone's record. |
 | `room.sendToPhoneController(id, message)` | JSON to one phone. |
 
 In `@usersfirst/rooms`:
@@ -185,11 +189,11 @@ Each is small, stands alone, and has its test. Steps 1 to 3 change no behaviour.
    *Test:* Tandemonium's pad relay tests pass against it; a recorded session (every message, close code and stored record) is identical to the deployed relay's, as `relay-wire-unchanged.test.js` does for the two-player relay.
 3. **One host side.** `PhoneControllerRoom`, with the wire's `seat` mapped to `padNumber` at the edge.
    *Test:* against a fake relay socket: open to the QR, a phone joins by QR and gets its own key, a reload comes back on the same pad number, a stranger with only the code is refused.
-4. **Presence.** The room gives each phone a presence from relay events and frame timing.
-   *Test:* fake clock: joined with no frame is `discovered`; first frame `present`; 2 s without one `silent`; a frame `present`; `pad-left` `gone`; the relay socket down for 5 s makes every phone `gone`.
-5. **Phones in the manager.** `addPhoneControllerRoom`, phones in `controllers()` with `kind: 'phone'`, availability, the synthetic gamepad, and bind on press.
-   *Test:* with a fake room: a present phone is `available`; its OK press joins a player (`how: 'press'`); a silent phone's slot keeps its binding; the same `id` returning goes back into its slot with no press; `padFilter` can refuse it.
-6. **Protocol 3.** `id` and `caps` in `hello`, `presence`, `leave`, `slot-bound`, `slot-unbound`, `buzz`, frame layout 1, the relay's `v: 3`.
+4. **Available or Unavailable.** The room works out each phone's `available` and `unavailableBecause` from relay events and frame timing.
+   *Test:* fake clock: joined with no frame is Unavailable (`never-reported`); first frame Available; 2 s without one Unavailable (`stopped-reporting`); a frame Available; `pad-left` Unavailable (`disconnected`); the relay socket down for 5 s makes every phone `gone`.
+5. **Phones in the manager.** `addPhoneControllerRoom`, phones in `controllers()` with `kind: 'phone'`, the synthetic gamepad, and bind on press.
+   *Test:* with a fake room: a phone that reports is Available; its OK press joins a player (`how: 'press'`); the slot of an Unavailable phone is kept for the game's time and then unbound; the same `id` returning goes back into its slot with no press; `padFilter` can refuse it.
+6. **Protocol 3.** `id` and `caps` in `hello`, `hidden`, `leave`, `slot-bound`, `slot-unbound`, `buzz`, frame layout 1, the relay's `v: 3`.
    *Test:* every pairing of protocol 2 and 3 phone, host and relay connects and plays; a protocol 2 phone never receives a protocol 3 message; layout 1 round-trips.
 7. **Energy Blade on it.** Scan is available; "Point at the screen and press Join" binds and sets straight ahead (#176 step 4 expects this).
    *Test:* the blade's smoke with fake phones: four join by press, one locks and returns to the same player, a fifth is told the room is full.
@@ -206,8 +210,8 @@ Each is small, stands alone, and has its test. Steps 1 to 3 change no behaviour.
    Recommended: on a TV it only makes the phone available, and Join binds, as agreed in #174. In Discord the scan binds, because the player asked for that link. A game's "Player 1, use your phone" button is the Discord case.
 3. **Does core import the rooms package?**
    Recommended: no. Core takes any object with the small room interface. Core keeps no networking, and its tests need no socket.
-4. **Is a locked phone silent or gone?**
-   Recommended: page hidden is `silent`; socket closed is `gone`. The slot keeps its binding in both. It matches a switched-off Steam Controller, and lets a game say "Sam's phone is asleep" before it says "Sam's phone left". `CONTROLLERS-AND-PLAYERS.md` gets one line changed.
+4. **Does a game need to tell a hidden page from a closed socket?**
+   Recommended: no. Both are an Unavailable controller and the slot is kept the same way; the cause (`stopped-reporting` or `disconnected`) is in `unavailableBecause` for diagnostics. It matches a switched-off Steam Controller, and lets a game say "Sam's phone is asleep" before it says "Sam's phone left". `CONTROLLERS-AND-PLAYERS.md` gets one line changed.
 5. **Are `seat` and `pair` ever renamed on the pad wire?**
    Recommended: not now. They are mapped at the edge. If they are renamed, it is its own protocol number, after no build older than protocol 3 is in use; Steam builds make that slow.
 6. **One generic input frame, or each game's own?**

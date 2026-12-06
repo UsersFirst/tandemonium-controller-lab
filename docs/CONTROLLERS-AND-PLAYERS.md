@@ -1,6 +1,6 @@
 # Controllers and players
 
-**Status:** the model and vocabulary for the lab and every House Tandem game (lab #174, refactor plan #176). The model is the first half of this page. controller-core does not match it yet in every detail; *Where the code is today* says where.
+**Status:** the model and vocabulary for the lab and every House Tandem game (lab #174, refactor plan #176). The model is the first half of this page. controller-core 0.11, the UI kit 0.8 and the lab's apps follow it; *Where the code is today* says what matches and which older names remain.
 
 ## The model
 
@@ -110,7 +110,7 @@ One setting: `unbindPlayerControllerSlotAfterUnavailableMs`.
 | Value | Effect | Use |
 |---|---|---|
 | `0` | The slot is unbound as soon as its controller is Unavailable. | A lobby: the place is free for the next press. |
-| A duration | The slot is kept that long. If the controller is Available again in time, it plays on. If not, the slot is unbound. | Energy Blade keeps a phone's slot for 30 s. |
+| A duration | The slot is kept that long. If the controller is Available again in time, it plays on. If not, the slot is unbound. | Energy Blade keeps a slot for 30 s, for a phone and for any other controller. |
 | `Infinity` | The slot is kept until the player or the game unbinds it. | Mid-game: pause and wait. |
 
 A controller that becomes Available after its slot was unbound is Available with no slot. It needs a press to bind a new one.
@@ -180,7 +180,7 @@ On a TV, **Join** makes the player and binds its slot in one step. In a Discord 
 - **Don't add a concept that the three entities already answer.** "Is this player playing?" is a question about slots and controllers, not a new player state.
 - **An event is never a state.**
 
-### Names in the target API
+### Names in the API
 
 | Name | What it does |
 |---|---|
@@ -191,38 +191,64 @@ On a TV, **Join** makes the player and binds its slot in one step. In a Discord 
 | `mgr.players` | The players. Each has `playerControllerSlots`. |
 | `mgr.playerControllerSlots` | Every slot that exists. Each has `player`, `controller`, `how`, `boundAt`. |
 | `mgr.bindPlayerControllerSlot(player, controller, { how })` | Creates the slot and returns it. Refused when the controller is already in a slot, or the game's limit is reached. |
-| `mgr.unbindPlayerControllerSlot(slot, { reason })` | Removes the slot. `reason`: `'gesture'`, `'unavailable'`, `'left'`, `'duplicate'`, `'game'`. |
+| `mgr.unbindPlayerControllerSlot(slot, { reason })` | Removes the slot. The `reason` in the event: `'gesture'` (the player), `'unavailable'` (time), `'duplicate'`, `'game'` (the default from code). |
 | `mgr.joinPlayerWithController(controller, { how })` | The lobby's one step: makes a player and binds its slot. Returns the player. |
-| `mgr.addPlayer(…)`, `mgr.removePlayer(player)` | For a game that makes players itself (a Discord Activity). |
+| `mgr.addPlayer(…)`, `mgr.removePlayer(player)` | For a game that makes players itself (a Discord Activity). Removing a player unbinds its slots. |
+| `mgr.removePlayerWhenLastPlayerControllerSlotUnbound` | Setting: `true` (a lobby, the default) or `false` (the game removes players itself). |
 | `mgr.playerControllerSlotOf(controller)` | The slot that holds it, or `null`. |
 | `mgr.bindPlayerControllerSlotOnPress` | Setting: does a fresh press bind a slot? |
 | `mgr.controllerUnavailableAfterMs` | Setting: the detection time. |
-| `mgr.unbindPlayerControllerSlotAfterUnavailableMs` | Setting: how long a slot is kept. |
+| `mgr.unbindPlayerControllerSlotAfterUnavailableMs` | Setting: how long a slot is kept. `0`, a duration or `Infinity`. |
 | `mgr.maxPlayerControllerSlots` | Setting: the game's limit. |
 | event `'player-controller-slot-bound'` | `{ slot }` |
 | event `'player-controller-slot-unbound'` | `{ slot, reason }` |
 | event `'controller-availability-changed'` | `{ controller, available, unavailableBecause }` |
 
+Events are heard with `mgr.on((type, data) => …)` or `mgr.on(type, fn)`.
+
 ## Where the code is today
 
-controller-core 0.10 (on `main`) was written to an earlier draft of this page. It works, and it differs from the model in these ways. Bringing it into line is part of lab #176.
+controller-core 0.11, the UI kit 0.8 and the lab's own apps follow the model (lab #176 step 6).
 
-| The model | controller-core 0.10 |
+**What matches**
+
+| The model | The code |
 |---|---|
-| A PlayerControllerSlot exists only while bound | The manager pre-makes slots (`P1`…`P16`); `mgr.playerControllerSlots` lists them all, bound or not. `slot.bound` says which. |
-| `bindPlayerControllerSlot(player, controller)` creates the slot | `bindPlayerControllerSlot(slot, controller)` fills a pre-made one, and makes the player. |
-| A player can have zero slots | The player is made when its slot is bound and removed when it is unbound. |
-| The player has no state | `player.participation` (`joined`, `waiting`, `left`). To be removed. |
-| `controller.available` | `controller.presence` (`discovered`, `present`, `silent`, `gone`) and `mgr.controllerAvailability(controller)` (`unavailable`, `available`, `slotted`). Available is `presence === 'present'`; the other three are the causes of Unavailable. |
-| One time setting | A yes/no: `unbindPlayerControllerSlotWhenSilent`. A disconnected controller's slot is always kept. |
-| `controllerUnavailableAfterMs` | `silentAfterMs` (4000). |
-| Events carry `{ slot }` | Slot events `'player-controller-slot-bound'`, `'-unbound'`, `'-disconnected'`, `'-reconnected'` on each slot's own listeners. |
+| A controller is Available or Unavailable | `controller.available`, `controller.unavailableBecause`, `controller.msSinceLastReport`. The event `'controller-availability-changed'`. |
+| A PlayerControllerSlot exists only while bound | `mgr.playerControllerSlots` lists the slots that exist. `bindPlayerControllerSlot(player, controller)` returns a new one; after `unbindPlayerControllerSlot(slot)` it is in no list and `slot.exists` is `false`. A slot has `player`, `controller`, `how`, `boundAt` and no state. |
+| A player has slots and no state | `mgr.players`, `player.playerControllerSlots`, `mgr.addPlayer`, `mgr.removePlayer`. A player can have no slot, or more than one. |
+| Two timers | `controllerUnavailableAfterMs` (4000) and `unbindPlayerControllerSlotAfterUnavailableMs` (`0`, a duration or `Infinity`), for both `stopped-reporting` and `disconnected`. |
+| The game sets the limit | `maxPlayerControllerSlots`. |
+| Position belongs to the game | Core stores none. `<uf-controller-roster>` says "slots" and SLOTTED, and takes a game's words in `labels`. `<uf-player-controller position="…">` prints the game's word. |
+| Events carry `{ slot }` | `mgr.on(…)`: `'player-controller-slot-bound'` `{ slot }`, `'player-controller-slot-unbound'` `{ slot, reason }`. |
+| Apps | The multi overlay, the player navigator and Energy Blade use only these names. Energy Blade's own players (`blade-players.js`) have the same shape. |
 
-Older names that still work, and are removed at the end of #176: `Slot`, `slot.state` (`'empty'`, `'claimed'`, `'orphan'`), `claimUnitForSlot`, `claimPadForSlot`, `claimHidDeviceForSlot`, `claimFirstAvailable`, `releaseSlotToPool`, `autoClaimSuspended`, `releaseSilentSeats`, the events `'claimed'`, `'released'`, `'orphaned'`, `'presence'`, and "unit" for a controller (`mgr.units()`). `'rebound'` on a slot means it moved from Steam's XInput copy of a controller onto the controller's own WebHID source.
+**Details the model doesn't say**
+
+- After a disconnect, the browser gives a returning device a new handle, so `slot.controller` is a new record for the same physical controller. The slot and the player are the same objects.
+- `slot.id` is the id of the place the manager keeps the slot in (`P1`…). A later slot can have the same id; the older API finds a slot by it.
+- `mgr.controllers()` leaves out a pad the game refused (`padFilter`), though that pad is Available.
+- A slot whose controller is disconnected is a row of `controllerRoster()` only with `{ includeUnavailable: true }`, so the rows older callers get did not change.
+- When `unbindPlayerControllerSlotAfterUnavailableMs` is not set (`null`, the default), the manager behaves as 0.9 did: `releaseSilentSeats` decides for a controller that stopped reporting, and a disconnected controller's slot is kept. Tandemonium runs this way today.
+
+**Older names that still work**
+
+They behave as they did in 0.9, with no console warning, and are removed at the end of #176, when Tandemonium has moved off them:
+
+- `Slot`, `mgr.slots`, `mgr.getSlot(id)`, `slot.state` (`'empty'`, `'claimed'`, `'orphan'`), `slot.connected`, `slot.unit`, `slot.releaseReason`.
+- `claimUnitForSlot`, `claimPadForSlot`, `claimHidDeviceForSlot`, `claimFirstAvailable`, `releaseSlotToPool`, `autoClaimSuspended`, `releaseSilentSeats`, `slotIds`, `silentAfterMs`.
+- The events `'claimed'`, `'released'`, `'orphaned'`, `'presence'` on a slot's own listeners, and `ingestFrame()`'s `{ claimed, released, why }` with `'silent'` and `'twin'`.
+- "Unit" for a controller (`mgr.units()`, `mgr.allUnits()`, `unitForSlot`), and `unit.presence` (`'discovered'`, `'present'`, `'silent'`, `'gone'`). Available is `presence === 'present'`; the other three are the causes of Unavailable.
+- In roster rows: `state` (`'connected'`, `'joined'`, `'seated'`, `'ready'`), `seat`, and the option `seatOf`.
+- In the UI kit: `<uf-seat seat="…">` and `team.seats()`.
+
+`'rebound'` on a slot means it moved from Steam's XInput copy of a controller onto the controller's own WebHID source. It is not an older name.
+
+The names 0.10 added for an earlier draft of this page are gone: `slot.bound`, `slot.binding`, `player.participation`, `mgr.controllerAvailability()`, `unbindPlayerControllerSlotWhenSilent`, the slot events `'-disconnected'` and `'-reconnected'`, and the roster field `availability`. Nothing outside the lab used them.
 
 ## Words we don't use
 
-- **Seat.** Not in the lab. A game may use it as its own position word; Tandemonium does, for places on the bike. `<uf-seat>` becomes `<uf-player-controller>` (lab #176).
+- **Seat.** Not in the lab. A game may use it as its own position word; Tandemonium does, for places on the bike. The element is `<uf-player-controller>`; `<uf-seat>` is its older name.
 - **Slot** on its own, **PlayerController** on its own (in Unreal that is the player's agent object). Say `PlayerControllerSlot`.
 - **Slotted** as a controller state, **participation**, **presence**, **latent**, **discovered**, **silent**, **gone**, **orphan**, **claimed**, **released**, **active** (for "in a slot").
 - **Remote** for a phone controller. **Hook up** and **plug in** for connecting a controller.
