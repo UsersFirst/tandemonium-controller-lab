@@ -114,6 +114,7 @@ Only names that came in with 0.10 changed; nothing older did.
 - `bindPlayerControllerSlot(player, controller)` takes a player (it took a pre-made place), and the `…ToGamepad` / `…ToHidDevice` / `…ToFirstAvailableGamepad` variants all return the slot or `null`.
 - Removed: `player.participation`, `mgr.controllerAvailability()`, `mgr.isControllerAvailable()`, `slot.bound`, `slot.binding`, `mgr.unbindPlayerControllerSlotWhenSilent`, the events `'player-controller-slot-disconnected'` and `'-reconnected'` (use `'controller-availability-changed'`), and the roster row field `availability` (rows have `available` and `slotted`).
 - The bound and unbound events carry `{ slot }` and `{ slot, reason }`. The reasons `'silent'` and `'twin'` are now `'unavailable'` and `'duplicate'` (`Slot.releaseReason` keeps the older words).
+- Fixed: `bindPlayerControllerSlotOnPress` set to false (`autoClaimSuspended` true) governs only binding a new slot. A controller going back to the slot it already has is never gated: a WebHID controller that disconnects and returns gets its WebHID source (the gyro) back in its kept slot, and a WebHID slot adopts its own Gamepad pad. Before, with presses binding no new slot (a full game, a navigator screen), a returning Steam Controller or a DualSense whose WebHID handle came back after its pad was never re-attached, and its slot ran out its time.
 
 ## One controller, one unit (0.7)
 

@@ -744,6 +744,7 @@ export class Slot {
   _unbind(reason = 'released') {
     if (this._pcs && !this._pcs._controller) void this._pcs.controller;   // remember what it held
     this.releaseReason = reason;
+    this._returningHid = null;
     this.state = 'empty';
     this.gamepadIndex = null;
     this.controllerId = null;
@@ -867,8 +868,13 @@ export class ControllerManager {
      * entry (or unslotted Gamepad pad) is attached to an already-bound slot by
      * vid:pid. Explicit calls (bindPlayerControllerSlot…,
      * unbindPlayerControllerSlot, connectHidForSlot, and their older names)
-     * still work, and a slot keeps the pad it already has (sticky reconnect by
-     * stable id is unaffected).
+     * still work.
+     *
+     * It governs only binding a NEW slot. A controller going back to the slot
+     * it already has is never gated: a kept slot takes its controller back
+     * when it returns (by stable id, or the WebHID controller it held before
+     * a disconnect), and a WebHID slot adopts the Gamepad pad the units know
+     * is its own controller.
      *
      * A navigator screen sets this false so IT is the only one binding slots:
      * with two identical pads (two DualSenses; two Steam Controllers on one
@@ -1516,6 +1522,7 @@ export class ControllerManager {
     if (slot._hidEntry) this._detachEntryFromPlayerControllerSlot(slot);
     this._hidPool.delete(entry.device);
     slot._hidEntry = entry;
+    slot._returningHid = null;
     entry.slot = slot;
     this._applyPlayerFeedback(slot, entry);
     slot._emit('hid-bound');
@@ -1708,8 +1715,14 @@ export class ControllerManager {
    * units) → correlate by the slot's live Gamepad input; defer (null) until the
    * player presses something rather than attaching the wrong unit's gyro.
    */
-  _pickPoolEntryForPlayerControllerSlot(slot, pads) {
-    const candidates = this._candidateEntriesForPlayerControllerSlot(slot);
+  _pickPoolEntryForPlayerControllerSlot(slot, pads, { returningOnly = false } = {}) {
+    let candidates = this._candidateEntriesForPlayerControllerSlot(slot);
+    if (returningOnly) {
+      // Only the controller this slot held before its disconnect.
+      const r = slot._returningHid;
+      candidates = r ? candidates.filter((e) => e.device.vendorId === r.vendorId && e.device.productId === r.productId
+        && (e.device.productName || '') === r.productName) : [];
+    }
     if (candidates.length === 0) return null;
     if (candidates.length === 1) return candidates[0];
     const gp = (pads && slot.gamepadIndex != null) ? pads[slot.gamepadIndex] : null;
@@ -1799,12 +1812,28 @@ export class ControllerManager {
   }
 
   /**
+   * The Gamepad-API pad the units already know is this WebHID slot's own
+   * controller (a linked pad of the same unit), not owned by another slot.
+   * Adopted whether or not a press binds a new slot: it is the slot's own
+   * controller, not a second one.
+   */
+  _ownPadOfHidPlayerControllerSlot(slot, pads) {
+    const owned = new Set(this.slots.filter((s) => s.gamepadIndex != null).map((s) => s.gamepadIndex));
+    return (pads || []).find((p) => {
+      if (!p || owned.has(p.index)) return false;
+      const info = this._padInfo.get(p.index);
+      return !!(info && info.role === 'linked' && info.unit && info.unit.entry === slot._hidEntry);
+    }) || null;
+  }
+
+  /**
    * For a slot bound over WebHID (its attached HID handle carries buttons), find
    * that device's own Gamepad-API pad — same vid:pid, not already owned by
    * another slot. Prevents a DS4/DualSense that is slotted over WebHID from leaving
    * a redundant free-floating pad that would bind a second slot (and shows as a phantom
    * panel row). Two identical pads → the one whose recent buttons match THIS
-   * slot's HID stream; ambiguous & idle → wait.
+   * slot's HID stream; ambiguous & idle → wait. Used only while a press binds a
+   * new slot (it may be a second identical controller).
    */
   _findUnslottedPadForHidPlayerControllerSlot(slot, pads) {
     const d = slot._hidEntry && slot._hidEntry.device;
@@ -2416,7 +2445,9 @@ export class ControllerManager {
       // (b) a slot bound over WebHID: adopt its device's own Gamepad pad (vid:pid)
       //     so one physical controller isn't split into a second phantom slot.
       const gp = this._findReturningPadForPlayerControllerSlot(s, pads)
-        || (s._hidEntry && this.bindPlayerControllerSlotOnPress ? this._findUnslottedPadForHidPlayerControllerSlot(s, pads) : null);
+        || (s._hidEntry
+          ? (this.bindPlayerControllerSlotOnPress ? this._findUnslottedPadForHidPlayerControllerSlot(s, pads) : this._ownPadOfHidPlayerControllerSlot(s, pads))
+          : null);
       if (gp) {
         s.gamepadIndex = gp.index;
         console.log(`[manager] ${s.id}: adopted Gamepad pad (buttons restored / deduped)`);
@@ -2478,9 +2509,17 @@ export class ControllerManager {
     // the pool), the other slot has a single candidate left and attaches without
     // needing input. Genuinely ambiguous same-vid:pid pairs correlate by live
     // input inside _pickPoolEntryForPlayerControllerSlot, and defer until a button is pressed.
+    //
+    // bindPlayerControllerSlotOnPress governs only binding a NEW slot. With it
+    // off (a navigator binding slots itself, or a full game), a slot still
+    // takes back the WebHID controller it held before a disconnect
+    // (_returningHid); what it doesn't do is take a same-vid:pid entry it never
+    // held, which could be a second identical controller the host hasn't
+    // bound yet.
     for (const slot of this.slots) {
-      if (slot.state !== 'claimed' || slot._hidEntry || !this.bindPlayerControllerSlotOnPress) continue;
-      const entry = this._pickPoolEntryForPlayerControllerSlot(slot, pads);
+      if (slot.state !== 'claimed' || slot._hidEntry) continue;
+      if (!this.bindPlayerControllerSlotOnPress && !slot._returningHid) continue;
+      const entry = this._pickPoolEntryForPlayerControllerSlot(slot, pads, { returningOnly: !this.bindPlayerControllerSlotOnPress });
       if (entry) this._attachEntryToPlayerControllerSlot(slot, entry);
     }
 
@@ -2701,6 +2740,11 @@ export class ControllerManager {
       const slot = this.slots.find((s) => s.hidDevice === ev.device);
       if (slot) {
         this._detachEntryFromPlayerControllerSlot(slot);
+        // The slot is kept: remember which WebHID controller it held, so that
+        // controller goes back to it when it returns, whether or not a press
+        // binds a new slot (bindPlayerControllerSlotOnPress).
+        const d = ev.device;
+        slot._returningHid = { vendorId: d.vendorId, productId: d.productId, productName: d.productName || '' };
       }
       this._evictFromPool(ev.device);
     };
