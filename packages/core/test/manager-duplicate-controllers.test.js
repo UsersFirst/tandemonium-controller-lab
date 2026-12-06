@@ -48,7 +48,7 @@ function fakeEntry(device) {
 // also marks the handle as having ever pressed — see _everPressed).
 function press(entry, i) { entry.synthetic.buttons[i].pressed = true; entry.synthetic.buttons[i].value = 1; entry._everPressed = true; }
 
-test('claim-time: seat binds the entry whose report stream matches the pressed button', () => {
+test('when a slot is bound: it gets the entry whose report stream matches the pressed button', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   const devA = ds4Device(), devB = ds4Device();
   const entryA = fakeEntry(devA), entryB = fakeEntry(devB);
@@ -67,7 +67,7 @@ test('claim-time: seat binds the entry whose report stream matches the pressed b
   assert.equal(m._hidPool.has(devB), false, 'bound unit left the pool');
 });
 
-test('two identical units → two seats, each bound to its own handle (cascade)', () => {
+test('two identical units → two slots, each with its own handle (cascade)', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   const devA = ds4Device(), devB = ds4Device();
   const entryA = fakeEntry(devA), entryB = fakeEntry(devB);
@@ -108,7 +108,7 @@ test('IMU-only handle (GameSir) binds by identity, not cross-wired to an idle ph
   assert.equal(m._hidPool.has(phantomDS), true, 'the idle phantom DualSense is NOT bound');
 });
 
-test('HID-pool claim fires on fresh stick input (DualSense-BT: invisible to the Gamepad API)', () => {
+test('a pooled HID entry binds a slot on fresh stick input (DualSense-BT: invisible to the Gamepad API)', () => {
   const m = new ControllerManager({ slotIds: ['P1'] });
   const dev = { vendorId: 0x054c, productId: 0x0ce6, productName: 'DualSense Wireless Controller' };
   const entry = fakeEntry(dev);
@@ -123,14 +123,14 @@ test('HID-pool claim fires on fresh stick input (DualSense-BT: invisible to the 
   assert.equal(m.getSlot('P1')._hidEntry, entry);
 });
 
-test('a WebHID-claimed slot adopts its own Gamepad pad instead of leaving a phantom seat', () => {
+test('a slot bound over WebHID adopts its own Gamepad pad instead of leaving a phantom slot', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   const p1 = m.getSlot('P1');
   const dev = { vendorId: 0x054c, productId: 0x05c4, productName: 'Wireless Controller' };
   // Simulate a WebHID-first claim: a DS4 that seated via its HID handle (its
   // synthetic carries buttons now), so gamepadIndex is still null.
   p1.claim({ index: -1, id: 'HID::Wireless Controller Vendor: 054c Product: 05c4', mapping: 'standard' }, { silent: true });
-  m._attachEntryToSlot(p1, fakeEntry(dev));
+  m._attachEntryToPlayerControllerSlot(p1, fakeEntry(dev));
   assert.equal(p1.gamepadIndex, null, 'precondition: WebHID-claimed, no Gamepad pad yet');
 
   // That device's Gamepad-API pad (same vid:pid) shows up.
@@ -141,7 +141,7 @@ test('a WebHID-claimed slot adopts its own Gamepad pad instead of leaving a phan
   assert.equal(m.getSlot('P2').state, 'empty', 'no second (phantom) seat for the same physical device');
 });
 
-test('windowed fold: a claiming press split across frames (pad first, HID a frame later) still folds', () => {
+test('windowed fold: a binding press split across frames (pad first, HID a frame later) still folds', () => {
   const m = new ControllerManager({ slotIds: ['P1'] });
   const a = { vendorId: 0x054c, productId: 0x0ce6, productName: 'DualSense Wireless Controller' };
   const b = { vendorId: 0x054c, productId: 0x0ce6, productName: 'DualSense Wireless Controller' };

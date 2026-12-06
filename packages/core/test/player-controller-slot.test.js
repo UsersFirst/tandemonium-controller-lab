@@ -190,3 +190,73 @@ test('presence: a receiver interface that never streamed is discovered; it is no
     assert.equal(rig.mgr.isControllerAvailable(body), true);
   });
 });
+
+// ── 0.10.1: the older names are thin wrappers over the new ones ──
+
+test('autoClaimSuspended and releaseSilentSeats read and write the new policies', async () => {
+  await withRig({ manager: { releaseSilentSeats: false } }, (rig) => {
+    const mgr = rig.mgr;
+    assert.equal(mgr.bindPlayerControllerSlotOnPress, true);
+    assert.equal(mgr.autoClaimSuspended, false);
+    mgr.autoClaimSuspended = true;
+    assert.equal(mgr.bindPlayerControllerSlotOnPress, false);
+    mgr.bindPlayerControllerSlotOnPress = true;
+    assert.equal(mgr.autoClaimSuspended, false);
+
+    assert.equal(mgr.unbindPlayerControllerSlotWhenSilent, false, 'starts from opts.releaseSilentSeats');
+    assert.equal(mgr.releaseSilentSeats, false);
+    mgr.releaseSilentSeats = true;
+    assert.equal(mgr.unbindPlayerControllerSlotWhenSilent, true);
+    mgr.unbindPlayerControllerSlotWhenSilent = false;
+    assert.equal(mgr.releaseSilentSeats, false);
+  });
+});
+
+test('the older bind and unbind calls give the same slot state, events and reasons as before', async () => {
+  await withRig({}, (rig) => {
+    const mgr = rig.mgr;
+    mgr.autoClaimSuspended = true;
+    const a = rig.pads.plug('xbox');
+    const b = rig.pads.plug('dualsense');
+    rig.tick(50);
+    const p1 = mgr.getSlot('P1');
+    const p2 = mgr.getSlot('P2');
+    const log1 = record(p1);
+    const log2 = record(p2);
+
+    assert.equal(mgr.claimUnitForSlot('P1', mgr.unitForPad(a)), p1);
+    assert.equal(mgr.claimUnitForSlot('nope', mgr.unitForPad(b)), null);
+    assert.equal(mgr.claimPadForSlot('P2', rig.pads.snapshot()[b], rig.pads.snapshot()), true);
+    assert.equal(mgr.claimPadForSlot('nope', rig.pads.snapshot()[b]), false);
+    assert.deepEqual([p1.state, p2.state], ['claimed', 'claimed']);
+    assert.deepEqual([p1.binding.how, p2.binding.how], ['code', 'code'], 'an older call binds with how: code');
+    assert.deepEqual(names(log1).filter((r) => r === 'claimed' || r.startsWith('player-')), ['claimed', 'player-controller-slot-bound']);
+
+    assert.equal(mgr.releaseSlotToPool('P1', rig.now), true);
+    assert.equal(p1.state, 'empty');
+    assert.equal(p1.releaseReason, 'released', 'the older default reason is kept on the slot');
+    assert.equal(log1.find(([r]) => r === 'player-controller-slot-unbound')[1].reason, 'game');
+    assert.equal(mgr.releaseSlotToPool('P1', rig.now), false, 'nothing to unbind');
+
+    assert.equal(mgr.unbindPlayerControllerSlot('P2', { now: rig.now }), true);
+    assert.equal(p2.releaseReason, 'game');
+    assert.deepEqual(names(log2).filter((r) => r === 'released' || r.startsWith('player-')), ['player-controller-slot-bound', 'released', 'player-controller-slot-unbound']);
+  });
+});
+
+test('slot.claim(), slot.release() and slot.orphan() still work', () => {
+  const slot = new PlayerControllerSlot('P1');
+  const log = record(slot);
+  const pad = { index: 3, id: 'Pad (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', mapping: 'standard' };
+  slot.claim(pad);
+  assert.deepEqual([slot.state, slot.gamepadIndex, slot.bound, slot.connected], ['claimed', 3, true, true]);
+  slot.orphan();
+  assert.deepEqual([slot.state, slot.gamepadIndex, slot.bound, slot.connected], ['orphan', null, true, false]);
+  slot.release('gesture');
+  assert.deepEqual([slot.state, slot.bound, slot.releaseReason], ['empty', false, 'gesture']);
+  assert.deepEqual(names(log), [
+    'claimed', 'player-controller-slot-bound',
+    'orphaned', 'player-controller-slot-disconnected',
+    'released', 'player-controller-slot-unbound',
+  ]);
+});

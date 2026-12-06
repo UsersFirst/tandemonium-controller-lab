@@ -18,7 +18,7 @@ function makePad(index, id = ID) {
   return { index, id, mapping: 'standard', connected: true, timestamp: 0, buttons: btns, axes: [0, 0, 0, 0] };
 }
 
-test('claimPadForSlot claims a specific pad into a specific empty slot', () => {
+test('claimPadForSlot binds a specific unbound slot to a specific pad', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2', 'P3'] });
   assert.equal(m.getSlot('P2').state, 'empty');
   assert.equal(m.claimPadForSlot('P2', makePad(1)), true);
@@ -27,7 +27,7 @@ test('claimPadForSlot claims a specific pad into a specific empty slot', () => {
   assert.equal(m.getSlot('P1').state, 'empty', 'other seats untouched');
 });
 
-test('claimPadForSlot rejects occupied slot / missing pad / pad already seated', () => {
+test('claimPadForSlot rejects bound slot / missing pad / pad already slotted', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   assert.equal(m.claimPadForSlot('P1', makePad(0)), true);
   assert.equal(m.claimPadForSlot('P1', makePad(2)), false, 'occupied slot rejected');
