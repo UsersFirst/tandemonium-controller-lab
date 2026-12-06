@@ -25,7 +25,7 @@ function makePad(index, id) {
 function press(gp, i) { gp.buttons[i].pressed = true; gp.buttons[i].value = 1; }
 function release(gp, i) { gp.buttons[i].pressed = false; gp.buttons[i].value = 0; }
 
-test('padFilter keeps a vetoed pad out of boot claim, activity claim and seat claim', () => {
+test('padFilter keeps a vetoed pad out of a bind at boot, a bind on a press and an explicit bind', () => {
   const twin = makePad(0, XINPUT);
   const ds = makePad(1, DS);
   const m = new ControllerManager({ slotIds: ['P1', 'P2'], padFilter: (gp) => gp !== twin });

@@ -14,9 +14,9 @@
 //                 mirrors the hardware's presses a few ms late)
 //
 // A ControllerUnit is that physical controller. The ControllerManager builds
-// and maintains units every frame (manager.js `_reconcileUnits`); claims, the
+// and maintains units every frame (manager.js `_reconcileUnits`); binding, the
 // roster and join lists operate on units, so one controller is one row, one
-// card and one seat whatever it arrives through. The design and the platform
+// card and one slot whatever it arrives through. The design and the platform
 // facts behind it: docs/controller-units.md.
 // ============================================================
 
@@ -201,8 +201,8 @@ export class ControllerUnit {
   get connected() { return this.presence === 'present'; }
   /** When its WebHID source last delivered a report (0 = never / no WebHID). Never zeroed. */
   get lastReportAt() { return lastReportOf(this.entry); }
-  /** The slot holding this controller, or null. */
-  get slot() { return this._mgr._slotForUnit(this); }
+  /** The PlayerControllerSlot holding this controller, or null. */
+  get slot() { return this._mgr._playerControllerSlotForUnit(this); }
 
   /** @returns {UnitSource[]} */
   get sources() {
@@ -213,7 +213,7 @@ export class ControllerUnit {
     return out;
   }
 
-  /** What to call it (driver entry first: a GameSir that claims as a Sony pad is named by its HID driver). */
+  /** What to call it (driver entry first: a GameSir that presents itself as a Sony pad is named by its HID driver). */
   get identity() {
     const e = this.entry;
     if (e && e.driver && e.driver.entry) return identityOf(e.driver.entry);
