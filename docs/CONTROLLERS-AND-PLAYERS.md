@@ -7,22 +7,22 @@
 | What it is | Part of speech | Examples |
 |---|---|---|
 | A thing we create, store and list (an entity) | A **noun**, long enough to carry its context | `Player`, `Controller`, `PlayerControllerSlot` |
-| State an entity holds, that we inspect or keep | A **noun** | a controller's **presence**, a slot's **binding**, a player's **participation** |
-| A value of that state | An **adjective** | presence is `discovered`, `present`, `silent` or `gone` |
+| State an entity holds, that we inspect or keep | A **noun** | a controller's **presence** and **availability**, a slot's **binding**, a player's **participation** |
+| A value of that state | An **adjective** | presence is `discovered`, `present`, `silent` or `gone`; availability is `unavailable`, `available` or `slotted` |
 | A function that changes state | A **verb + the full noun** | `bindPlayerControllerSlot`, `unbindPlayerControllerSlot` |
 | An event (it has happened) | The noun + a **past participle** | `player-controller-slot-bound` |
 | A yes/no check | An **adjective**, or `is…` | `slot.connected`, `isControllerAvailable(controller)` |
 
 Two consequences:
 
-- **Each state belongs to exactly one entity.** If a word describes two entities at once, it is a label derived from their states, not a state (see *Available and Active*).
+- **Each state belongs to exactly one entity.** A state may be worked out from other state (a controller's availability, a player's participation), but it still has one owner and one name.
 - **An event is never a state.** "Released" is something that happened to a slot, so it is an event with a reason, not a state a controller is in.
 
 ## The three entities
 
 | Entity | What it is | State it holds |
 |---|---|---|
-| **Controller** | One physical input device: a DualSense, a Steam Controller, any Gamepad API pad, a phone, keyboard and mouse. | Its identity, its capabilities (buttons, navigation, motion, touch, rumble, a screen) and its **presence**. |
+| **Controller** | One physical input device: a DualSense, a Steam Controller, any Gamepad API pad, a phone, keyboard and mouse. | Its identity, its capabilities (buttons, navigation, motion, touch, rumble, a screen), its **presence** and its **availability**. |
 | **Player** | A person taking part in the game. What games count, score and show. | Number, name, colour, score, achievements, a House Tandem account when one is available, its **participation**, and its list of PlayerControllerSlots. |
 | **PlayerControllerSlot** | One controller's place on a player. | Its player, and its **binding**: which controller is in it, since when, and how it got there. |
 
@@ -57,16 +57,17 @@ A controller's presence is what we know about the device itself. It says nothing
 
 **Before a controller exists.** A device the browser hasn't shown us is not a controller yet, so it has no presence: WebHID needs the person to pick the device once, and a Gamepad API pad appears only after its first button press. The UI's job there is to ask for that pick or press.
 
-### Available and Active
+### Controller: availability
 
-These are the two labels a controller list shows. They are **derived** from two entities, so they are not controller states:
+A controller's second state says whether a player can take it. It is worked out from the controller's presence and whether it is in a PlayerControllerSlot, so nothing stores it twice, but it has a name and values like any other state: `mgr.controllerAvailability(controller)`.
 
-| Label | Means | Plays? |
-|---|---|---|
-| **Available** | Presence is `present`, and it is in no PlayerControllerSlot. Listed, with an "in use now" dot when it has had input in the last second. | **No.** Its buttons and sticks are not game input, apart from the press that binds a slot. |
-| **Active** | Presence is `present`, and it is in a PlayerControllerSlot. Listed with its player. | Yes |
+| Availability | Means | Listed? | Plays? |
+|---|---|---|---|
+| **Unavailable** | Presence is discovered, silent or gone; or the game refuses this controller. | No | No |
+| **Available** | Presence is `present`, and it is in no PlayerControllerSlot. | Yes | **No.** Its buttons and sticks are not game input, apart from the press that binds a slot. |
+| **Slotted** | Presence is `present`, and it is in a PlayerControllerSlot. | Yes, with its player | Yes |
 
-A controller that is discovered, silent or gone is neither.
+We say **Slotted**, not "Active". "Active" already means "has had input in the last second" (the "in use now" dot in a controller list, `active` on `<uf-controller-roster>`), and an Available controller can be active in that sense.
 
 ## PlayerControllerSlot: binding
 
@@ -98,9 +99,9 @@ How a slot changes:
 | What happens | Controller presence | PlayerControllerSlot | Player participation |
 |---|---|---|---|
 | A controller is hooked up | discovered, then present (**Available**) | none | none |
-| It presses a button in the lobby | present (**Active**) | created and bound | created, joined |
+| It presses a button in the lobby | present (**Slotted**) | created and bound | created, joined |
 | It is switched off or drops mid-game | silent or gone | bound, binding kept | waiting |
-| The same controller comes back | present (**Active**) | bound and connected | joined |
+| The same controller comes back | present (**Slotted**) | bound and connected | joined |
 | The player holds the release gesture | present (**Available**) | unbound | left |
 
 ## How games use it
@@ -111,7 +112,7 @@ How a slot changes:
 | **Playing** | No, unless the game allows drop-in. | Keep the slot binding, and pause while the player is waiting. |
 | **Results** | No. | As in Playing. |
 
-A game can also refuse a controller it can't use (`padFilter`), and a lobby lists Available and Active controllers together so people can see the ones waiting for a press.
+A game can also refuse a controller it can't use (`padFilter`), and a lobby lists Available and Slotted controllers together so people can see the ones waiting for a press.
 
 ## Phones are controllers
 
@@ -120,9 +121,9 @@ A phone is a controller like any other: a standard-mapping synthetic gamepad (D-
 | The phone | Controller presence | PlayerControllerSlot |
 |---|---|---|
 | Scans the QR and connects | present (**Available**) | none yet |
-| Presses **Join** on its screen (for a motion game: "point at the screen and press Join", which also sets straight ahead) | present (**Active**) | bound |
+| Presses **Join** on its screen (for a motion game: "point at the screen and press Join", which also sets straight ahead) | present (**Slotted**) | bound |
 | Locks, or leaves the page | gone | bound, binding kept |
-| Comes back | present (**Active**) | bound and connected, same player |
+| Comes back | present (**Slotted**) | bound and connected, same player |
 | Taps **Leave** | present (**Available**) | unbound |
 
 On a TV, **Join** creates the player and binds its slot in one step. In Discord the player exists first (the Discord user), and pairing a phone binds a slot on that player. Both are "bind slot".
@@ -146,7 +147,8 @@ In `@usersfirst/controller-core` from **0.10** (`ControllerManager`, `packages/c
 | `mgr.joinPlayerWithController(controller, { how })` | The lobby's one step: binds the first unbound slot. Returns the player. |
 | `mgr.playerControllerSlotsOf(player)` | The player's slots (one today). |
 | `mgr.playerControllerSlotOf(controller)` | The slot the controller is in, or `null`. |
-| `mgr.isControllerAvailable(controller)` | Present and in no slot. |
+| `mgr.controllerAvailability(controller)` | `'unavailable'`, `'available'` or `'slotted'`. |
+| `mgr.isControllerAvailable(controller)` | Availability is `'available'`. |
 | slot event `'player-controller-slot-bound'` | `{ how, player }` |
 | slot event `'player-controller-slot-unbound'` | `{ reason, player }` |
 | slot event `'player-controller-slot-disconnected'` / `'-reconnected'` | `{ presence }`. The binding is kept; `slot.connected` changed. |

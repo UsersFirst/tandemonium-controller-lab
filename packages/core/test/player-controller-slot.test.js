@@ -44,7 +44,8 @@ test('a press binds a slot: binding, player and the bound event, with the older 
     assert.deepEqual(rig.mgr.players, [slot.player]);
     assert.deepEqual(rig.mgr.playerControllerSlotsOf(slot.player), [slot]);
     assert.equal(rig.mgr.playerControllerSlotOf(slot.binding.controller), slot);
-    assert.equal(rig.mgr.isControllerAvailable(slot.binding.controller), false, 'in a slot: Active, not Available');
+    assert.equal(rig.mgr.controllerAvailability(slot.binding.controller), 'slotted', 'in a slot: Slotted, not Available');
+    assert.equal(rig.mgr.isControllerAvailable(slot.binding.controller), false);
     assert.deepEqual(names(log).filter((r) => r === 'claimed' || r.startsWith('player-')), ['claimed', 'player-controller-slot-bound']);
     const bound = log.find(([r]) => r === 'player-controller-slot-bound')[1];
     assert.equal(bound.how, 'press');
@@ -184,7 +185,8 @@ test('presence: a receiver interface that never streamed is discovered; it is no
     assert.equal(body.presence, 'present');
     assert.equal(rig.mgr.controllers().includes(idle), false);
     assert.equal(rig.mgr.allControllers().includes(idle), true);
-    assert.equal(rig.mgr.isControllerAvailable(idle), false);
+    assert.equal(rig.mgr.controllerAvailability(idle), 'unavailable');
+    assert.equal(rig.mgr.controllerAvailability(body), 'available');
     assert.equal(rig.mgr.isControllerAvailable(body), true);
   });
 });

@@ -812,12 +812,23 @@ export class ControllerManager {
   /** The slot a controller is in, or null. @param {ControllerUnit} controller */
   playerControllerSlotOf(controller) { return (controller && controller.slot) || null; }
 
-  /** Present and in no slot: listed, but it doesn't play. @param {ControllerUnit} controller */
-  isControllerAvailable(controller) {
-    return !!controller && controller.presence === 'present' && !controller.slot && this.units().includes(controller);
+  /**
+   * Whether a player can take this controller:
+   *   'unavailable'  discovered, silent or gone, or not listed (the game refuses it)
+   *   'available'    present and in no slot: listed, but it doesn't play
+   *   'slotted'      present and in a PlayerControllerSlot
+   * @param {ControllerUnit} controller
+   * @returns {'unavailable' | 'available' | 'slotted'}
+   */
+  controllerAvailability(controller) {
+    if (!controller || controller.presence !== 'present' || !this.units().includes(controller)) return 'unavailable';
+    return controller.slot ? 'slotted' : 'available';
   }
 
-  /** Present controllers, one per physical controller (Available and Active). */
+  /** Is its availability 'available'? @param {ControllerUnit} controller */
+  isControllerAvailable(controller) { return this.controllerAvailability(controller) === 'available'; }
+
+  /** Present controllers, one per physical controller (Available and Slotted). */
   controllers() { return this.units(); }
 
   /** Every controller, discovered and silent ones included (diagnostics). */
