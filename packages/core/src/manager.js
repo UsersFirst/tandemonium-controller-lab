@@ -488,6 +488,34 @@ export class Player {
     /** @type {PlayerControllerSlot[]} the slots that exist for this player */
     this.playerControllerSlots = [];
   }
+
+  /**
+   * @deprecated The older name, removed in step 8 of lab #176 (0.10). A player has no state; ask its slots.
+   * Read from the model: 'left' once the manager removed the player,
+   * 'joined' while one of its slots holds an Available controller, else
+   * 'waiting' (no slot, or every slot's controller is Unavailable).
+   * @returns {'joined' | 'waiting' | 'left'}
+   */
+  get participation() {
+    if (this._removed) return 'left';
+    return this.playerControllerSlots.some((s) => s.exists && s.controller && s.controller.available) ? 'joined' : 'waiting';
+  }
+}
+
+/** Mark a player the manager removed (for the older `participation`). Not enumerable. */
+function markRemoved(player) {
+  if (player && !player._removed) Object.defineProperty(player, '_removed', { value: true, configurable: true });
+}
+
+/**
+ * The older (0.10) fields of the bound / unbound events, on the event object
+ * but not enumerable: `how` and `player`. The older name, removed in step 8 of lab #176; new code reads
+ * `data.slot.how` and `data.slot.player`.
+ */
+function withOlderEventFields(ev) {
+  Object.defineProperty(ev, 'how', { get() { return ev.slot.how; }, enumerable: false });
+  Object.defineProperty(ev, 'player', { get() { return ev.slot.player; }, enumerable: false });
+  return ev;
 }
 
 /**
@@ -530,6 +558,24 @@ export class PlayerControllerSlot {
 
   /** False once it has been unbound. */
   get exists() { return this._exists; }
+
+  /** @deprecated The older name, removed in step 8 of lab #176 (0.10): `exists`. */
+  get bound() { return this._exists; }
+
+  /**
+   * @deprecated The older name, removed in step 8 of lab #176 (0.10): `{ controller, how, boundAt }` while the
+   * slot exists, else null. Read those fields on the slot itself.
+   */
+  get binding() {
+    return this._exists ? { controller: this.controller, how: this.how, boundAt: this.boundAt } : null;
+  }
+
+  /**
+   * @deprecated The older name (0.9/0.10), removed in step 8 of lab #176: is
+   * its controller Available? (false once the slot no longer exists).
+   * Read `slot.controller.available`.
+   */
+  get connected() { return this._exists && this._slot.connected; }
 
   /**
    * The id of the pre-made place it takes ('P1' … up to maxPlayerControllerSlots).
@@ -676,6 +722,12 @@ export class Slot {
   /** The PlayerControllerSlot that takes this place, or null. */
   get playerControllerSlot() { return this._pcs; }
 
+  /** @deprecated The older name, removed in step 8 of lab #176 (0.10): does a PlayerControllerSlot take this place? */
+  get bound() { return !!this._pcs; }
+
+  /** @deprecated The older name, removed in step 8 of lab #176 (0.10): `{ controller, how, boundAt }` of the slot that takes this place, or null. */
+  get binding() { return this._pcs ? this._pcs.binding : null; }
+
   _send(reason, data) {
     for (const fn of this._listeners) {
       try { fn(this, reason, data); } catch (err) { console.error('slot listener threw', err); }
@@ -700,9 +752,12 @@ export class Slot {
       this._pendingHow = null;
       this._send(reason, data);
       if (made) {
-        const ev = { slot: made };
+        const ev = withOlderEventFields({ slot: made });
         this._send('player-controller-slot-bound', ev);
         mgr._emitEvent('player-controller-slot-bound', ev);
+      } else if (this._pcs) {
+        // Deprecated (0.10), removed in step 8 of lab #176: a kept slot's controller returned.
+        this._send('player-controller-slot-reconnected', { presence: 'present' });
       }
       return;
     }
@@ -710,13 +765,22 @@ export class Slot {
       const was = mgr ? mgr._slotUnbound(this) : null;
       this._send(reason, data);
       if (was) {
-        const ev = { slot: was, reason: UNBIND_REASON[this.releaseReason] || this.releaseReason || 'game' };
+        const ev = withOlderEventFields({ slot: was, reason: UNBIND_REASON[this.releaseReason] || this.releaseReason || 'game' });
         this._send('player-controller-slot-unbound', ev);
         mgr._emitEvent('player-controller-slot-unbound', ev);
       }
       return;
     }
     this._send(reason, data);
+    // Deprecated (0.10), removed in step 8 of lab #176: the slot events for a
+    // controller that became Unavailable or Available again, on this place's
+    // own listeners (and its PlayerControllerSlot's). New code listens for the
+    // manager's 'controller-availability-changed'.
+    if (!this._pcs) return;
+    if (reason === 'orphaned') this._send('player-controller-slot-disconnected', { presence: 'gone' });
+    else if (reason === 'presence' && data) {
+      this._send(data.connected ? 'player-controller-slot-reconnected' : 'player-controller-slot-disconnected', { presence: data.presence });
+    }
   }
 
   /**
@@ -943,6 +1007,35 @@ export class ControllerManager {
   get autoClaimSuspended() { return !this.bindPlayerControllerSlotOnPress; }
   set autoClaimSuspended(v) { this.bindPlayerControllerSlotOnPress = !v; }
 
+  /** @deprecated The older name, removed in step 8 of lab #176 (0.10): `releaseSilentSeats`. Use `unbindPlayerControllerSlotAfterUnavailableMs`. */
+  get unbindPlayerControllerSlotWhenSilent() { return this.releaseSilentSeats; }
+  set unbindPlayerControllerSlotWhenSilent(v) { this.releaseSilentSeats = !!v; }
+
+  /**
+   * @deprecated The older name, removed in step 8 of lab #176 (0.10). Read `controller.available` and
+   * `mgr.playerControllerSlotOf(controller)`, two separate facts:
+   *   'unavailable'  Unavailable, or a controller the game refuses (padFilter)
+   *   'available'    Available and in no slot
+   *   'slotted'      Available and in a PlayerControllerSlot
+   * @returns {'unavailable' | 'available' | 'slotted'}
+   */
+  controllerAvailability(controller) {
+    if (!controller || !controller.available || !this.units().includes(controller)) return 'unavailable';
+    return this.playerControllerSlotOf(controller) ? 'slotted' : 'available';
+  }
+
+  /**
+   * @deprecated The older name, removed in step 8 of lab #176 (0.10): `controllerAvailability(controller) === 'available'`,
+   * which means Available AND in no slot (not the same as `controller.available`).
+   */
+  isControllerAvailable(controller) { return this.controllerAvailability(controller) === 'available'; }
+
+  /** @deprecated Private; the older name of `_attachEntryToPlayerControllerSlot` (removed in step 8 of lab #176). */
+  _attachEntryToSlot(slot, entry) { return this._attachEntryToPlayerControllerSlot(slot, entry); }
+
+  /** @deprecated Private; the older name of `_findPlayerControllerSlotAwaitingEntry` (removed in step 8 of lab #176). */
+  _findClaimedUnboundSlotForEntry(entry, pads) { return this._findPlayerControllerSlotAwaitingEntry(entry, pads); }
+
   /** The pre-made place with this id (the older API). @returns {Slot|null} */
   getSlot(id) { return this._slotById[id] || null; }
 
@@ -1039,6 +1132,7 @@ export class ControllerManager {
     if (!p) return false;
     for (const slot of p.playerControllerSlots.slice()) this.unbindPlayerControllerSlot(slot, { reason, now });
     this._players = this._players.filter((x) => x !== p);
+    markRemoved(p);
     return true;
   }
 
@@ -1105,6 +1199,7 @@ export class ControllerManager {
     p.playerControllerSlots = p.playerControllerSlots.filter((s) => s !== pcs);
     if (!p.playerControllerSlots.length && this.removePlayerWhenLastPlayerControllerSlotUnbound) {
       this._players = this._players.filter((x) => x !== p);
+      markRemoved(p);
     }
     return pcs;
   }
@@ -1184,6 +1279,17 @@ export class ControllerManager {
    */
   bindPlayerControllerSlot(player, controller, { how = 'code' } = {}) {
     if (!controller || this.playerControllerSlotOf(controller)) return null;
+    // Deprecated call shape (0.10), removed in step 8 of lab #176: a pre-made
+    // place (a `Slot`) instead of a player. Binds that place, makes its
+    // player, and returns the place (as 0.10 did), or null.
+    if (player instanceof Slot) {
+      if (player._mgr !== this || this.playerControllerSlots.length >= this._maxPlayerControllerSlots) return null;
+      player._pendingHow = how;
+      player._pendingController = controller;
+      try { return this._bindToController(player, controller) ? player : null; } finally {
+        player._pendingHow = null; player._pendingController = null;
+      }
+    }
     return this._bindFor(player, how, controller, (slot) => this._bindToController(slot, controller));
   }
 
@@ -1236,6 +1342,7 @@ export class ControllerManager {
     if (!player) return null;
     if (this.bindPlayerControllerSlot(player, controller, opts)) return player;
     this._players = this._players.filter((p) => p !== player);
+    markRemoved(player);
     return null;
   }
 

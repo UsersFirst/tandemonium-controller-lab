@@ -244,7 +244,7 @@ They behave as they did in 0.9, with no console warning, and are removed at the 
 
 `'rebound'` on a slot means it moved from Steam's XInput copy of a controller onto the controller's own WebHID source. It is not an older name.
 
-The names 0.10 added for an earlier draft of this page are gone: `slot.bound`, `slot.binding`, `player.participation`, `mgr.controllerAvailability()`, `unbindPlayerControllerSlotWhenSilent`, the slot events `'-disconnected'` and `'-reconnected'`, and the roster field `availability`. Nothing outside the lab used them.
+The names 0.10 added for an earlier draft of this page are deprecated aliases onto the model, removed in step 8 of #176: `slot.bound`, `slot.binding`, `player.participation`, `mgr.controllerAvailability()`, `mgr.isControllerAvailable()`, `unbindPlayerControllerSlotWhenSilent`, and the slot events `'-disconnected'` and `'-reconnected'` (see the core README, *Changed in 0.11.0*). Three 0.10 meanings could not be kept: `Slot` and `PlayerControllerSlot` are different classes, `mgr.playerControllerSlots` lists only slots that exist, and the unbound reason for a controller that stopped reporting is `'unavailable'`. The roster field `availability` is gone.
 
 ## Words we don't use
 
