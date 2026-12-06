@@ -1,0 +1,7 @@
+// Day 24, Part One: five stalls at once. Each is written the way an earlier day wrote things.
+//   1. roaster:   bd, 3 knocks over 8 slots
+//   2. pretzels:  . c . [c c]                        (c = cp)
+//   3. candles:   t t t t t t t t / t t t t t t t o  (turn about; t = hh, o = oh)
+//   4. toys:      a 3-tooth gear  r . .  at eight clicks per cycle   (r = rim)
+//   5. sleigh:    sleighbells, four times a cycle
+s("bd(3,8)")

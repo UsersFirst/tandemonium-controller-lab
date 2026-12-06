@@ -1,0 +1,4 @@
+// Day 15, Part Two: the barrel through the pin card.
+//   barrel: steps 0 2 4 7 of C major from C4, four times per cycle (16 notes)
+//   card, folded: 1 1 0 1 | the hidden half is its mirror image
+n("[0 2 4 7]*4").scale("C4:major").s("piano")

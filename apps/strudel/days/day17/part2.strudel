@@ -1,0 +1,2 @@
+// Day 17, Part Two: left oven plays K t S [t o]; the right oven plays it backwards.
+s("bd hh sd [hh oh]").pan(0)

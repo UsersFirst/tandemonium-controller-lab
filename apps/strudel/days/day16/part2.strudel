@@ -1,0 +1,9 @@
+// Day 16, Part Two: Market Day.
+//   2 cycles KNEAD | 2 cycles KNEAD + PROOF | 3 cycles KNEAD + PROOF + BAKE | 1 cycle crash (cr)
+const knead = s("bd ~ bd ~")
+const proof = s("~ hh ~ hh")
+const bake = s("~ sd ~ [sd sd]")
+arrange(
+  [2, knead],
+  [2, proof],
+)

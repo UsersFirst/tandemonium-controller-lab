@@ -1,0 +1,1 @@
+s("bd sd [~ bd] sd").lastOf(4, ply(2)).every(3, x => x.rev())

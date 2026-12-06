@@ -1,0 +1,8 @@
+// Day 25: the Klangdorf Glockenspiel. Build one part at a time, then arrange them.
+// The checker hears notes AND sounds today: bells gm_glockenspiel, choir piano, bass sawtooth.
+const bells = n("0 2 4 7 4 2 1 0").scale("C5:major").s("gm_glockenspiel")
+const bakery = s("bd(3,8)")
+arrange(
+  [4, bells],
+  [4, stack(bells, bakery)],
+)

@@ -1,0 +1,1 @@
+s("bd sd [~ bd] sd").lastOf(4, x => x.fast(2))

@@ -1,0 +1,4 @@
+stack(
+  s("bd hh sd [hh oh]").pan(0),
+  s("[oh hh] sd hh bd").pan(1),
+)

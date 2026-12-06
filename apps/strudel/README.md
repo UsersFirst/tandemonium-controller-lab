@@ -32,17 +32,41 @@ ignores it.
 When a check fails, it lists the events you're missing and the extra ones you made,
 with times in cycles (`1/4 → 1/2` is the second quarter of the first cycle).
 
-## The calendar so far
+## The calendar
 
 | Day | Title | Learn |
 | --- | --- | --- |
-| 1 | The Cold Oven | `s()`, steps share a cycle |
-| 2 | The Proofing Trays | `~` rests, `[ ]` groups |
-| 3 | The Rolling Pins | `*`, `@`, `!` |
-| 4 | The Turning Racks | `< >` alternation, nesting |
-| 5 | Stacks in the Storeroom | `,` layers, `stack()`, polyrhythm |
+| 1 | The Cold Oven | s(), steps share a cycle |
+| 2 | The Proofing Trays | ~ rests, [ ] subdivision |
+| 3 | The Rolling Pins | * speed up a step, @ stretch a step, ! repeat a step |
+| 4 | The Turning Racks | < > one step per cycle, nested alternation |
+| 5 | Stacks in the Storeroom | , play layers at once, stack(), layers with different step counts |
+| 6 | The Sieve | (k,n) euclidean rhythms, (k,n,r) rotation |
+| 7 | The Slow Mixer | / slow a step down, .slow() and .fast(), patterned speed |
+| 8 | The Tuning Fork | note(), octaves, sharps and flats, note numbers |
+| 9 | The Recipe Card | n() and .scale(), a scale per cycle |
+| 10 | The Choir Loft | chords: notes at once, chord() and .voicing() |
+| 11 | The Bass Oven | .transpose() by keys, .add() by scale steps |
+| 12 | The Backwards Clock | .rev(), .palindrome(), .iter() |
+| 13 | Every Third Tray | .firstOf() and .lastOf(), x => functions, chained conditions |
+| 14 | The Echo Chamber | .off(), .superimpose(), .echo() |
+| 15 | The Stencil | .struct(), .mask() |
+| 16 | The Running Order | const names, cat() and seq(), arrange() |
+| 17 | Left Oven, Right Oven | .pan(), .jux() |
+| 18 | The Loud and the Soft | .gain(), gain patterns with their own steps |
+| 19 | The Wobbly Mixer | signals: saw, sine, tri, .range(), .segment() |
+| 20 | Chance of Snow | .degradeBy() and ?, .sometimes() and friends |
+| 21 | The Pick-and-Mix | chooseCycles() and |, choose() and wchoose() |
+| 22 | The Gears | { } polymeter, % steps per cycle, when gears line up |
+| 23 | The Chopping Board | .ply(), .chunk(), .linger() |
+| 24 | The Christmas Market | five layers, five notations, an arrangement |
+| 25 | The Village Square | the whole score, the 50th star |
 
-Days 6–25 are planned in [PLAN.md](PLAN.md).
+Days 1 to 24 have two parts and a star for each. Day 25 has one part. Its second
+star, the fiftieth, can't be earned by a check: it lights by itself once the other
+49 are in, and brings the end of the story with it (`days/day25/epilogue.md`).
+
+The story and the reasoning behind each day are in [PLAN.md](PLAN.md).
 
 ## Folders
 

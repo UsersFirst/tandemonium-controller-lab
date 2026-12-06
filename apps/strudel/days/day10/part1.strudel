@@ -1,0 +1,5 @@
+// Day 10, Part One: the steam choir. Four chords in one cycle; each column sounds at once.
+//   top:     G  A  A  G
+//   middle:  E  E  F  D
+//   bottom:  C  C  C  B2
+note("[c,e,g] c").s("piano")

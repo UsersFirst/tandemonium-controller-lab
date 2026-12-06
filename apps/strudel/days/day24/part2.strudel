@@ -1,0 +1,8 @@
+// Day 24, Part Two: the market programme.
+//   2 cycles roaster | 2 cycles + pretzels | 2 cycles + candles | 6 cycles all five
+const roaster = s("bd(3,8)")
+const pretzels = s("~ cp ~ [cp cp]")
+arrange(
+  [2, roaster],
+  [2, stack(roaster, pretzels)],
+)

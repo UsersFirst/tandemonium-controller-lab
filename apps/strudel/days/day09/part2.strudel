@@ -1,0 +1,3 @@
+// Day 9, Part Two: the same numbers, four days running.
+//   C major from C4, A minor from A3, F major from F3, G major from G3
+n("0 2 4 7 4 2 1 0").scale("C4:major").s("piano")

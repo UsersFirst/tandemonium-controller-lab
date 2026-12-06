@@ -1,0 +1,2 @@
+// Day 19, Part One: sixteen ticks; the gauge climbs 0.20, 0.25, 0.30 ... 0.95, then drops back.
+s("hh*16").gain(sine)

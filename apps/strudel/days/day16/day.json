@@ -1,0 +1,8 @@
+{
+  "title": "The Running Order",
+  "concepts": ["const names", "cat() and seq()", "arrange()"],
+  "parts": {
+    "1": { "cycles": 5, "keys": ["s"] },
+    "2": { "cycles": 8, "keys": ["s"] }
+  }
+}

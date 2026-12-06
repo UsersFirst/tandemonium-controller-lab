@@ -1,0 +1,1 @@
+s("bd sd [~ bd] sd").firstOf(3, rev).lastOf(4, x => x.ply(2))

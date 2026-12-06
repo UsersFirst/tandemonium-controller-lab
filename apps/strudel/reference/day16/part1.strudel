@@ -1,0 +1,4 @@
+const knead = s("bd ~ bd ~")
+const proof = s("~ hh ~ hh")
+const bake = s("~ sd ~ [sd sd]")
+cat(knead, knead, proof, bake, seq(knead, proof, bake, bake))

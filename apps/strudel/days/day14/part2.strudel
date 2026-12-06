@@ -1,0 +1,4 @@
+// Day 14, Part Two: the deep silo. Each knock sounds 3 times, one slot (1/8) apart,
+// and each echo is 0.6 times as loud as the one before. The checker hears gain today.
+//   you knock:  K . . . S . . .
+s("bd ~ ~ ~ sd ~ ~ ~")

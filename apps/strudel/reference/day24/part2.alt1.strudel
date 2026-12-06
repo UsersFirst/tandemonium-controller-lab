@@ -1,0 +1,6 @@
+arrange(
+  [2, s("bd(3,8)")],
+  [2, s("bd(3,8), ~ cp ~ [cp cp]")],
+  [2, s("bd(3,8), ~ cp ~ [cp cp], hh!7 <hh oh>")],
+  [6, s("bd(3,8), ~ cp ~ [cp cp], hh!7 <hh oh>, {rim ~ ~}%8, sleighbells*4")],
+)

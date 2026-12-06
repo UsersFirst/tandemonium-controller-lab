@@ -1,0 +1,3 @@
+// Day 10, Part Two: the second rank, one chord per cycle.
+//   C major, A minor, F major, G seventh
+chord("<C G>").voicing().s("piano")

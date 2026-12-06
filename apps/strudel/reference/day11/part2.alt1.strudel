@@ -1,0 +1,1 @@
+n("0 2 4 2 7 4 2 0").scale("C2:major").scaleTranspose("<0 5 3 4>")

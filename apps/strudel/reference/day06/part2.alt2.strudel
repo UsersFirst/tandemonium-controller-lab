@@ -1,0 +1,1 @@
+stack(s("bd(3,8)"), s("sd").euclidRot(2, 8, 2), s("hh").euclidRot(5, 8, 5))

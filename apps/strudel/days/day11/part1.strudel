@@ -1,0 +1,4 @@
+// Day 11, Part One: the bass oven's hum, moved by the wheel.
+//   hum:    C2 C3 G2 C3
+//   wheel:  0, 0, +5, +7 piano keys (one click per cycle)
+note("c2 c3 g2 c3").s("piano")

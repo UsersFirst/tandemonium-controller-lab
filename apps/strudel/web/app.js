@@ -22,6 +22,19 @@ const hasStar = (d, p) => starsFor(d).includes(String(p));
 const totalStars = () => Object.values(state.stars).reduce((n, s) => n + s.length, 0);
 const showStarCount = () => { $('star-count').textContent = totalStars(); };
 
+// The 50th star can't be earned by a check: as in Advent of Code, it lights by itself
+// once the other 49 are in. Returns true the moment it is granted.
+const FINAL_DAY = 25;
+const OTHER_STARS = 49;
+const otherStars = () => totalStars() - (hasStar(FINAL_DAY, 2) ? 1 : 0);
+function grantFinalStar() {
+  if (hasStar(FINAL_DAY, 2) || otherStars() < OTHER_STARS) return false;
+  const k = pad(FINAL_DAY);
+  state.stars[k] = [...new Set([...(state.stars[k] ?? []), '2'])].sort();
+  persist();
+  return true;
+}
+
 // ---- Analytics: House Tandem's cookieless PostHog (../js/ht-analytics.js). Counts and ids
 // only; the player's code is never sent. No-op when the loader is missing or opted out.
 const track = (name, props = {}) => window.HT?.track(`strudel_${name}`, props);
@@ -87,18 +100,22 @@ const codeKey = () => `${pad(dayNum)}-${part}`;
 async function showDay(n) {
   dayNum = n;
   const base = `./days/day${pad(n)}/`;
-  const [info, targets, intro, partTwo] = await Promise.all([
-    fetchJson(base + 'day.json'), fetchJson(base + 'targets.json'),
-    fetchText(base + 'README.md'), fetchText(base + 'part2.md'),
+  const [info, targets, intro] = await Promise.all([
+    fetchJson(base + 'day.json'), fetchJson(base + 'targets.json'), fetchText(base + 'README.md'),
   ]);
   if (!info || !targets || !intro) { track('day_missing', { day: n }); location.search = ''; return; }
-  day = { info, targets, intro, partTwo, starters: {} };
+  // The last day has one part and an epilogue for the 50th star, not a Part Two.
+  const [partTwo, epilogue] = await Promise.all([
+    info.parts['2'] ? fetchText(base + 'part2.md') : null,
+    info.finalStar ? fetchText(base + 'epilogue.md') : null,
+  ]);
+  day = { info, targets, intro, partTwo, epilogue, starters: {} };
   for (const p of Object.keys(info.parts)) day.starters[p] = (await fetchText(base + `part${p}.strudel`)) ?? '';
   document.title = `Day ${n}: ${info.title} · Advent of Strudel`;
   $('day').hidden = false;
   mountEditor();
   const want = new URLSearchParams(location.search).get('part');
-  selectPart(want === '2' && hasStar(n, 1) ? '2' : '1');
+  selectPart(want === '2' && hasStar(n, 1) && info.parts['2'] ? '2' : '1');
   track('day_open', { day: n, stars_day: starsFor(n).length, stars_total: totalStars(), returning: Boolean(state.stats[`${pad(n)}-1`]) });
 }
 
@@ -107,6 +124,11 @@ function renderPuzzle() {
   if (day.partTwo) {
     if (hasStar(dayNum, 1)) nodes.push(...renderMarkdown(day.partTwo));
     else nodes.push(el('p', { className: 'locked', textContent: 'Part Two opens when you earn the first star.' }));
+  }
+  if (day.info.finalStar) {
+    if (hasStar(dayNum, 2) && day.epilogue) nodes.push(...renderMarkdown(day.epilogue));
+    else nodes.push(el('p', { className: 'locked',
+      textContent: `The fiftieth star can't be earned here. It lights by itself when the other ${OTHER_STARS} are in. You have ${otherStars()}.` }));
   }
   $('puzzle').replaceChildren(...nodes);
 }
@@ -165,7 +187,8 @@ function refreshChrome() {
   $('tab-1').classList.toggle('on', p === '1');
   $('tab-2').classList.toggle('on', p === '2');
   $('tab-2').disabled = !twoOpen;
-  $('tab-2').textContent = twoOpen ? `Part Two${hasStar(dayNum, 2) ? ' ★' : ''}` : 'Part Two 🔒';
+  $('tab-2').textContent = day.info.finalStar ? `50th star ${hasStar(dayNum, 2) ? '★' : '🔒'}`
+    : twoOpen ? `Part Two${hasStar(dayNum, 2) ? ' ★' : ''}` : 'Part Two 🔒';
   $('tab-1').textContent = `Part One${hasStar(dayNum, 1) ? ' ★' : ''}`;
   renderPuzzle();
 }
@@ -237,6 +260,8 @@ async function check() {
   const k = pad(dayNum);
   state.stars[k] = [...new Set([...(state.stars[k] ?? []), part])].sort();
   persist();
+  const fifty = grantFinalStar();
+  if (fifty) track('final_star', { ...where(), stars_total: totalStars() });
   showStarCount();
   const next = part === '1' && day.info.parts['2']
     ? el('button', { className: 'btn', type: 'button', textContent: 'On to Part Two →', onclick: () => selectPart('2') })
@@ -244,6 +269,8 @@ async function check() {
   showResult('ok', `★ That's the right sound! Part ${part === '1' ? 'One' : 'Two'} done.`,
     el('p', {}, 'Share it: ', el('a', { href: strudelLink(editorCode()), target: '_blank', rel: 'noopener', textContent: 'open your pattern in strudel.cc',
       onclick: () => track('share_click', where()) })),
+    ...(fifty ? [el('p', {}, el('strong', { textContent: '★ That was the 49th. The fiftieth star has lit by itself: ' }),
+      dayNum === FINAL_DAY ? 'read on, above.' : el('a', { href: `?day=${FINAL_DAY}`, textContent: 'go and look at the tower.' }))] : []),
     next);
   refreshChrome();
 }
@@ -282,6 +309,7 @@ function wire() {
   addEventListener('pagehide', saveCode);
 }
 
+grantFinalStar();
 showStarCount();
 const n = Number(new URLSearchParams(location.search).get('day'));
 if (Number.isInteger(n) && n >= 1 && n <= 25) { wire(); showDay(n); } else showCalendar();

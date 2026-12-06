@@ -1,0 +1,6 @@
+// Day 16, Part One: the running order.
+//   KNEAD: K . K .     PROOF: . t . t     BAKE: . S . [S S]     (K = bd, t = hh, S = sd)
+//   order: KNEAD, KNEAD, PROOF, BAKE, RUSH   (RUSH = KNEAD PROOF BAKE BAKE in one cycle)
+const knead = s("bd ~ bd ~")
+const proof = s("hh")
+cat(knead, proof)

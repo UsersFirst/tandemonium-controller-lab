@@ -1,0 +1,8 @@
+{
+  "title": "The Stencil",
+  "concepts": [".struct()", ".mask()"],
+  "parts": {
+    "1": { "cycles": 2, "keys": ["note"], "playback": { "s": "piano" } },
+    "2": { "cycles": 1, "keys": ["note"], "playback": { "s": "piano" } }
+  }
+}

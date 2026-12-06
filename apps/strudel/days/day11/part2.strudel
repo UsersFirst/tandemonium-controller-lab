@@ -1,0 +1,4 @@
+// Day 11, Part Two: the lift log. Start at floor 0, then move +2 +2 -2 +5 -3 -2 -2.
+// Hum each floor (8 hums). Floors are steps of C major from C2.
+// Trips start from floors 0, 5, 3, 4.
+n("0 2".add("<0 5>")).scale("C2:major").s("piano")

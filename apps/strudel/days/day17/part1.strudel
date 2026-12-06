@@ -1,0 +1,3 @@
+// Day 17, Part One: four knocks across a floor four paces wide (left wall 0, right wall 1).
+//   K at pace 0 | t at pace 1 | S at pace 4 | t at pace 3
+s("bd hh sd hh").pan(0.5)

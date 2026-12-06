@@ -1,0 +1,3 @@
+// Day 6, Part One: the sieve. Knocks spread as evenly as possible.
+//   coarse screen: bd, 3 knocks over 8 slots     fine screen: hh, 5 knocks over 8 slots
+s("bd*3")

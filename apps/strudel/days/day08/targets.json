@@ -1,0 +1,117 @@
+{
+ "1": {
+  "cycles": 1,
+  "events": [
+   {
+    "begin": "0",
+    "end": "1/8",
+    "value": {
+     "note": 55
+    }
+   },
+   {
+    "begin": "1/8",
+    "end": "1/4",
+    "value": {
+     "note": 52
+    }
+   },
+   {
+    "begin": "1/4",
+    "end": "3/8",
+    "value": {
+     "note": 48
+    }
+   },
+   {
+    "begin": "3/8",
+    "end": "1/2",
+    "value": {
+     "note": 52
+    }
+   },
+   {
+    "begin": "1/2",
+    "end": "5/8",
+    "value": {
+     "note": 55
+    }
+   },
+   {
+    "begin": "5/8",
+    "end": "3/4",
+    "value": {
+     "note": 55
+    }
+   },
+   {
+    "begin": "3/4",
+    "end": "7/8",
+    "value": {
+     "note": 48
+    }
+   }
+  ]
+ },
+ "2": {
+  "cycles": 1,
+  "events": [
+   {
+    "begin": "0",
+    "end": "1/8",
+    "value": {
+     "note": 60
+    }
+   },
+   {
+    "begin": "1/8",
+    "end": "1/4",
+    "value": {
+     "note": 63
+    }
+   },
+   {
+    "begin": "1/4",
+    "end": "3/8",
+    "value": {
+     "note": 67
+    }
+   },
+   {
+    "begin": "3/8",
+    "end": "1/2",
+    "value": {
+     "note": 70
+    }
+   },
+   {
+    "begin": "1/2",
+    "end": "5/8",
+    "value": {
+     "note": 68
+    }
+   },
+   {
+    "begin": "5/8",
+    "end": "3/4",
+    "value": {
+     "note": 67
+    }
+   },
+   {
+    "begin": "3/4",
+    "end": "7/8",
+    "value": {
+     "note": 66
+    }
+   },
+   {
+    "begin": "7/8",
+    "end": "1",
+    "value": {
+     "note": 67
+    }
+   }
+  ]
+ }
+}

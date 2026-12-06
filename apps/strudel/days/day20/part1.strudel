@@ -1,0 +1,4 @@
+// Day 20, Part One: the snow box. K twice a cycle; eight flakes (hh), each with a chance of being lost.
+// Match last night's log (x = fell):
+//   . x . . . . . .  |  x x x . x . . x  |  x x . x . . x .  |  . . x . . x x x
+s("bd*2, hh*8")

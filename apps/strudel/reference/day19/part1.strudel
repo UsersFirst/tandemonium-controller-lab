@@ -1,0 +1,1 @@
+s("hh*16").gain(saw.range(0.2, 1))
