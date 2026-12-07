@@ -227,10 +227,48 @@ test('that value is what the manager does by default (and when the setting is nu
   assert.deepEqual(bySetting, byDefault);
   assert.deepEqual(await run({ unbindPlayerControllerSlotAfterUnavailableMs: null }), byDefault);
   assert.deepEqual(byDefault.exists, [false, true]);
-  const mgr = new ControllerManager();
-  assert.deepEqual(mgr.unbindPlayerControllerSlotAfterUnavailableMs, { stoppedReporting: 0, disconnected: Infinity });
-  mgr.unbindPlayerControllerSlotAfterUnavailableMs = null;
-  assert.deepEqual([mgr._slotKeptMs('stopped-reporting'), mgr._slotKeptMs('disconnected')], [0, Infinity], 'null goes back to the default');
+  assert.equal(new ControllerManager().unbindPlayerControllerSlotAfterUnavailableMs, null, 'the default is: not set');
+});
+
+// The default is the rule the manager had with the removed releaseSilentSeats: true, kept
+// as it was (same condition, same point of the frame). It is NOT the per-cause value in
+// one case: a slot that does not hold its controller's WebHID source.
+test('the default unbinds only a slot that holds the WebHID source of the controller that stopped reporting', async () => {
+  const run = async (manager) => {
+    let out;
+    await withTwoSlots(manager, ({ rig, mgr, pad }) => {
+      // `pad` is bound over the Gamepad API and holds no WebHID source. Its controller
+      // reads 'stopped-reporting' (set by hand: reconciling would compute it again).
+      assert.equal(mgr._places.find((p) => p._pcs === pad)._hidEntry, null);
+      pad.controller._unavailableBecause = 'stopped-reporting';
+      mgr._applyReporting(rig.now);
+      mgr._applyUnbindAfterUnavailable(rig.now);
+      out = pad.exists;
+    });
+    return out;
+  };
+  assert.equal(await run({}), true, 'default: kept, as before the removal');
+  assert.equal(await run({ unbindPlayerControllerSlotAfterUnavailableMs: null }), true);
+  assert.equal(await run({ unbindPlayerControllerSlotAfterUnavailableMs: { stoppedReporting: 0, disconnected: Infinity } }), false, 'the per-cause value unbinds it');
+});
+
+test('the default: two controllers switched off in one frame are unbound in slot order, each after its availability event', async () => {
+  await withRig({ hid: [hidDevice.steamPuck('body-1'), hidDevice.steamPuck('body-2')], manager: { maxPlayerControllerSlots: 4 } }, (rig) => {
+    const mgr = rig.mgr;
+    rig.tick(50);
+    rig.tapHid('body-1', FACE_A.steam, 70).tick(100);
+    rig.tapHid('body-2', FACE_A.steam, 70).tick(100);
+    const [a, b] = mgr.playerControllerSlots;
+    assert.ok(a && b && a.id === 'P1' && b.id === 'P2');
+    const log = recordMgr(mgr);
+    rig.hid.silence('body-1', true);
+    rig.hid.silence('body-2', true);
+    rig.tick(mgr.controllerUnavailableAfterMs + 100);
+    const seq = log.filter(([t]) => t === 'controller-availability-changed' || t === 'player-controller-slot-unbound')
+      .map(([t, d]) => (t === 'player-controller-slot-unbound' ? `unbound ${d.slot.id} ${d.reason}` : `unavailable ${d.unavailableBecause}`));
+    assert.deepEqual(seq, ['unavailable stopped-reporting', 'unavailable stopped-reporting', 'unbound P1 unavailable', 'unbound P2 unavailable']);
+    assert.deepEqual(rig.lastResult.unbound, [], 'the frame after is quiet');
+  });
 });
 
 test('{ stoppedReporting: Infinity, disconnected: 0 }: the other way round', async () => {
@@ -393,5 +431,145 @@ test('ingestFrame returns the slots bound and unbound in that frame', async () =
     mgr.unbindPlayerControllerSlot(pad, { reason: 'left' });
     rig.tick(50);
     assert.equal(seen.unbound.length, 1, 'an unbind from code between frames is not a frame result');
+  });
+});
+
+// ── Review fixes (PR #191), in the names 0.14 keeps ──
+
+test('mgr.opts has the options under their names, readable and writable at any time; no older name', () => {
+  const mgr = new ControllerManager();
+  assert.deepEqual([mgr.opts.controllerUnavailableAfterMs, mgr.opts.leaveGestureHoldMs, mgr.opts.rebindCooldownMs, mgr.opts.twinBindHoldMs], [4000, 2000, 1500, 200]);
+  for (const older of ['silentAfterMs', 'releaseHoldMs', 'reclaimCooldownMs', 'twinClaimHoldMs', 'releaseSilentSeats']) assert.equal(older in mgr.opts, false, older);
+  mgr.opts.controllerUnavailableAfterMs = 2500;
+  assert.equal(mgr.controllerUnavailableAfterMs, 2500);
+});
+
+test('writing mgr.opts.rebindCooldownMs at runtime changes what the manager does', async () => {
+  await withRig({}, (rig) => {
+    const m = rig.mgr;
+    const x = rig.pads.plug('dualsense');
+    rig.tick(50);
+    pressA(rig, x);
+    m.opts.rebindCooldownMs = 5000;
+    m.unbindPlayerControllerSlot(m.playerControllerSlots[0], { reason: 'left', now: rig.now });
+    rig.tick(1600);                                         // past the 1500 default
+    pressA(rig, x);
+    assert.equal(m.playerControllerSlots.length, 0, 'still inside the 5000 written after construction');
+    m.opts.rebindCooldownMs = 0;
+    pressA(rig, x);
+    assert.equal(m.playerControllerSlots.length, 1);
+  });
+});
+
+test('a removed option name warns once per manager and is ignored; the names in use warn nothing', () => {
+  const warned = [];
+  const saved = console.warn;
+  console.warn = (...a) => warned.push(a.join(' '));
+  try {
+    const mgr = new ControllerManager({ reclaimCooldownMs: 0, slotIds: ['P1'], silentAfterMs: 1, releaseSilentSeats: false });
+    assert.equal(warned.length, 1, 'one warning for the manager');
+    for (const [older, use] of [['reclaimCooldownMs', 'rebindCooldownMs'], ['slotIds', 'maxPlayerControllerSlots'], ['silentAfterMs', 'controllerUnavailableAfterMs'], ['releaseSilentSeats', 'unbindPlayerControllerSlotAfterUnavailableMs']]) {
+      assert.ok(warned[0].includes(`${older} (use ${use})`), older);
+    }
+    assert.deepEqual([mgr.opts.rebindCooldownMs, mgr.opts.controllerUnavailableAfterMs], [1500, 4000], 'ignored: the defaults stand');
+    warned.length = 0;
+    new ControllerManager({ rebindCooldownMs: 0, leaveGestureHoldMs: 1, twinBindHoldMs: 1, controllerUnavailableAfterMs: 1, maxPlayerControllerSlots: 4, unbindPlayerControllerSlotAfterUnavailableMs: 0 });
+    new ControllerManager();
+    assert.deepEqual(warned, []);
+    // controllerRoster's removed option, once per manager.
+    mgr.controllerRoster([], { seatOf: () => null });
+    mgr.controllerRoster([], { seatOf: () => null });
+    mgr.controllerRoster([], { positionOf: () => null });
+    assert.equal(warned.length, 1);
+    assert.ok(warned[0].includes('seatOf') && warned[0].includes('positionOf'));
+  } finally { console.warn = saved; }
+});
+
+test('controllerForGamepad takes a Gamepad or its index', async () => {
+  await withRig({}, (rig) => {
+    const mgr = rig.mgr;
+    const x = rig.pads.plug('xbox');
+    rig.tick(50);
+    pressA(rig, x);
+    const gp = rig.pads.snapshot()[x];
+    assert.equal(typeof gp.index, 'number');
+    const byIndex = mgr.controllerForGamepad(gp.index);
+    assert.ok(byIndex);
+    assert.equal(mgr.controllerForGamepad(gp), byIndex, 'a Gamepad object');
+    assert.equal(mgr.controllerForGamepad(null), null);
+    assert.equal(mgr.controllerForGamepad(undefined), null);
+    assert.equal(mgr.controllerForGamepad(99), null);
+    assert.equal(mgr.controllerForGamepad({ index: 99 }), null);
+  });
+});
+
+test('connectHidDevice is async: no WebHID rejects, never throws', async () => {
+  const mgr = new ControllerManager();
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true, writable: true });
+  try {
+    let q;
+    assert.doesNotThrow(() => { q = mgr.connectHidDevice(); });
+    await assert.rejects(q, /WebHID not available/);
+  } finally {
+    if (saved) Object.defineProperty(globalThis, 'navigator', saved); else delete globalThis.navigator;
+  }
+});
+
+test('a throw inside ingestFrame does not leave the frame lists set', async () => {
+  await withRig({}, (rig) => {
+    const mgr = rig.mgr;
+    const x = rig.pads.plug('xbox');
+    rig.tick(50);
+    const boom = new Error('boom');
+    const pads = new Proxy(rig.pads.snapshot(), { get(t, k, r) { if (k === String(x)) throw boom; return Reflect.get(t, k, r); } });
+    assert.throws(() => mgr.ingestFrame(pads, rig.now), (e) => e === boom);
+    assert.equal(mgr._frameSlots, null, 'cleared by the finally');
+    // A bind from code after the failed frame is not recorded in it; the next frame is clean.
+    const player = mgr.addPlayer();
+    const slot = mgr.bindPlayerControllerSlotToGamepad(player, rig.pads.snapshot()[x], rig.pads.snapshot());
+    assert.ok(slot);
+    const r = rig.frame();
+    assert.deepEqual(r.bound, []);
+    assert.deepEqual(r.unbound, []);
+  });
+});
+
+test('isWaitingForControllerIdle(player | number): true from the unbind until the next frame sees it idle', async () => {
+  await withRig({}, (rig) => {
+    const mgr = rig.mgr;
+    const x = rig.pads.plug('xbox');
+    rig.tick(50);
+    const pad = () => rig.pads.snapshot()[x];
+    assert.equal(mgr.isWaitingForControllerIdle(1), false, 'nothing was ever bound');
+    let player = mgr.addPlayer({ id: 'P1', number: 1 });
+    // The manager removes a player whose last slot is unbound; the game makes it again, same number.
+    const again1 = () => { if (!mgr.players.includes(player)) player = mgr.addPlayer({ id: 'P1', number: 1 }); };
+    rig.pads.hold(x, 'A', true);
+    const slot = mgr.bindPlayerControllerSlotToGamepad(player, pad(), rig.pads.snapshot());
+    assert.equal(slot.id, 'P1');
+    rig.frame();
+    assert.equal(mgr.isWaitingForControllerIdle(player), false, 'it has a slot');
+    // Unbound while A is still held: the press that left must not take the place back.
+    mgr.unbindPlayerControllerSlot(slot, { reason: 'game', now: rig.now });
+    assert.equal(mgr.isWaitingForControllerIdle(player), true, 'asked with the player it was, in the list or not');
+    again1();
+    assert.equal(mgr.isWaitingForControllerIdle(player), true);
+    assert.equal(mgr.isWaitingForControllerIdle(1), true, 'by the player number too');
+    assert.equal(mgr.isWaitingForControllerIdle(2), false, 'only that player');
+    // What it warns of: a bind from code now gets another slot id than the player's own.
+    const other = mgr.bindPlayerControllerSlotToGamepad(player, pad(), rig.pads.snapshot());
+    assert.ok(other && other.id !== 'P1', 'another id while waiting');
+    mgr.unbindPlayerControllerSlot(other, { reason: 'game', now: rig.now });
+    again1();
+    assert.equal(mgr.isWaitingForControllerIdle(player), true, 'still waiting');
+    rig.pads.hold(x, 'A', false);
+    rig.frame();
+    assert.equal(mgr.isWaitingForControllerIdle(player), false, 'the next frame saw it idle');
+    assert.equal(mgr.isWaitingForControllerIdle(1), false);
+    const again = mgr.bindPlayerControllerSlotToGamepad(player, pad(), rig.pads.snapshot());
+    assert.equal(again.id, 'P1', 'its own id once it is false');
+    // Not a player, not a number: false.
+    for (const v of [null, undefined, 0, 99, 'P1', {}]) assert.equal(mgr.isWaitingForControllerIdle(v), false);
   });
 });

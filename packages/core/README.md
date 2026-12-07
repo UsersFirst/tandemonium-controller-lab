@@ -87,7 +87,8 @@ mgr.removePlayerWhenLastPlayerControllerSlotUnbound = false;              // a s
 | `mgr.bindPlayerControllerSlotOnPress` | Setting: does a fresh press bind a slot? |
 | `mgr.controllerUnavailableAfterMs` | Setting: the detection time (4000). Also the option of the same name. |
 | `mgr.unbindPlayerControllerSlotAfterUnavailableMs` | Setting: how long a slot is kept after its controller became Unavailable. `0`, a duration, `Infinity`, `{ stoppedReporting, disconnected }` (0.13: one of those for each cause), or `null`. |
-| `mgr.controllerForGamepad(index)`, `mgr.controllerForHidDevice(device)` | (0.13) The controller a Gamepad API pad or a WebHID device belongs to, or `null`. |
+| `mgr.controllerForGamepad(gamepad)`, `mgr.controllerForHidDevice(device)` | (0.13) The controller a Gamepad API pad or a WebHID device belongs to, or `null`. `gamepad` is a Gamepad or its `index`. |
+| `mgr.isWaitingForControllerIdle(player)` | (0.13) `true` from the moment the player's last slot was unbound until the next `ingestFrame()` sees no button held. Takes a player or a player's number. While it is `true`, a bind from code for that player gets another `slot.id` than the one with the player's number, so a game that needs the two to match binds when it is `false`. |
 | `mgr.connectHidDevice({ prompt, playerControllerSlot })` | (0.13) Connect a WebHID controller from a Connect button. Returns the device, or `null`. |
 | `mgr.playerControllerSlotIdentity(slot)` | (0.13) What to call the controller in a slot: `{ name, shortName, glyphFamily, swapAB, entry }`. |
 | `mgr.maxPlayerControllerSlots` | Setting: how many slots can exist. |
@@ -150,8 +151,8 @@ mgr.on('controller-refused', ({ controller, reason }) => …);           // 'no-
 
 - No `Slot`, `mgr.slots` or `mgr.getSlot(id)`. `mgr.playerControllerSlots` lists the slots that exist; a slot has `exists`, `player`, `controller`, `how`, `boundAt` and no state. The pre-made places are private.
 - No `claim…` or `releaseSlotToPool`. Bind for a player: `bindPlayerControllerSlot(player, controller)`, `…ToGamepad(player, gamepad, pads)`, `…ToHidDevice(player, device)`, `…ToFirstAvailableGamepad(player, pads)`; unbind with `unbindPlayerControllerSlot(slot, { reason, now })`. A slot takes the place with its player's number (`addPlayer({ id: 'P2', number: 2 })` binds in `P2`) when that place is free.
-- No `autoClaimSuspended`, `releaseSilentSeats` or `unbindPlayerControllerSlotWhenSilent`. `bindPlayerControllerSlotOnPress` and `unbindPlayerControllerSlotAfterUnavailableMs`, whose default is now written out: `{ stoppedReporting: 0, disconnected: Infinity }` (what the manager did before; `null` goes back to it).
-- The options are `maxPlayerControllerSlots` (no `slotIds`), `controllerUnavailableAfterMs`, `leaveGestureHoldMs`, `rebindCooldownMs`, `twinBindHoldMs`; `mgr.opts` has them under those names.
+- No `autoClaimSuspended`, `releaseSilentSeats` or `unbindPlayerControllerSlotWhenSilent`. `bindPlayerControllerSlotOnPress` and `unbindPlayerControllerSlotAfterUnavailableMs`. Not set (`null`, the default), the manager keeps the rule it always had: a slot that holds its controller's WebHID source is unbound at once when that controller stops reporting (switched off), and every other slot is kept, a disconnected controller's too. `{ stoppedReporting: 0, disconnected: Infinity }` does the same for those slots and also unbinds a slot that does not hold the WebHID source. This is exactly what `releaseSilentSeats: true` did.
+- The options are `maxPlayerControllerSlots` (no `slotIds`), `controllerUnavailableAfterMs`, `leaveGestureHoldMs`, `rebindCooldownMs`, `twinBindHoldMs`; `mgr.opts` has them under those names, readable and writable at any time, and has no older name (`mgr.opts.reclaimCooldownMs` is `undefined`). A manager given a removed option name warns once with `console.warn`, names the option to use, and ignores it; `controllerRoster()` does the same for `seatOf`.
 - A slot's own listeners (`slot.on`) hear `'ring'`, `'calibration-start'`, `'hid-bound'`, `'hid-unbound'`, `'rebound'`, `'hid-report'` and `'player-controller-slot-unbound'`; no `'claimed'`, `'released'`, `'orphaned'`, `'presence'`, `'-disconnected'` or `'-reconnected'`. Availability is the manager's `'controller-availability-changed'`.
 - `ingestFrame()` returns `{ bound, unbound }` only.
 - A controller is a `Controller` (no `ControllerUnit`), with `available` and `unavailableBecause`; no `presence`, `connected` or `slot`. `mgr.controllers()`, `mgr.allControllers()`, `controllerForGamepad`, `controllerForHidDevice`.
@@ -165,7 +166,8 @@ Additive. This release gave the last older calls a name in the model's words, so
 
 | New in 0.13 | The older name it replaced (removed in 0.14) |
 |---|---|
-| `mgr.controllerForGamepad(index)` | `mgr.unitForPad(index)` |
+| `mgr.controllerForGamepad(gamepad)`: a Gamepad or its `index` | `mgr.unitForPad(index)` |
+| `mgr.isWaitingForControllerIdle(player)`: a player or its number | reading the private `mgr.slots[n]._awaitingIdle` |
 | `mgr.controllerForHidDevice(device)` | `mgr.unitForDevice(device)` |
 | `mgr.connectHidDevice({ prompt, playerControllerSlot })` | `mgr.connectHidForSlot(slotId, { prompt })` |
 | `mgr.playerControllerSlotIdentity(slot)` (a slot, or its id) | `mgr.slotIdentity(slotOrId)` |
@@ -175,12 +177,12 @@ Additive. This release gave the last older calls a name in the model's words, so
 | `isHidEntryAvailable(entry, now, controllerUnavailableAfterMs)` | `isPresentableEntry(…)` |
 | `Controller` (the class) | `ControllerUnit` |
 | `DEFAULT_CONTROLLER_UNAVAILABLE_AFTER_MS` | `DEFAULT_SILENT_AFTER_MS` |
-| options `leaveGestureHoldMs`, `rebindCooldownMs`, `twinBindHoldMs` | `releaseHoldMs`, `reclaimCooldownMs`, `twinClaimHoldMs` |
+| options `leaveGestureHoldMs`, `rebindCooldownMs`, `twinBindHoldMs`, `controllerUnavailableAfterMs`. On `mgr.opts` in 0.13 each was the same value as its older name. | `releaseHoldMs`, `reclaimCooldownMs`, `twinClaimHoldMs`, `silentAfterMs` |
 | `controllerRoster(pads, { positionOf })`, answering `{ player, position, ready }` | the option `seatOf`, answering `{ player, seat, ready }` |
 | roster rows: `position`, `ready`, `controllerKey` (and `available`, `slotted` since 0.11) | `seat`, `state`, `unitKey`, `connected` |
 | `ingestFrame()` returns `bound` (the slots created) and `unbound` (`{ slot, reason }`) | its `claimed`, `released` and `why` |
 
-- **One setting takes one more value.** `unbindPlayerControllerSlotAfterUnavailableMs` can be `{ stoppedReporting, disconnected }`: the time for each cause of Unavailable, each `0`, a duration or `Infinity` (a cause left out is kept). `{ stoppedReporting: 0, disconnected: Infinity }` is what the manager does while the setting is `null` and `releaseSilentSeats` is true, so a lobby can now ask for it by name (free the place of a controller that was switched off; keep the slot of one that disconnected). A number still covers both causes.
+- **One setting takes one more value.** `unbindPlayerControllerSlotAfterUnavailableMs` can be `{ stoppedReporting, disconnected }`: the time for each cause of Unavailable, each `0`, a duration or `Infinity` (a cause left out is kept). `{ stoppedReporting: 0, disconnected: Infinity }` is what the manager does while the setting is `null` (for a slot that holds its controller's WebHID source; it also unbinds one that does not, which `null` keeps), so a lobby can now ask for it by name (free the place of a controller that was switched off; keep the slot of one that disconnected). A number still covers both causes.
 - A WebHID **entry** (what the three `hidEntr…` calls return) has `device`, `driver`, `fusion`, `synthetic` (its gamepad-shaped input) and `hidActiveSince`. While a slot holds the device, read the same from the slot (`slot.hidDevice`, `slot.driver`, …).
 - Not renamed, because the model has no word for them yet: `poolDevice(device)`, `autoPoolApprovedHid()`, and the roster row's `kind: 'pool'`.
 

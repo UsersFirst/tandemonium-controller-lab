@@ -75,11 +75,19 @@ export function isHidEntryAvailable(entry, now = performance.now(), controllerUn
 const COOLDOWN_REASONS = new Set(['gesture', 'left']);
 
 /**
- * The slot-kept time when the game sets none: the slot of a controller that
- * stopped reporting (switched off) is unbound at once, and the slot of a
- * disconnected controller is kept until the player or the game unbinds it.
+ * Option names that were removed (lab #176 step 8), and the name to use. A
+ * manager given one warns once: the option would otherwise be ignored in silence.
  */
-const DEFAULT_SLOT_KEPT_MS = Object.freeze({ stoppedReporting: 0, disconnected: Infinity });
+const REMOVED_OPTIONS = {
+  slotIds: 'maxPlayerControllerSlots',
+  silentAfterMs: 'controllerUnavailableAfterMs',
+  releaseHoldMs: 'leaveGestureHoldMs',
+  reclaimCooldownMs: 'rebindCooldownMs',
+  twinClaimHoldMs: 'twinBindHoldMs',
+  releaseSilentSeats: 'unbindPlayerControllerSlotAfterUnavailableMs',
+  unbindPlayerControllerSlotWhenSilent: 'unbindPlayerControllerSlotAfterUnavailableMs',
+  autoClaimSuspended: 'bindPlayerControllerSlotOnPress',
+};
 const DEFAULTS = {
   // How long the leave gesture (PS / Home) is held to unbind a slot.
   leaveGestureHoldMs: 2000,
@@ -884,6 +892,11 @@ class Place {
 export class ControllerManager {
   constructor(options = {}) {
     this.opts = { ...DEFAULTS, ...options };
+    const removed = Object.keys(options || {}).filter((k) => Object.prototype.hasOwnProperty.call(REMOVED_OPTIONS, k));
+    if (removed.length) {
+      console.warn('[manager] removed option name(s), ignored: '
+        + removed.map((k) => `${k} (use ${REMOVED_OPTIONS[k]})`).join(', '));
+    }
     const max = options.maxPlayerControllerSlots != null ? Math.max(0, Math.floor(Number(options.maxPlayerControllerSlots) || 0)) : 2;
     /**
      * The pre-made places a PlayerControllerSlot can take, bound or not.
@@ -967,13 +980,19 @@ export class ControllerManager {
      *             one of the values above for each cause. A cause left out is
      *             kept (Infinity).
      * A number covers both causes a slot can meet (its controller stopped
-     * reporting, or it disconnected). The default is
-     * `{ stoppedReporting: 0, disconnected: Infinity }`: a controller that was
-     * switched off frees its place at once, and a disconnected controller's
-     * slot is kept. Setting `null` goes back to the default.
+     * reporting, or it disconnected).
+     *   null      not set (the default): the manager's own rule, as it always
+     *             was. A slot that holds its controller's WebHID source is
+     *             unbound at once when that controller stops reporting
+     *             (switched off); every other slot is kept, a disconnected
+     *             controller's too. `{ stoppedReporting: 0, disconnected:
+     *             Infinity }` is the same for those slots, and also unbinds a
+     *             slot that does not hold the WebHID source (see
+     *             _applyReporting).
      * @type {number|{ stoppedReporting?: number, disconnected?: number }|null}
      */
-    this.unbindPlayerControllerSlotAfterUnavailableMs = options.unbindPlayerControllerSlotAfterUnavailableMs ?? DEFAULT_SLOT_KEPT_MS;    /**
+    this.unbindPlayerControllerSlotAfterUnavailableMs = options.unbindPlayerControllerSlotAfterUnavailableMs ?? null;
+    /**
      * Setting, writable: is a player removed from `players` when its last slot
      * is unbound (true, a lobby), or kept with no slots until removePlayer
      * (false: a score that outlasts a controller swap)?
@@ -1353,6 +1372,26 @@ export class ControllerManager {
       || this._places.find((s) => s.state === 'free');
     if (free) free._awaitingIdle = false;
     return free || null;
+  }
+
+  /**
+   * Is this player waiting for a controller to go idle? True from the moment the
+   * player's last slot was unbound until the next `ingestFrame()` that sees no
+   * button held on what the slot held. Today that is the very next frame: the
+   * unbind forgets the pad, so the wait guards only the rest of the frame the
+   * slot was unbound in (the press that left cannot take it back in that frame).
+   * While it is true, a press binds no slot with this player's number, and a bind
+   * from code for this player gets another slot id (`slot.id`) than the one that
+   * goes with the player's number. A game that needs the slot's id to follow the
+   * player's number asks this first and binds when it is false.
+   * @param {Player|number} player  a player, or a player's number (a player that
+   *   was removed, or is not made yet, is asked by its number)
+   * @returns {boolean}
+   */
+  isWaitingForControllerIdle(player) {
+    const number = typeof player === 'number' ? player : player && player.number;
+    const own = Number.isInteger(number) ? this._places[number - 1] : null;
+    return !!(own && own.state === 'free' && own._awaitingIdle);
   }
 
   /** The pre-made place the next press takes, or null (all taken, or the game's limit is reached). */
@@ -2209,10 +2248,11 @@ export class ControllerManager {
   /**
    * The controller a Gamepad API index belongs to (its own pad, or Steam's
    * XInput twin of it), or null.
-   * @param {number} index  `gamepad.index`
+   * @param {number|{index: number}|null} gamepad  a Gamepad, or its `index`
    * @returns {Controller|null}
    */
-  controllerForGamepad(index) {
+  controllerForGamepad(gamepad) {
+    const index = gamepad != null && typeof gamepad === 'object' ? gamepad.index : gamepad;
     const info = this._padInfo.get(index);
     return (info && info.unit) || null;
   }
@@ -2580,12 +2620,26 @@ export class ControllerManager {
     }
   }
 
-  /** Each place remembers whether its WebHID controller is reporting (false: it stopped). */
-  _applyReporting() {
+  /**
+   * Each place remembers whether its WebHID controller is reporting (false: it
+   * stopped). With no slot-kept time set (the default), the slot of one that
+   * stopped is unbound here at once: only a slot that holds the controller's
+   * WebHID source, and at this point of the frame, as the manager always did.
+   */
+  _applyReporting(now) {
     for (const s of this._places) {
       if (s.state !== 'bound' || !s._hidEntry) continue;
       const u = this._unitByEntry.get(s._hidEntry);
-      if (u) s._reporting = u.unavailableBecause !== 'stopped-reporting';
+      if (!u) continue;
+      s._reporting = u.unavailableBecause !== 'stopped-reporting';
+      if (!s._reporting && this.unbindPlayerControllerSlotAfterUnavailableMs == null) {
+        this._detachEntryFromPlayerControllerSlot(s);
+        // No cooldown: that guards a leave gesture from binding the slot
+        // again while the button is still down. Nothing is pressing a
+        // switched-off controller, and its first press back should bind a slot.
+        s._unbind('unavailable');
+        console.log(`[manager] ${s.id}: its controller stopped reporting for ${this.opts.controllerUnavailableAfterMs} ms (switched off); slot unbound`);
+      }
     }
   }
   /**
@@ -2631,21 +2685,22 @@ export class ControllerManager {
    * How long a slot is kept for this cause of Unavailable
    * (`controller.unavailableBecause`): the setting's number, or its value for
    * the cause when it is `{ stoppedReporting, disconnected }` (a cause it
-   * leaves out, and 'never-reported', are kept).
+   * leaves out, and 'never-reported', are kept). Null while the setting is not set.
    * @param {'never-reported' | 'stopped-reporting' | 'disconnected' | null} cause
-   * @returns {number}
+   * @returns {number|null}
    */
   _slotKeptMs(cause) {
-    const v = this.unbindPlayerControllerSlotAfterUnavailableMs ?? DEFAULT_SLOT_KEPT_MS;
+    const v = this.unbindPlayerControllerSlotAfterUnavailableMs;
+    if (v == null) return null;
     if (typeof v !== 'object') return v;
     const ms = cause === 'stopped-reporting' ? v.stoppedReporting : (cause === 'disconnected' ? v.disconnected : null);
     return ms == null ? Infinity : ms;
   }
 
   /**
-   * The slot-kept timer (unbindPlayerControllerSlotAfterUnavailableMs): unbind
-   * every slot whose controller has been Unavailable for as long as the
-   * setting allows, whether it stopped reporting or disconnected.
+   * The slot-kept timer (unbindPlayerControllerSlotAfterUnavailableMs, when it
+   * is set): unbind every slot whose controller has been Unavailable for as
+   * long as the setting allows, whether it stopped reporting or disconnected.
    */
   _applyUnbindAfterUnavailable(now) {
     for (const s of this._places) {
@@ -2654,7 +2709,7 @@ export class ControllerManager {
       if (s._unavailableSince == null) s._unavailableSince = now;
       const c = s._pcs ? s._pcs.controller : this._controllerOfPlace(s);
       const keepMs = this._slotKeptMs(s.state === 'bound-gone' || !c ? 'disconnected' : c.unavailableBecause);
-      if (!(now - s._unavailableSince >= keepMs)) continue;
+      if (keepMs == null || !(now - s._unavailableSince >= keepMs)) continue;
       // No cooldown: that guards a leave gesture from binding the slot again
       // while the button is still down. Nothing is pressing an Unavailable
       // controller, and its first press back should bind a slot.
@@ -2676,13 +2731,21 @@ export class ControllerManager {
    * @returns {{ bound: PlayerControllerSlot[], unbound: Array<{ slot: PlayerControllerSlot, reason: string }> }}
    */
   ingestFrame(pads, now) {
-    const frameSlots = this._frameSlots = { bound: [], unbound: [] };    this._frameNow = now;
+    const frameSlots = this._frameSlots = { bound: [], unbound: [] };
+    // A throw in here must not leave the frame's lists set: later binds from code
+    // would be recorded in a frame that is over.
+    try { return this._ingestFrame(pads, now, frameSlots); } finally { this._frameSlots = null; }
+  }
+
+  /** The body of ingestFrame(). */
+  _ingestFrame(pads, now, frameSlots) {
+    this._frameNow = now;
     this._lastPads = pads;
     this._recordInput(pads, now);   // fold-correlation windows (pad + HID button history)
     this._reconcileUnits(pads, now);  // one record per physical controller, Available or not
     this._emitAvailabilityChanges(false);
     this._resolveTwinPlayerControllerSlots(now);
-    this._applyReporting();
+    this._applyReporting(now);
 
     // Controller gone: keep the slot's binding (slots bound over the Gamepad API only)
     // Note: _prevAxesByIndex is updated at the END of the frame so the
@@ -2920,7 +2983,6 @@ export class ControllerManager {
     for (const s of this._places) if (s._pcs) void s._pcs.controller;
     this._emitAvailabilityChanges(true);
 
-    this._frameSlots = null;
     return { bound: frameSlots.bound, unbound: frameSlots.unbound };
   }
 
@@ -3101,7 +3163,11 @@ export class ControllerManager {
    * }} [opts]
    * @returns {RosterEntry[]}
    */
-  controllerRoster(pads = [], { positionOf, keyboard, includeUnavailable = false } = {}) {
+  controllerRoster(pads = [], { positionOf, keyboard, includeUnavailable = false, ...other } = {}) {
+    if ('seatOf' in other && !this._warnedSeatOf) {
+      this._warnedSeatOf = true;
+      console.warn('[manager] controllerRoster: removed option name seatOf, ignored (use positionOf, answering { player, position, ready })');
+    }
     const list = Array.isArray(pads) ? pads : [...(pads || [])];
     /** @type {RosterEntry[]} */
     const rows = [];

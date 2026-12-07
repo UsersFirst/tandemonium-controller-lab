@@ -246,8 +246,9 @@ On a TV, **Join** makes the player and binds its slot in one step. In a Discord 
 | `mgr.playerControllerSlotOf(controller)` | The slot that holds it, or `null`. |
 | `mgr.bindPlayerControllerSlotOnPress` | Setting: does a fresh press bind a slot? |
 | `mgr.controllerUnavailableAfterMs` | Setting: the detection time. |
-| `mgr.unbindPlayerControllerSlotAfterUnavailableMs` | Setting: how long a slot is kept. `0`, a duration or `Infinity`, or `{ stoppedReporting, disconnected }` with one of those for each cause. The default is `{ stoppedReporting: 0, disconnected: Infinity }`. |
-| `mgr.controllerForGamepad(index)`, `mgr.controllerForHidDevice(device)` | The controller a Gamepad API pad or a WebHID device belongs to, or `null`. |
+| `mgr.unbindPlayerControllerSlotAfterUnavailableMs` | Setting: how long a slot is kept. `0`, a duration or `Infinity`, or `{ stoppedReporting, disconnected }` with one of those for each cause. Not set (`null`, the default), the manager keeps the rule it always had: a slot that holds its controller's WebHID source is unbound at once when that controller stops reporting (switched off), and every other slot is kept, a disconnected controller's too. `{ stoppedReporting: 0, disconnected: Infinity }` does the same for those slots and also unbinds a slot that does not hold the WebHID source. |
+| `mgr.controllerForGamepad(gamepad)`, `mgr.controllerForHidDevice(device)` | The controller a Gamepad API pad or a WebHID device belongs to, or `null`. `gamepad` is a Gamepad or its `index`. |
+| `mgr.isWaitingForControllerIdle(player)` | `true` from the moment the player's last slot was unbound until the next `ingestFrame()` sees no button held. Takes a player or a player's number. While it is `true`, a bind from code for that player gets another `slot.id` than the one with the player's number, so a game that needs the two to match binds when it is `false`. |
 | `mgr.connectHidDevice({ prompt, playerControllerSlot })` | Connect a WebHID controller, from a Connect button. Returns the device, or `null`. |
 | `mgr.playerControllerSlotIdentity(slot)` | What to call the controller in a slot (name, short name, which button glyphs). |
 | `mgr.hidEntriesWithoutPlayerControllerSlot()`, `mgr.hidEntryWithoutPlayerControllerSlot(device)`, `mgr.availableHidEntriesWithoutPlayerControllerSlot()` | The WebHID entries no slot holds: all of them, the one of a device, and those whose controller is Available. |
@@ -297,7 +298,7 @@ controller-core 0.14, the UI kit 1.0, rooms-relay 1.0 and the lab's own apps fol
 - `mgr.controllers()` leaves out a pad the game refused (`padFilter`), though that pad is Available.
 - A slot whose controller is disconnected is a row of `controllerRoster()` only with `{ includeUnavailable: true }`.
 - A manager made with only `maxPlayerControllerSlots` has 2 teams of 2. An app with more than four players sets the team limits.
-- When `unbindPlayerControllerSlotAfterUnavailableMs` is not set, it is `{ stoppedReporting: 0, disconnected: Infinity }`: the slot of a controller that was switched off is unbound at once, and the slot of a disconnected controller is kept. That is what the manager did before the setting existed. Setting `null` goes back to it.
+- `unbindPlayerControllerSlotAfterUnavailableMs`: Not set (`null`, the default), the manager keeps the rule it always had: a slot that holds its controller's WebHID source is unbound at once when that controller stops reporting (switched off), and every other slot is kept, a disconnected controller's too. `{ stoppedReporting: 0, disconnected: Infinity }` does the same for those slots and also unbinds a slot that does not hold the WebHID source.
 - The manager keeps its slots in `maxPlayerControllerSlots` pre-made places (a private class, `Place`). No app sees one.
 
 **Older names, removed in step 8 (core 0.14, UI kit 1.0, rooms-relay 1.0)**
@@ -321,13 +322,14 @@ None of these exists any more. The right column is what to use.
 | `autoClaimSuspended` | `bindPlayerControllerSlotOnPress` (the inverse) |
 | `releaseSilentSeats`, `unbindPlayerControllerSlotWhenSilent` | `unbindPlayerControllerSlotAfterUnavailableMs` (`{ stoppedReporting: 0, … }` or `{ stoppedReporting: Infinity, … }`) |
 | the option `slotIds`, the export `playerSlotIds` | the option `maxPlayerControllerSlots` (ids are `P1`…) |
-| the options `silentAfterMs`, `releaseHoldMs`, `reclaimCooldownMs`, `twinClaimHoldMs` (also as `mgr.opts.…`) | `controllerUnavailableAfterMs`, `leaveGestureHoldMs`, `rebindCooldownMs`, `twinBindHoldMs` |
+| the options `silentAfterMs`, `releaseHoldMs`, `reclaimCooldownMs`, `twinClaimHoldMs` (also as `mgr.opts.…`, which now reads `undefined`) | `controllerUnavailableAfterMs`, `leaveGestureHoldMs`, `rebindCooldownMs`, `twinBindHoldMs`. A manager given a removed option name warns once (`console.warn`) and ignores it. |
+| reads of the private `mgr.slots[n]._awaitingIdle` | `mgr.isWaitingForControllerIdle(player)` |
 | the events `'claimed'`, `'released'`, `'orphaned'`, `'presence'`, `'player-controller-slot-disconnected'`, `'player-controller-slot-reconnected'` on a slot's own listeners; the fields `how` and `player` on the bound / unbound event data | `mgr.on`: `'player-controller-slot-bound'` `{ slot }`, `'player-controller-slot-unbound'` `{ slot, reason }`, `'controller-availability-changed'` |
 | `ingestFrame()`'s `claimed`, `released`, `why` (with `'silent'`, `'twin'`) | its `bound` (slots) and `unbound` (`{ slot, reason }`, with `'unavailable'`, `'duplicate'`) |
 | `ControllerUnit`, `mgr.units()`, `mgr.allUnits()` | `Controller`, `mgr.controllers()`, `mgr.allControllers()` |
 | `unit.presence` (`'discovered'`, `'present'`, `'silent'`, `'gone'`), `unit.presenceSince`, `unit.connected`, `unit.slot`, `hidPresence()` | `controller.available`, `controller.unavailableBecause` (`'never-reported'`, `'stopped-reporting'`, `'disconnected'`), `mgr.playerControllerSlotOf(controller)` |
 | `mgr.controllerAvailability()`, `mgr.isControllerAvailable()` | `controller.available` and `mgr.playerControllerSlotOf(controller)` |
-| `unitForPad(index)`, `unitForDevice(device)` | `controllerForGamepad(index)`, `controllerForHidDevice(device)` |
+| `unitForPad(index)`, `unitForDevice(device)` | `controllerForGamepad(gamepad)` (a Gamepad or its index), `controllerForHidDevice(device)` |
 | `connectHidForSlot(id, { prompt })` | `connectHidDevice({ prompt, playerControllerSlot })` |
 | `slotIdentity(slotOrId)` | `playerControllerSlotIdentity(slotOrId)` |
 | reads of `mgr._hidPool`, `presentablePoolEntries()`, `isPresentableEntry()` | `hidEntriesWithoutPlayerControllerSlot()`, `hidEntryWithoutPlayerControllerSlot(device)`, `availableHidEntriesWithoutPlayerControllerSlot()`, `isHidEntryAvailable()` |

@@ -447,7 +447,7 @@ async function withTwoSlots(manager, fn) {
 
 test('unbindPlayerControllerSlotAfterUnavailableMs default: stopped-reporting unbinds at once; disconnected is kept', async () => {
   await withTwoSlots({}, ({ rig, mgr, x, steam, pad, log, stopReporting }) => {
-    assert.deepEqual(mgr.unbindPlayerControllerSlotAfterUnavailableMs, { stoppedReporting: 0, disconnected: Infinity });
+    assert.equal(mgr.unbindPlayerControllerSlotAfterUnavailableMs, null, 'not set');
     stopReporting();
     assert.equal(steam.exists, false, 'unbound at once');
     assert.deepEqual(of(log, 'player-controller-slot-unbound'), [{ slot: steam, reason: 'unavailable' }]);
