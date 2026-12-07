@@ -121,9 +121,9 @@ mgr.on('controller-refused', ({ controller, reason }) => …);           // 'no-
 - **Every team full.** A press that would make a player binds no slot: the controller stays Available, and the manager sends `'controller-refused'` (at most once a second per controller). `addPlayer` and `joinPlayerWithController` return `null`.
 - **With `maxPlayerControllerSlots`.** Both limits apply; whichever is reached first refuses. `maxPlayerControllerSlots` counts slots (a player with two controllers has two), the team limits count players. A manager made with only `slotIds` or `maxPlayerControllerSlots` gets 2 × 2: for four places or fewer that changes nothing. An app with more than four players sets the team limits (the lab's multi overlay: 1 × 16).
 - **A player with no slots keeps its place** (`removePlayerWhenLastPlayerControllerSlotUnbound: false`) and still counts. When the last slot takes the player (the lobby default, or the slot time after its controller became Unavailable), it leaves its team; the team event comes before `'player-controller-slot-unbound'`.
-- **Changing the teams while players exist** is `mgr.configureTeams({ maxTeams, maxPlayersPerTeam })` (Tandemonium: 1 × 2 in its menus, 2 × 2 for Versus). Growing always works: every player keeps its team and order, and new teams appear empty. Shrinking works only when every player still fits; otherwise nothing changes, the result is `{ configured: false, reason: 'players-do-not-fit', playersThatDoNotFit }` and the manager sends `'teams-configuration-refused'`. The lab never moves or removes a player to make a configuration fit: the game does (`movePlayerToTeam`, `removePlayer`) and calls again. Setting `maxTeams` or `maxPlayersPerTeam` is the same call; a refused set leaves the value as it was and logs a warning.
+- **Changing the teams while players exist** is `mgr.configureTeams({ maxTeams, maxPlayersPerTeam })` (Tandemonium: 1 × 2 in its menus, 2 × 2 for Versus). Setting `maxTeams` or `maxPlayersPerTeam` is the same call. **Limits govern joining, never removal** (the owner's rule): growing makes the new teams, empty, at once. Lowering a limit never unbinds, removes or moves anyone. A team past `maxTeams` keeps its players and their slots and is listed after the teams within the limit; players past `maxPlayersPerTeam` stay in their team after the others, in order (close the gap still applies, so a player can move back within it). "Past the limit" is worked out from the current limits, never stored: `team.withinTeamLimit`, `player.withinPlayerLimit`. Whether such players play is the game's decision (Tandemonium leaving Versus: team 2 watches). New players join only teams within the limits, and a team at or over its size takes none (a press leaves the controller Available). A team past `maxTeams` that empties goes away; raising the limit again brings a team that kept its players back, with the same players in the same order.
 - **The older API is never refused by teams.** `claimUnitForSlot`, `claimPadForSlot`, `claimHidDeviceForSlot`, `claimFirstAvailable` and `bindPlayerControllerSlot(slot, …)` with a pre-made `Slot` bind as before. The player they make joins a team when one has room; otherwise its `team` is `null`.
-- **Roster rows** of a slot carry `teamNumber` and `orderInTeam` (null on rows with no slot).
+- **Roster rows** of a slot carry `teamNumber`, `orderInTeam` and `withinLimits` (null on rows with no slot).
 
 | Name | What it does |
 |---|---|
@@ -133,8 +133,9 @@ mgr.on('controller-refused', ({ controller, reason }) => …);           // 'no-
 | `mgr.teamForNewPlayer()` | The team the default rule picks, or `null`. |
 | `mgr.addPlayer({ team })`, `mgr.joinPlayerWithController(controller, { team })` | Name the team. `null` when it is full. |
 | `mgr.movePlayerToTeam(player, team, { order })` | Moves a player; `false` when the other team is full. |
-| `mgr.configureTeams({ maxTeams, maxPlayersPerTeam })` | Changes the teams at runtime. Returns `{ configured, reason, playersThatDoNotFit }`; refused, changing nothing, when players would not fit. |
-| `'player-added-to-team'`, `'player-removed-from-team'`, `'controller-refused'`, `'teams-configured'`, `'teams-configuration-refused'` | Team events, heard with `mgr.on`. |
+| `mgr.configureTeams({ maxTeams, maxPlayersPerTeam })` | Changes the limits at runtime. Never unbinds, removes or moves anyone. |
+| `team.withinTeamLimit`, `player.withinPlayerLimit` | False for a team past `maxTeams` / a player past `maxPlayersPerTeam` after a limit was lowered. Worked out, not stored. |
+| `'player-added-to-team'`, `'player-removed-from-team'`, `'controller-refused'`, `'teams-configured'` | Team events, heard with `mgr.on`. |
 
 ### Changed in 0.12.0
 

@@ -301,7 +301,7 @@ test('runtime: Tandemonium 1 × 2 → Versus 2 × 2: players stay where they are
   const [a, b] = [mgr.addPlayer(), mgr.addPlayer()];
   assert.equal(mgr.addPlayer(), null, '1 × 2 is full');
   const before = mgr.teams[0];
-  assert.deepEqual(mgr.configureTeams({ maxTeams: 2 }), { configured: true, reason: null, playersThatDoNotFit: [] });
+  mgr.configureTeams({ maxTeams: 2 });
   assert.equal(mgr.teams[0], before, 'the same team object');
   assert.deepEqual(shape(mgr), [['P1', 'P2'], []]);
   assert.deepEqual([a.team, b.team], [before, before]);
@@ -309,49 +309,86 @@ test('runtime: Tandemonium 1 × 2 → Versus 2 × 2: players stay where they are
   assert.equal(mgr.addPlayer().team, mgr.teams[1], 'a new player goes to the empty team');
 });
 
-test('runtime: shrinking when players would not fit is refused, nothing changes, and the game is told who', () => {
-  const mgr = new ControllerManager({ maxTeams: 2, maxPlayersPerTeam: 2 });
-  const log = recordMgr(mgr);
-  const [p1, p2, p3] = [mgr.addPlayer(), mgr.addPlayer(), mgr.addPlayer()];
-  assert.deepEqual(shape(mgr), [['P1', 'P3'], ['P2']]);
+test('runtime: limits govern joining, never removal: leaving Versus (2 × 2 → 1 × 2), team 2 stays with its slots', async () => {
+  await withRig({ manager: { maxTeams: 2, maxPlayersPerTeam: 2 } }, (rig) => {
+    const mgr = rig.mgr;
+    const pads = MODELS.slice(0, 4).map((m) => rig.pads.plug(m));
+    rig.tick(50);
+    for (const i of pads.slice(0, 3)) pressA(rig, i);
+    assert.deepEqual(shape(mgr), [['P1', 'P3'], ['P2']]);
+    const [t1, t2] = mgr.teams;
+    const slotsBefore = mgr.playerControllerSlots.slice();
+    const log = recordMgr(mgr);
 
-  // Leaving Versus (2 × 2 → 1 × 2) with a player in team 2: refused.
-  const r = mgr.configureTeams({ maxTeams: 1 });
-  assert.deepEqual(r, { configured: false, reason: 'players-do-not-fit', playersThatDoNotFit: [p2] });
-  assert.deepEqual([mgr.maxTeams, mgr.maxPlayersPerTeam, mgr.teams.length], [2, 2, 2], 'nothing changed');
-  assert.deepEqual(shape(mgr), [['P1', 'P3'], ['P2']], 'nobody moved or removed');
-  assert.deepEqual(of(log, 'teams-configuration-refused'), [{ maxTeams: 1, maxPlayersPerTeam: 2, reason: 'players-do-not-fit', playersThatDoNotFit: [p2] }]);
-  assert.deepEqual(of(log, 'teams-configured'), []);
+    mgr.configureTeams({ maxTeams: 1 });
+    assert.deepEqual(log.map(([t]) => t), ['teams-configured'], 'nobody unbound, removed or moved');
+    assert.deepEqual(mgr.playerControllerSlots, slotsBefore, 'every slot still bound');
+    assert.deepEqual(mgr.teams, [t1, t2], 'team 2 stays, listed after the team within the limit');
+    assert.deepEqual([t1.withinTeamLimit, t2.withinTeamLimit], [true, false], 'derived from its number and the limit');
+    assert.equal(t2.full, true, 'a team past the limit takes no one');
+    assert.equal(Object.keys(t2).includes('withinTeamLimit'), false, 'not stored');
 
-  // More players than fit in one team of two: P2 does not fit even after a move.
-  assert.equal(mgr.movePlayerToTeam(p2, 'T1'), false, 'T1 is full');
-  // A smaller team size is refused the same way.
-  assert.deepEqual(mgr.configureTeams({ maxPlayersPerTeam: 1 }).playersThatDoNotFit, [p3]);
+    // Joins: team 1 is full, team 2 is past the limit → refused, the controller stays Available.
+    assert.equal(mgr.teamForNewPlayer(), null);
+    assert.equal(mgr.addPlayer(), null);
+    assert.equal(mgr.addPlayer({ team: t2 }), null, 'not even by name');
+    assert.equal(mgr.movePlayerToTeam(mgr.players[0], t2), false);
+    pressA(rig, pads[3]);
+    assert.equal(mgr.playerControllerSlotOf(mgr.unitForPad(pads[3])), null);
+    assert.equal(of(log, 'controller-refused').length, 1);
 
-  // The setters go through configureTeams: refused, with a warning, and the value stays.
-  const warn = console.warn; const warned = []; console.warn = (m) => warned.push(String(m));
-  try { mgr.maxTeams = 1; } finally { console.warn = warn; }
-  assert.equal(mgr.maxTeams, 2);
-  assert.match(warned[0], /team configuration refused: 1 player\(s\) would not fit \(P2\)/);
+    // Re-grow: team 2 is back within the limit with the same players in the same order.
+    mgr.configureTeams({ maxTeams: 2 });
+    assert.deepEqual(mgr.teams, [t1, t2]);
+    assert.equal(t2.withinTeamLimit, true);
+    assert.deepEqual(shape(mgr), [['P1', 'P3'], ['P2']]);
 
-  // The game decides: it removes P2, then the change fits.
-  mgr.removePlayer(p2);
-  assert.equal(mgr.configureTeams({ maxTeams: 1 }).configured, true);
-  assert.deepEqual(shape(mgr), [['P1', 'P3']], 'team 2 (empty) is gone');
-  assert.deepEqual(mgr.teams.map((t) => t.id), ['T1']);
-  void p1;
+    // Shrink again; the team past the limit empties → it goes away.
+    mgr.configureTeams({ maxTeams: 1 });
+    mgr.unbindPlayerControllerSlot(t2.players[0].playerControllerSlots[0], { now: rig.now });
+    assert.deepEqual(mgr.teams, [t1], 'emptied, past the limit: gone');
+    mgr.configureTeams({ maxTeams: 2 });
+    assert.equal(mgr.teams.length, 2);
+    assert.notEqual(mgr.teams[1], t2, 'a new, empty team 2');
+    assert.deepEqual(shape(mgr), [['P1', 'P3'], []]);
+  });
 });
 
-test('runtime: shrinking that fits works, and the setters are the same call', () => {
-  const mgr = new ControllerManager({ maxTeams: 3, maxPlayersPerTeam: 3 });
-  mgr.addPlayer({ team: 'T1' }); mgr.addPlayer({ team: 'T1' });
-  mgr.maxTeams = 1;
-  assert.deepEqual([mgr.maxTeams, mgr.teams.length], [1, 1]);
-  mgr.maxPlayersPerTeam = 2;
+test('runtime: a smaller maxPlayersPerTeam keeps the players past it, after the others; close the gap still applies', () => {
+  const mgr = new ControllerManager({ maxTeams: 1, maxPlayersPerTeam: 4 });
+  const [a, b, c, d] = [mgr.addPlayer(), mgr.addPlayer(), mgr.addPlayer(), mgr.addPlayer()];
+  mgr.maxPlayersPerTeam = 2;   // the setter is configureTeams
   assert.equal(mgr.maxPlayersPerTeam, 2);
-  assert.equal(mgr.teams[0].full, true);
-  assert.deepEqual(mgr.configureTeams({ maxTeams: 2, maxPlayersPerTeam: 4 }).configured, true);
-  assert.deepEqual(shape(mgr), [['P1', 'P2'], []]);
+  assert.deepEqual(mgr.teams[0].players, [a, b, c, d], 'nobody removed or moved');
+  assert.deepEqual([a, b, c, d].map((p) => p.withinPlayerLimit), [true, true, false, false]);
+  assert.equal(Object.keys(c).includes('withinPlayerLimit'), false, 'not stored');
+  assert.equal(mgr.addPlayer(), null, 'a team over its size takes no one');
+
+  mgr.removePlayer(a);   // close the gap: c moves up into the limit
+  assert.deepEqual(mgr.teams[0].players, [b, c, d]);
+  assert.deepEqual([b, c, d].map((p) => p.withinPlayerLimit), [true, true, false]);
+  mgr.removePlayer(d);
+  assert.equal(mgr.addPlayer(), null, 'at the size: still no room');
+  mgr.removePlayer(c);
+  assert.ok(mgr.addPlayer(), 'under the size: a join works again');
+
+  mgr.maxPlayersPerTeam = 4;
+  assert.ok(mgr.teams[0].players.every((p) => p.withinPlayerLimit));
+  const loner = new ControllerManager().addPlayer();
+  assert.equal(loner.withinPlayerLimit, true);
+});
+
+test('runtime: a middle team past the limit that empties goes away; the others keep their numbers', () => {
+  const mgr = new ControllerManager({ maxTeams: 3, maxPlayersPerTeam: 1 });
+  const [p1, p2, p3] = [mgr.addPlayer(), mgr.addPlayer(), mgr.addPlayer()];
+  mgr.maxTeams = 1;
+  assert.deepEqual(mgr.teams.map((t) => t.id), ['T1', 'T2', 'T3']);
+  mgr.removePlayer(p2);
+  assert.deepEqual(mgr.teams.map((t) => t.id), ['T1', 'T3'], 'T2 emptied past the limit: gone; T3 keeps its number');
+  mgr.maxTeams = 3;
+  assert.deepEqual(mgr.teams.map((t) => t.id), ['T1', 'T2', 'T3']);
+  assert.deepEqual(shape(mgr), [['P1'], [], ['P3']]);
+  void p1; void p3;
 });
 
 // ── The older API is never refused by teams ──
@@ -393,7 +430,10 @@ test('controllerRoster slot rows carry teamNumber and orderInTeam', async () => 
     rig.tick(50);
     for (const i of pads) pressA(rig, i);
     const rows = mgr.controllerRoster(rig.pads.snapshot()).filter((r) => r.slotted);
-    assert.deepEqual(rows.map((r) => [r.slotId, r.teamNumber, r.orderInTeam]), [['P1', 1, 0], ['P2', 2, 0], ['P3', 1, 1]]);
+    assert.deepEqual(rows.map((r) => [r.slotId, r.teamNumber, r.orderInTeam, r.withinLimits]), [['P1', 1, 0, true], ['P2', 2, 0, true], ['P3', 1, 1, true]]);
+    mgr.configureTeams({ maxTeams: 1, maxPlayersPerTeam: 1 });
+    const after = mgr.controllerRoster(rig.pads.snapshot()).filter((r) => r.slotted);
+    assert.deepEqual(after.map((r) => [r.slotId, r.withinLimits]), [['P1', true], ['P2', false], ['P3', false]], 'past a lowered limit: still slotted, still listed');
   });
 });
 

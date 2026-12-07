@@ -145,7 +145,14 @@ A team is an ordered group of players.
 - **When every team is full,** a controller whose press would add a player stays Available, with no PlayerControllerSlot, like any controller the game refuses.
 - **Which team a new player joins:** the first team with no players; otherwise the team with the fewest players that still has room (on a tie, the first such team). A game may name the team instead, for example the bike a player chose in Versus.
 - **A player with no slots keeps its place** while the game keeps the player (see *Player*). When the player is removed, it leaves its team.
-- **A game can change its teams while players exist** (Tandemonium: 1 team of 2 in its menus, 2 teams of 2 for Versus). Growing always works: every player stays where it is, and the new teams appear empty. Shrinking works only when every player still fits. If one would not (leaving Versus with a player in team 2), nothing changes and the game is told which players don't fit; the lab never moves or removes a player to make it fit. The game decides what to do and asks again. *(The owner has not decided this case yet; refusing is the safe default.)*
+- **A game can change its teams while players exist** (Tandemonium: 1 team of 2 in its menus, 2 teams of 2 for Versus). **Limits govern joining, never removal.**
+  - Raising a limit: every player stays where it is, and the new teams appear empty.
+  - Lowering a limit never unbinds, removes or moves anyone. Teams past the new count stay, with their players and slots, listed after the teams within the limit. Players past the new size stay in their team, after the others, in order; when a player leaves, the players after it still move up.
+  - Whether those players play is the game's decision. Tandemonium leaving Versus: team 2 watches.
+  - "Past the limit" is not a state. It is worked out from where the team or player is against the current limits (`team.withinTeamLimit`, `player.withinPlayerLimit`).
+  - New players join only teams within the limits. A team at or over its size takes no one, so a press leaves the controller Available.
+  - A team past the limit that empties goes away. Raising the limit again brings a team that kept its players back within it, with the same players in the same order.
+  - A game can show players past the limit in its own words (Tandemonium: "watching").
 
 How the team limits and the slot limit work together: both apply, and whichever is reached first refuses. `maxPlayerControllerSlots` counts slots; the team limits count players.
 
@@ -176,7 +183,7 @@ A game can also refuse a controller it can't use (`padFilter`). That is the game
 | Game | Teams × players | The game's words for the order |
 |---|---|---|
 | Tandemonium Versus | 2 × 2 (a team is a bike) | 0 Captain, 1 Stoker |
-| Tandemonium co-op, and its menus | 1 × 2; `configureTeams({ maxTeams: 2 })` on entering Versus, back to 1 on leaving | 0 Captain, 1 Stoker |
+| Tandemonium co-op, and its menus | 1 × 2; `configureTeams({ maxTeams: 2 })` on entering Versus, back to 1 on leaving (team 2 stays and watches) | 0 Captain, 1 Stoker |
 | A solo ride | 1 × 1 | |
 | Energy Blade | 1 × 4 (co-op, one team score) | none |
 | The lab's multi overlay | 1 × 16 (no sides) | none |
@@ -238,9 +245,9 @@ On a TV, **Join** makes the player and binds its slot in one step. In a Discord 
 | `mgr.teamForNewPlayer()` | The team the default rule picks, or `null` when every team is full. |
 | `mgr.addPlayer({ team })`, `mgr.joinPlayerWithController(controller, { team })` | The game names the team. Refused (`null`) when it is full. |
 | `mgr.movePlayerToTeam(player, team, { order })` | Moves a player to another team (last, or at `order`), or to another order in its own team. The old team closes the gap. |
-| `mgr.configureTeams({ maxTeams, maxPlayersPerTeam })` | Changes the teams while the game runs. Returns `{ configured, reason, playersThatDoNotFit }`. Refused, changing nothing, when a player would not fit. Setting `maxTeams` or `maxPlayersPerTeam` does the same. |
+| `mgr.configureTeams({ maxTeams, maxPlayersPerTeam })` | Changes the limits while the game runs. Never unbinds, removes or moves anyone. Setting `maxTeams` or `maxPlayersPerTeam` does the same. |
+| `team.withinTeamLimit`, `player.withinPlayerLimit` | `false` for a team past `maxTeams`, or a player past `maxPlayersPerTeam` in its team, after the game lowered a limit. Worked out each time, never stored. |
 | event `'teams-configured'` | `{ maxTeams, maxPlayersPerTeam }` |
-| event `'teams-configuration-refused'` | `{ maxTeams, maxPlayersPerTeam, reason: 'players-do-not-fit', playersThatDoNotFit }` |
 | event `'player-added-to-team'` | `{ player, team }` |
 | event `'player-removed-from-team'` | `{ player, team, reason }`: `'player-removed'` or `'moved'` |
 | event `'controller-refused'` | `{ controller, reason: 'no-team-has-room' }`: a press would have added a player and every team is full |
@@ -263,7 +270,7 @@ controller-core 0.12, the UI kit 0.9 and the lab's own apps follow the model (la
 | A player has slots and no state | `mgr.players`, `player.playerControllerSlots`, `mgr.addPlayer`, `mgr.removePlayer`. A player can have no slot, or more than one. |
 | Two timers | `controllerUnavailableAfterMs` (4000) and `unbindPlayerControllerSlotAfterUnavailableMs` (`0`, a duration or `Infinity`), for both `stopped-reporting` and `disconnected`. |
 | The game sets the limits | `maxPlayerControllerSlots`, `maxTeams`, `maxPlayersPerTeam`. |
-| A team is an ordered group of players | `mgr.teams`, `team.players`, `player.team`, `movePlayerToTeam`. The placement rule, close the gap and "full → Available" are in core (`packages/core/test/team.test.js`). Roster rows carry `teamNumber` and `orderInTeam`. |
+| A team is an ordered group of players | `mgr.teams`, `team.players`, `player.team`, `movePlayerToTeam`. The placement rule, close the gap and "full → Available" are in core (`packages/core/test/team.test.js`). Roster rows carry `teamNumber`, `orderInTeam` and `withinLimits`. Lowering a limit at runtime keeps everyone (`configureTeams`, `withinTeamLimit`, `withinPlayerLimit`). |
 | The game's words for places | Core has none. `<uf-team team>` renders a team's players in order and takes the game's words in `labels.places`; `<uf-controller-roster>` takes `labels.places` and `labels.teams`; `<uf-player-controller>` prints the game's word as `position` and the lab's `order`. |
 | Events carry `{ slot }` | `mgr.on(…)`: `'player-controller-slot-bound'` `{ slot }`, `'player-controller-slot-unbound'` `{ slot, reason }`. |
 | Apps | Energy Blade is 1 team of 4 and the multi overlay 1 team of 16. The player navigator is 1 team as large as its slot limit: its Captain / Stoker and Team Blue / Red are still its own positions, picked after joining, as in Tandemonium today. The three use only these names. Energy Blade's own players (`blade-players.js`) have the same shape. All three keep a slot for 30 s after its controller became Unavailable, then unbind it (`apps/overlay/src/js/slot-grace.js`). |

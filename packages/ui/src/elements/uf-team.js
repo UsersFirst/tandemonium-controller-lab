@@ -24,6 +24,12 @@
 //   teamEl.labels = { places: ['Captain', 'Stoker'], tones: ['captain', 'stoker'] };   // Tandemonium
 //   teamEl.describePlayer = (player, order) => ({ who: player.name, state: player.ready ? 'ready' : 'joined' });   // optional
 //
+// A team or player past the game's current limits (core's team.withinTeamLimit
+// / player.withinPlayerLimit are false after the game lowered a limit) gets
+// `data-beyond-limit` on its <uf-player-controller>, and `labels.beyondLimit`
+// as its line when the game gives one ('watching'). The kit says nothing by
+// default: whether such a player plays is the game's decision.
+//
 // Without `team` (the default) the box keeps the children the app rendered,
 // as before.
 //
@@ -36,7 +42,7 @@ import './uf-player-controller.js';   // the places it renders from a lab Team
 
 /**
  * A team as the kit reads it: controller-core's Team has these.
- * @typedef {{ players: any[] }} TeamLike
+ * @typedef {{ players: any[], withinTeamLimit?: boolean }} TeamLike
  */
 /**
  * The game's words for a team's places (the lab has none).
@@ -46,6 +52,7 @@ import './uf-player-controller.js';   // the places it renders from a lab Team
  * @property {string} [open]      the name line of an open place ('OPEN')
  * @property {string} [openHint]  authored HTML under an open place (may hold a <uf-controller-glyph>)
  * @property {string} [unavailable]  the controller line while the player's controller is Unavailable ('Unavailable')
+ * @property {string} [beyondLimit]  the line under a player past the game's current limits (its team past maxTeams, or its order past maxPlayersPerTeam): Tandemonium leaving Versus, 'watching'. None by default
  */
 /**
  * What one <uf-player-controller> shows (its props).
@@ -126,7 +133,7 @@ export class UfTeam extends UfElement {
    * @returns {TeamLike|null}
    */
   get team() { return this.#team; }
-  /** @param {TeamLike|null} v */
+  /** @param {TeamLike & { withinTeamLimit?: boolean } | null} v */
   set team(v) { this.#team = v && Array.isArray(v.players) ? v : null; this.requestUpdate(); this.#renderTeam(); }
 
   /** The game's words for the places (see TeamLabels). @returns {TeamLabels} */
@@ -143,7 +150,7 @@ export class UfTeam extends UfElement {
   /** @param {((player: any, order: number) => PlayerControllerView|null|undefined)|null} fn */
   set describePlayer(fn) { this.#describe = typeof fn === 'function' ? fn : null; this.#renderTeam(); }
 
-  /** The view of each place: the players in order, then the open places. @returns {(PlayerControllerView & { order: number })[]} */
+  /** The view of each place: the players in order, then the open places. @returns {(PlayerControllerView & { order: number, beyond: boolean })[]} */
   #views() {
     const team = this.#team;
     if (!team) return [];
@@ -151,15 +158,17 @@ export class UfTeam extends UfElement {
     const players = team.players;
     const n = Math.max(players.length, this.capacity || 0);
     const boxTone = this.tone === 'team-a' || this.tone === 'team-b' ? this.tone : 'captain';
-    /** @type {(PlayerControllerView & { order: number })[]} */ const out = [];
+    /** @type {(PlayerControllerView & { order: number, beyond: boolean })[]} */ const out = [];
     for (let order = 0; order < n; order++) {
       const tone = /** @type {PlayerControllerView['tone']} */ (L.tones && PLAYER_TONES.includes(L.tones[order]) ? L.tones[order] : boxTone);
       const position = L.places && typeof L.places[order] === 'string' ? L.places[order] : String(order + 1);
       if (order < players.length) {
         const p = players[order];
-        out.push({ position, tone, ...defaultView(p, L), ...(this.#describe ? this.#describe(p, order) || {} : {}), order });
+        // Past a lowered limit (worked out by core, never stored): the game's word, if it gave one.
+        const beyond = team.withinTeamLimit === false || (p && p.withinPlayerLimit === false);
+        out.push({ position, tone, ...defaultView(p, L), ...(beyond && L.beyondLimit ? { hint: L.beyondLimit } : {}), ...(this.#describe ? this.#describe(p, order) || {} : {}), order, beyond });
       } else {
-        out.push({ position, tone, who: L.open ?? 'OPEN', dev: '', hint: L.openHint || '', state: 'open', badge: '', order });
+        out.push({ position, tone, who: L.open ?? 'OPEN', dev: '', hint: L.openHint || '', state: 'open', badge: '', order, beyond: false });
       }
     }
     return out;
@@ -182,6 +191,8 @@ export class UfTeam extends UfElement {
         const val = /** @type {any} */ (v)[k];
         if (val !== undefined && val !== null) pc[k] = val;
       }
+      pc.toggleAttribute('data-beyond-limit', v.beyond);   // for page CSS (dim it)
+
       this.appendChild(pc);
     }
   }

@@ -85,6 +85,7 @@ import { personTag } from './uf-person.js';
  * @property {RosterPosition|null} [seat]  deprecated: the older name of `position`
  * @property {number|null} [teamNumber]  the slotted player's lab team, 1-based (core 0.12)
  * @property {number|null} [orderInTeam]  the slotted player's order in its team, 0 first (core 0.12)
+ * @property {boolean|null} [withinLimits]  false when the player is past the game's lowered team limits (core 0.12); shown only with labels.beyondLimit
  * @property {string} [glyphFamily]
  * @property {boolean} [swapAB]
  * @property {string} [connection]
@@ -105,11 +106,12 @@ import { personTag } from './uf-person.js';
  * @property {string} [takePosition]  set it when players pick a position after they join ('take a seat'): places are then counted by position
  * @property {string[]} [places]  the game's word for each order in a team (['Captain', 'Stoker']): a row's badge, from its `orderInTeam`
  * @property {string[]} [teams]  the game's word for each team (['Team blue', 'Team red']): the list line, from its `teamNumber`
+ * @property {string} [beyondLimit]  a chip for a row with `withinLimits: false` (Tandemonium after Versus: 'WATCHING'); none by default
  */
 
 const CONNECTION = { usb: 'USB', bluetooth: 'Bluetooth', puck: 'Puck', webhid: 'WebHID', gamepad: 'Gamepad', keyboard: 'Keys' };
 /** @type {Required<RosterLabels>} */
-const DEFAULT_LABELS = { slots: 'slots', slotted: 'SLOTTED', available: 'AVAILABLE', positioned: '', ready: 'READY', unavailable: 'Unavailable', takePosition: '', places: [], teams: [] };
+const DEFAULT_LABELS = { slots: 'slots', slotted: 'SLOTTED', available: 'AVAILABLE', positioned: '', ready: 'READY', unavailable: 'Unavailable', takePosition: '', places: [], teams: [], beyondLimit: '' };
 /** Labels that are lists of words; the rest are strings. */
 const LIST_LABELS = new Set(['places', 'teams']);
 /**
@@ -118,7 +120,7 @@ const LIST_LABELS = new Set(['places', 'teams']);
  * position, and the list keeps 0.6's JOINED + SEATED chips.
  * @type {Required<RosterLabels>}
  */
-const OLDER_LABELS = { slots: 'seats', slotted: 'JOINED', available: 'CONNECTED', positioned: 'SEATED', ready: 'READY', unavailable: 'Unavailable', takePosition: 'take a seat', places: [], teams: [] };
+const OLDER_LABELS = { slots: 'seats', slotted: 'JOINED', available: 'CONNECTED', positioned: 'SEATED', ready: 'READY', unavailable: 'Unavailable', takePosition: 'take a seat', places: [], teams: [], beyondLimit: '' };
 
 /** Rows in the older shape only: some carry `state`, none a boolean `slotted`. @param {RosterRow[]} rows */
 const olderShape = (rows) => rows.some((r) => !!r.state) && !rows.some((r) => typeof r.slotted === 'boolean');
@@ -222,7 +224,7 @@ export class UfControllerRoster extends UfElement {
   set rows(v) {
     this.#rows = Array.isArray(v) ? v : [];
     if (this.#rows.length) this.#older = olderShape(this.#rows);
-    const sig = (this.#older ? 'older~' : '') + this.#rows.map((r) => [r.key, r.shortName || r.name, slottedOf(r), r.available !== false, hasPosition(r), readyOf(r), r.player, r.teamNumber, r.orderInTeam, positionOf(r)?.label, positionOf(r)?.tone, positionOf(r)?.team, positionOf(r)?.role, r.glyphFamily, r.swapAB, r.connection, r.detail, r.person && [r.person.name, r.person.pic, r.person.source].join(',')].join('|')).join('~');
+    const sig = (this.#older ? 'older~' : '') + this.#rows.map((r) => [r.key, r.shortName || r.name, slottedOf(r), r.available !== false, hasPosition(r), readyOf(r), r.player, r.teamNumber, r.orderInTeam, r.withinLimits, positionOf(r)?.label, positionOf(r)?.tone, positionOf(r)?.team, positionOf(r)?.role, r.glyphFamily, r.swapAB, r.connection, r.detail, r.person && [r.person.name, r.person.pic, r.person.source].join(',')].join('|')).join('~');
     if (sig !== this.#sig) { this.#sig = sig; this.requestUpdate(); }
     else this.#patchDots();
   }
@@ -308,7 +310,7 @@ export class UfControllerRoster extends UfElement {
       if (this.#placed(r)) {
         const who = r.person ? personTag(r.person, 'sm') + `<em>${name}</em>` : name;
         return `<span class="ucr-chip${r.available === false ? ' ucr-unavailable' : ''}" data-tone="${positionTone(r)}"><span class="ucr-badge">${esc(positionBadge(r, L))}</span>${who}` +
-          (r.available === false ? `<em class="ucr-off">${esc(L.unavailable)}</em>` : (readyOf(r) ? `<em>${esc(L.ready.toLowerCase())}</em>` : '')) + `</span>`;
+          (r.available === false ? `<em class="ucr-off">${esc(L.unavailable)}</em>` : (r.withinLimits === false && L.beyondLimit ? `<em>${esc(L.beyondLimit.toLowerCase())}</em>` : readyOf(r) ? `<em>${esc(L.ready.toLowerCase())}</em>` : '')) + `</span>`;
       }
       const glyph = `<uf-controller-glyph size="sm" button="confirm" family="${esc(r.glyphFamily || 'generic')}"${r.swapAB ? ' swap' : ''}></uf-controller-glyph>`;
       // Slotted with no position yet (only with labels.takePosition): it picks a place next.
@@ -334,6 +336,7 @@ export class UfControllerRoster extends UfElement {
           : (L.positioned && hasPosition(r) ? `<uf-chip tone="neutral">${esc(L.positioned)}</uf-chip>` : `<uf-chip tone="warn">${esc(L.slotted)}</uf-chip>`)];
         if (readyOf(r)) tags.push(`<uf-chip tone="accent">${esc(L.ready)}</uf-chip>`);
       }
+      if (slotted && r.withinLimits === false && L.beyondLimit) tags.push(`<uf-chip tone="neutral">${esc(L.beyondLimit)}</uf-chip>`);
       if (slotted && r.available === false) tags.push(`<uf-chip tone="danger">${esc(L.unavailable.toUpperCase())}</uf-chip>`);
       const team = slotted && !hasPosition(r) ? teamWord(r, L) : '';
       const place = hasPosition(r) ? `${positionBadge(r, L)} · `

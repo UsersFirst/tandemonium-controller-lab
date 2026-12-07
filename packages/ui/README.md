@@ -48,7 +48,8 @@ Typed, build-free Web Components and design tokens shared by Tandemonium and the
   ```
 - **`<uf-player-controller order="…">`**: the player's order in its lab team (0 first, `-1` when not said). `position` stays the game's word for it.
 - **`<uf-controller-roster>`** reads `teamNumber` and `orderInTeam` on a row (core 0.12 sends them on slot rows). The labels `places` and `teams` (lists of words) name them: the badge shows `places[orderInTeam]`, the list line `teams[teamNumber - 1] · places[orderInTeam]`. A row's own `position` still wins. With neither label set nothing changes. `positioned` and `takePosition` are unchanged: they are for a game that keeps positions of its own, picked after joining (Tandemonium's seats today).
-- **`roster.labels`** now also returns `places: []` and `teams: []`.
+- **Past a lowered limit** (core's `team.withinTeamLimit` / `player.withinPlayerLimit` false): `<uf-team>` marks the player's element `data-beyond-limit` and shows `labels.beyondLimit` as its line when the game gives one (Tandemonium: 'watching'); the roster adds a `labels.beyondLimit` chip for a row with `withinLimits: false`. Nothing shows by default.
+- **`roster.labels`** now also returns `places: []`, `teams: []` and `beyondLimit: ''`.
 
 0.8 brings the kit to the model of [`docs/CONTROLLERS-AND-PLAYERS.md`](../../docs/CONTROLLERS-AND-PLAYERS.md) (lab #176): a controller is Available or Unavailable, a PlayerControllerSlot exists from bind to unbind, a player has no state, and a position belongs to the game.
 

@@ -252,6 +252,15 @@ test('uf-team from a lab Team: its players in order, then open places; the game 
     out.unchangedKept = team.playerControllers()[0] === again;
     team.describePlayer = (p, order) => ({ who: `#${order} ${p.id}`, badge: '' }); await raf();
     out.described = view();
+    // Past the game's lowered limits: data-beyond-limit, and the game's word when given.
+    const carl = { id: 'P4', number: 4, playerControllerSlots: [], withinPlayerLimit: false };
+    team.describePlayer = null;
+    team.team = { players: [bob, carl], withinTeamLimit: true }; await raf();
+    out.beyondPlain = team.playerControllers().map((e) => [e.hasAttribute('data-beyond-limit'), e.hint]);
+    team.labels = { ...team.labels, beyondLimit: 'watching' }; await raf();
+    out.beyondNamed = team.playerControllers().map((e) => [e.hasAttribute('data-beyond-limit'), e.hint]);
+    team.team = { players: [bob], withinTeamLimit: false }; await raf();
+    out.teamBeyond = team.playerControllers().slice(0, 1).map((e) => [e.hasAttribute('data-beyond-limit'), e.hint]);
     team.team = null; await raf();
     out.cleared = team.playerControllers().length;
     out.titleAfter = team.querySelector(':scope > .uf-team__title')?.textContent;
@@ -278,6 +287,9 @@ test('uf-team from a lab Team: its players in order, then open places; the game 
   assert.equal(r.replaced, true);
   assert.equal(r.unchangedKept, true, 'the same team again does not re-render');
   assert.equal(r.described[0], 'uf-player-controller|0|Captain|#0 P3|Unavailable|ready|captain|');
+  assert.deepEqual(r.beyondPlain.slice(0, 2), [[false, ''], [true, '']], 'no label: only the attribute');
+  assert.deepEqual(r.beyondNamed.slice(0, 2), [[false, ''], [true, 'watching']]);
+  assert.deepEqual(r.teamBeyond, [[true, 'watching']], 'a team past maxTeams: all its players');
   assert.equal(r.cleared, 0, 'team = null removes the places it rendered');
   assert.equal(r.titleAfter, 'Team blue');
 });
@@ -541,7 +553,7 @@ test('uf-controller-roster: labels are the game\'s words; takePosition counts pl
     out.reset = el.querySelector('.ucr-head span')?.textContent;
     el.remove(); return out;
   });
-  assert.deepEqual(r.defaults, { slots: 'slots', slotted: 'SLOTTED', available: 'AVAILABLE', positioned: '', ready: 'READY', unavailable: 'Unavailable', takePosition: '', places: [], teams: [] });
+  assert.deepEqual(r.defaults, { slots: 'slots', slotted: 'SLOTTED', available: 'AVAILABLE', positioned: '', ready: 'READY', unavailable: 'Unavailable', takePosition: '', places: [], teams: [], beyondLimit: '' });
   assert.equal(r.slotHead, '2 of 2 slots taken');
   assert.deepEqual(r.slotChips, ['SLOTTED READY', 'SLOTTED', 'AVAILABLE']);
   assert.equal(r.seatHead, '1 of 2 seats taken', 'only the player with a position has taken a seat');
@@ -574,6 +586,10 @@ test('uf-controller-roster: rows with a lab team and order; labels.places and la
     // A game's own position still wins over the team words.
     el.rows = [{ key: 'a', name: 'DualSense', shortName: 'DualSense', available: true, slotted: true, player: 1, teamNumber: 1, orderInTeam: 0, position: { label: 'Gunner', tone: 'team-b' } }];
     await raf(); out.positionWins = lines();
+    el.rows = [{ key: 'z', name: 'Xbox', shortName: 'Xbox', available: true, slotted: true, player: 2, teamNumber: 2, orderInTeam: 0, withinLimits: false }];
+    await raf(); out.beyondPlain = Array.from(el.querySelectorAll('uf-chip')).map((c) => c.textContent.trim());
+    el.labels = { places: ['Captain', 'Stoker'], beyondLimit: 'WATCHING' }; await raf();
+    out.beyondNamed = Array.from(el.querySelectorAll('uf-chip')).map((c) => c.textContent.trim());
     el.remove(); return out;
   });
   assert.deepEqual(r.plainLines, ['P1', 'P2', 'P3'], 'no labels: as before');
@@ -582,6 +598,8 @@ test('uf-controller-roster: rows with a lab team and order; labels.places and la
   assert.equal(r.head, '3 of 4 slots taken');
   assert.deepEqual(r.namedLines, ['Team blue · Captain', 'Team red · Captain', 'Team blue · Stoker']);
   assert.deepEqual(r.positionWins, ['Gunner']);
+  assert.deepEqual(r.beyondPlain, ['SLOTTED'], 'past a lowered limit: nothing by default');
+  assert.deepEqual(r.beyondNamed, ['SLOTTED', 'WATCHING']);
 });
 
 test('uf-controller-roster: a slotted row whose controller is Unavailable says so; the empty list says connect', skip, async () => {

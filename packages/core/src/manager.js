@@ -502,6 +502,19 @@ export class Player {
   get team() { return this._team; }
 
   /**
+   * Is this player's order in its team within `maxPlayersPerTeam`? Worked
+   * out from its order and the current limit, never stored: after the game
+   * lowers `maxPlayersPerTeam` the players past it stay, after the others, in
+   * order. False with no team. Its team may itself be past `maxTeams`
+   * (`player.team.withinTeamLimit`). Whether it plays is the game's decision.
+   * @returns {boolean}
+   */
+  get withinPlayerLimit() {
+    const t = this._team;
+    return !!t && t._players.indexOf(this) < t._mgr.maxPlayersPerTeam;
+  }
+
+  /**
    * @deprecated The older name, removed in step 8 of lab #176 (0.10). A player has no state; ask its slots.
    * Read from the model: 'left' once the manager removed the player,
    * 'joined' while one of its slots holds an Available controller, else
@@ -530,7 +543,7 @@ export class Team {
     Object.defineProperty(this, '_players', { value: [], writable: true });
     /** @type {string} 'T1', 'T2', … */
     this.id = `T${number}`;
-    /** @type {number} 1-based, its place in `mgr.teams` */
+    /** @type {number} 1-based; `mgr.teams` lists teams by number */
     this.number = number;
   }
 
@@ -542,7 +555,19 @@ export class Team {
    * (or more, after the limit was lowered), or it is past `maxTeams`.
    */
   get full() {
-    return this._players.length >= this._mgr.maxPlayersPerTeam || this.number > this._mgr.maxTeams;
+    return this._players.length >= this._mgr.maxPlayersPerTeam || !this.withinTeamLimit;
+  }
+
+  /**
+   * Is this team within `maxTeams`? Worked out from its number and the
+   * current limit, never stored: after the game lowers `maxTeams` a team past
+   * it keeps its players (limits govern joining, never removal) and takes no
+   * new ones; raising the limit again brings it back. Whether its players play
+   * is the game's decision.
+   * @returns {boolean}
+   */
+  get withinTeamLimit() {
+    return this.number <= this._mgr.maxTeams;
   }
 }
 
@@ -1113,7 +1138,6 @@ export class ControllerManager {
    *   'player-added-to-team'             { player, team }
    *   'player-removed-from-team'         { player, team, reason }  reason 'player-removed' | 'moved'
    *   'teams-configured'                 { maxTeams, maxPlayersPerTeam }
-   *   'teams-configuration-refused'      { maxTeams, maxPlayersPerTeam, reason, playersThatDoNotFit }
    *   'controller-refused'               { controller, reason }    reason 'no-team-has-room': a press
    *                                      would have made a player and every team is full; the
    *                                      controller stays Available (at most once a second per controller)
@@ -1216,68 +1240,55 @@ export class ControllerManager {
   // ── Teams ──
 
   /**
-   * The teams, in order: `maxTeams` of them, each with its `players` in order.
-   * They exist as configured: a team with no players is still listed.
+   * The teams, in order: `maxTeams` of them, each with its `players` in order,
+   * then any team past `maxTeams` that still has players (after the game
+   * lowered the limit). A team with no players within the limit is listed.
    * @returns {Team[]}
    */
   get teams() { return this._teams.slice(); }
 
   /**
-   * Setting: how many teams there are (default 2). Setting it is
-   * `configureTeams({ maxTeams })`: raising it makes the new teams, empty, at
-   * once; lowering it is refused (the value stays, with a console warning and
-   * 'teams-configuration-refused') while a player is in a team that would go.
+   * Setting: how many teams new players can join (default 2). The same as
+   * `configureTeams({ maxTeams })`.
    */
   get maxTeams() { return this._maxTeams; }
-  set maxTeams(n) { this._warnIfRefused(this.configureTeams({ maxTeams: n })); }
+  set maxTeams(n) { this.configureTeams({ maxTeams: n }); }
 
   /**
    * Setting: how many players each team holds (default 2). The lab counts
-   * players, not slots: a player with two controllers takes one place.
-   * Setting it is `configureTeams({ maxPlayersPerTeam })`: lowering it is
-   * refused while a team holds more players than the new size.
+   * players, not slots: a player with two controllers takes one place. The
+   * same as `configureTeams({ maxPlayersPerTeam })`.
    */
   get maxPlayersPerTeam() { return this._maxPlayersPerTeam; }
-  set maxPlayersPerTeam(n) { this._warnIfRefused(this.configureTeams({ maxPlayersPerTeam: n })); }
+  set maxPlayersPerTeam(n) { this.configureTeams({ maxPlayersPerTeam: n }); }
 
   /**
    * Change the teams while the game runs (Tandemonium: 1 × 2 in its menus,
    * 2 × 2 for Versus, back to 1 × 2 after). Either value may be left out.
    *
-   * Growing always works: every player stays in its team at its order, and
-   * new teams appear empty. Shrinking works when every player still fits:
-   * teams past the new count are empty, and no team holds more players than
-   * the new size. Otherwise NOTHING changes: the result lists the players that
-   * would not fit, and the manager sends 'teams-configuration-refused'. The
-   * lab never moves or removes a player to make a configuration fit; the game
-   * does that (movePlayerToTeam, removePlayer) and calls again.
+   * **Limits govern joining, never removal** (the owner's rule). Raising a
+   * limit makes the new teams, empty, at once. Lowering one never unbinds,
+   * removes or moves anyone: a team past `maxTeams` keeps its players and
+   * their slots, listed after the teams within the limit; players past
+   * `maxPlayersPerTeam` stay in their team after the others, in order. Such a
+   * team or player is "past the limit" only by its place against the current
+   * limits (`team.withinTeamLimit`, `player.withinPlayerLimit`); whether it
+   * plays is the game's decision (Tandemonium leaving Versus: team 2 watches).
+   * New players join only teams within the limits, and a team at or over the
+   * size takes none. A team past `maxTeams` that empties goes away; raising
+   * the limit again brings a team that kept its players back within it, with
+   * the same players in the same order.
    *
    * @param {{ maxTeams?: number, maxPlayersPerTeam?: number }} [config]
-   * @returns {{ configured: boolean, reason: null | 'players-do-not-fit', playersThatDoNotFit: Player[] }}
    */
   configureTeams({ maxTeams, maxPlayersPerTeam } = {}) {
     const teams = teamLimit(maxTeams, this._maxTeams);
     const size = teamLimit(maxPlayersPerTeam, this._maxPlayersPerTeam);
-    const playersThatDoNotFit = [];
-    this._teams.forEach((team, i) => team._players.forEach((p, order) => {
-      if (i >= teams || order >= size) playersThatDoNotFit.push(p);
-    }));
-    if (playersThatDoNotFit.length) {
-      const result = { configured: false, reason: /** @type {'players-do-not-fit'} */ ('players-do-not-fit'), playersThatDoNotFit };
-      this._emitEvent('teams-configuration-refused', { maxTeams: teams, maxPlayersPerTeam: size, reason: result.reason, playersThatDoNotFit: playersThatDoNotFit.slice() });
-      return result;
-    }
     const changed = teams !== this._maxTeams || size !== this._maxPlayersPerTeam;
     this._maxTeams = teams;
     this._maxPlayersPerTeam = size;
     this._syncTeams();
     if (changed) this._emitEvent('teams-configured', { maxTeams: teams, maxPlayersPerTeam: size });
-    return { configured: true, reason: null, playersThatDoNotFit: [] };
-  }
-
-  /** A setter has no return value: say so when the change was refused. */
-  _warnIfRefused(result) {
-    if (!result.configured) console.warn(`[manager] team configuration refused: ${result.playersThatDoNotFit.length} player(s) would not fit (${result.playersThatDoNotFit.map((p) => p.id).join(', ')}); move or remove them first, or call configureTeams() to read the result`);
   }
 
   /**
@@ -1318,11 +1329,16 @@ export class ControllerManager {
     return team && this._teams.includes(team) ? team : null;
   }
 
-  /** Make teams up to maxTeams; drop the trailing empty ones past it (configureTeams has made sure they are empty). */
+  /**
+   * A team for every number up to maxTeams (a team past the limit that kept
+   * its players is that team again); a team past maxTeams with no players
+   * goes away. Teams are kept in number order.
+   */
   _syncTeams() {
     const want = Number.isFinite(this._maxTeams) ? this._maxTeams : Math.max(this._teams.length, 1);
-    while (this._teams.length < want) this._teams.push(new Team(this, this._teams.length + 1));
-    while (this._teams.length > want && !this._teams[this._teams.length - 1]._players.length) this._teams.pop();
+    const kept = this._teams.filter((t) => t.number <= want || t._players.length);
+    for (let n = 1; n <= want; n++) if (!kept.some((t) => t.number === n)) kept.push(new Team(this, n));
+    this._teams = kept.sort((a, b) => a.number - b.number);
   }
 
   /** @param {Player} player @param {Team} team @param {number} [order] */
@@ -3185,6 +3201,7 @@ export class ControllerManager {
         state: 'joined', available: controller ? controller.available : s.connected, slotted: true, player: null, seat: null,
         teamNumber: s._pcs && s._pcs.player.team ? s._pcs.player.team.number : null,
         orderInTeam: s._pcs && s._pcs.player.team ? s._pcs.player.team._players.indexOf(s._pcs.player) : null,
+        withinLimits: s._pcs && s._pcs.player.team ? s._pcs.player.team.withinTeamLimit && s._pcs.player.withinPlayerLimit : null,
         name: id.name, shortName: id.shortName, glyphFamily: id.glyphFamily, swapAB: id.swapAB,
         connection: connectionOf({ driver: s.driver, device: dev }),
         vendorId: dev ? dev.vendorId : (ControllerRegistry.parseGamepadVendorProduct(s.controllerLabel)?.vendorId ?? null),
@@ -3291,6 +3308,7 @@ export class ControllerManager {
  * @property {RosterSeat|null} seat
  * @property {number|null} [teamNumber]  slot rows: the number of the player's team (1-based), or null
  * @property {number|null} [orderInTeam]  slot rows: the player's order in its team (0 first), or null. A game maps it to its own words.
+ * @property {boolean|null} [withinLimits]  slot rows: the player's team is within maxTeams and its order within maxPlayersPerTeam (false after the game lowered a limit), or null with no team
  * @property {string} name
  * @property {string} shortName
  * @property {import('./device-identity.js').GlyphFamily} glyphFamily
