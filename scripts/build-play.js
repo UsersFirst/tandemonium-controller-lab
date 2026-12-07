@@ -22,7 +22,13 @@ const PUBLISHED = [
   ['web/brand/housetandem-controller.svg', 'brand/housetandem-controller.svg'],
   // The QR on the TV (MIT; the UI kit's vendored copy).
   ['packages/ui/src/third_party/qrcode-generator.js', 'vendor/qrcode-generator.js'],
+  // House Tandem analytics: the shared loader and the pinned PostHog SDK (play/site/js/ht-config.js
+  // is the hub's own config).
+  ['web/js/ht-analytics.js', 'js/ht-analytics.js'],
+  ['web/js/vendor/posthog-array.js', 'js/vendor/posthog-array.js'],
 ];
+// The first-party PostHog proxy every House Tandem site sends its events through.
+const ANALYTICS = 'https://e.housetandem.com';
 // The phone-pad relay the hub and its phones connect to (play/site/handoff.js PAD_RELAY).
 const PAD_RELAY = 'wss://tandemonium-remote.housetandem.com';
 const NEVER = /^(\..*|.*\.map|.*\.test\.[cm]?js|package(-lock)?\.json)$/i;
@@ -41,7 +47,8 @@ function copyTree(from, to) {
   }
 }
 
-// The hub loads only its own files and talks only to the phone-pad relay. Games open as
+// The hub loads only its own files and talks only to the phone-pad relay and the analytics
+// proxy. Games open as
 // top-level pages, never in a frame.
 function headersFile(env) {
   const lines = [
@@ -51,7 +58,7 @@ function headersFile(env) {
     '  X-Frame-Options: DENY',
     '  Referrer-Policy: strict-origin-when-cross-origin',
     '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()',
-    `  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' ${PAD_RELAY}; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
+    `  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' ${PAD_RELAY} ${ANALYTICS}; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
   ];
   if (env !== 'production') lines.push('  X-Robots-Tag: noindex, nofollow');
   return lines.join('\n') + '\n';

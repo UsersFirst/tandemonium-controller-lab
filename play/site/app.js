@@ -4,6 +4,16 @@ import { HubHost, loadRoom, COLORS } from './hub-net.js';
 import { takeHandoff, withHandoff } from './handoff.js';
 import qrcode from './vendor/qrcode-generator.js';
 
+// House Tandem analytics (js/ht-analytics.js): counts only, never room codes or keys.
+const track = (name, props = {}) => window.HT?.track(`play_hub_${name}`, props);
+const inputsSeen = new Set();
+/** The first time each kind of input moves the hub on this page. */
+function noteInput(input) {
+  if (inputsSeen.has(input)) return;
+  inputsSeen.add(input);
+  track('input', { input });
+}
+
 const grid = document.getElementById('games');
 const ui = {
   phones: document.getElementById('phones'),
@@ -36,7 +46,7 @@ for (const g of GAMES) {
     s.textContent = p;
     plays.appendChild(s);
   }
-  a.addEventListener('click', (e) => { e.preventDefault(); openGame(g); });
+  a.addEventListener('click', (e) => { e.preventDefault(); noteInput('pointer'); openGame(g, 'pointer'); });
   a.addEventListener('focus', () => tellPhonesFocus());
   grid.appendChild(a);
 }
@@ -49,10 +59,11 @@ const rects = () => tiles.map((t) => {
   return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height };
 });
 
-function act(action) {
+function act(action, input) {
   if (!tiles.length) return;
+  noteInput(input);
   if (!tiles.includes(document.activeElement)) { tiles[0].focus(); return; }
-  if (action === 'ok') { openGame(focusedGame()); return; }
+  if (action === 'ok') { openGame(focusedGame(), input); return; }
   if (action === 'back') return; // the hub is the top level: nothing to go back to
   const to = nextTile(rects(), current(), action);
   tiles[to].focus();
@@ -63,7 +74,7 @@ addEventListener('keydown', (e) => {
   const action = keyAction(e.key);
   if (!action) return;
   e.preventDefault();
-  act(action);
+  act(action, 'keyboard');
 });
 
 // Gamepads: poll only while one is connected.
@@ -75,7 +86,7 @@ function poll() {
   for (const pad of pads) {
     const r = padActions(pad, held.get(pad.index) || new Set());
     held.set(pad.index, r.held);
-    r.pressed.forEach(act);
+    r.pressed.forEach((a) => act(a, 'gamepad'));
   }
   requestAnimationFrame(poll);
 }
@@ -85,12 +96,21 @@ addEventListener('gamepadconnected', () => {
 
 // ── Phones as controllers ──
 // A room on the phone-pad relay for this tab (kept across a reload, or handed back by a game).
-const room = loadRoom(takeHandoff());
+const handedBack = takeHandoff();
+const room = loadRoom(handedBack);
 let opening = false;
+let phonesBefore = new Set();
 
 const host = new HubHost(room, {
-  onPhones: (list) => { renderPhones(list); for (const n of list) helloPhone(n); },
-  onNav: (n, a) => { if (!opening) act(a); },
+  onPhones: (list) => {
+    renderPhones(list);
+    for (const n of list) {
+      helloPhone(n);
+      if (!phonesBefore.has(n)) track('phone_joined', { phone: n, phones: list.length });
+    }
+    phonesBefore = new Set(list);
+  },
+  onNav: (n, a) => { if (!opening) act(a, 'phone'); },
   onStatus: (s) => { ui.state.textContent = s === 'open' ? '' : s === 'retrying' ? 'Reconnecting…' : 'Connecting…'; },
 });
 
@@ -123,26 +143,49 @@ function renderQr() {
 }
 
 /** Open a game on this screen; phones follow if the game takes the hand-off. */
-function openGame(g) {
+function openGame(g, input) {
   if (!g || opening) return;
   opening = true;
   const phones = host.connected();
-  host.send(0, { type: 'opening', name: g.name, handoff: !!g.handoff && phones.length > 0 });
+  const handoff = !!g.handoff && phones.length > 0;
+  track('game_open', { game_id: g.id, input: input || null, phones: phones.length, handoff });
+  host.send(0, { type: 'opening', name: g.name, handoff });
   const go = () => {
     host.close();
-    location.href = g.handoff && phones.length ? withHandoff(g.url, room) : g.url;
+    location.href = handoff ? withHandoff(g.url, room) : g.url;
   };
-  // Let the 'opening' message leave before the socket closes.
-  if (phones.length) setTimeout(go, 150); else go();
+  // Let the 'opening' message (and the analytics event) leave before the page goes.
+  setTimeout(go, phones.length || window.HT ? 150 : 0);
 }
 
 // Back from a game (browser Back restores this page from the cache): take the room again.
 addEventListener('pageshow', (e) => {
-  if (e.persisted) { opening = false; host.connect(); }
+  if (e.persisted) { opening = false; host.connect(); track('return', { from: 'back' }); }
 });
 
 renderQr();
 host.connect();
+if (handedBack) track('return', { from: 'game' });
+wireOptOut();
+
+// Opt-out is per site (localStorage), so housetandem.com's switch can't reach this page.
+function wireOptOut() {
+  const btn = document.getElementById('ht-optout');
+  const status = document.getElementById('ht-optout-status');
+  if (!window.HT || !btn) return;
+  if (navigator.globalPrivacyControl === true) {
+    status.textContent = "Your browser's Global Privacy Control signal keeps analytics off.";
+    return;
+  }
+  const show = () => {
+    const off = window.HT.isOptedOut();
+    btn.textContent = off ? 'Turn analytics back on' : 'Turn off analytics';
+    status.textContent = off ? 'Analytics are off in this browser.' : '';
+  };
+  btn.hidden = false;
+  btn.onclick = () => { if (window.HT.isOptedOut()) window.HT.optIn(); else window.HT.optOut(); show(); };
+  show();
+}
 
 // Start with the first game focused, so a remote or pad works without a click.
 tiles[0]?.focus({ preventScroll: true });

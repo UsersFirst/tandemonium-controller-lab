@@ -75,12 +75,12 @@ main { flex: 1; }
 
 .art {
   display: grid; place-items: center;
-  aspect-ratio: 16 / 8;
+  aspect-ratio: 16 / 9;
   background:
     radial-gradient(circle at 30% 25%, hsl(var(--hue) 80% 62% / 0.85), transparent 60%),
     linear-gradient(135deg, hsl(var(--hue) 60% 30%), hsl(calc(var(--hue) + 40) 55% 18%));
 }
-.glyph { font-size: 4rem; line-height: 1; color: #fff; text-shadow: 0 0.2rem 1rem rgba(0, 0, 0, 0.4); }
+.glyph { font-size: clamp(5.5rem, 8vw, 8.5rem); line-height: 1; color: #fff; text-shadow: 0 0.2rem 1rem rgba(0, 0, 0, 0.4); }
 
 .body { display: flex; flex-direction: column; gap: 0.45rem; padding: 1rem 1.1rem 1.2rem; }
 .name { font-size: 1.35rem; font-weight: 700; }
@@ -100,6 +100,11 @@ footer { margin-top: 2.4rem; text-align: center; color: #6b7280; font-size: 0.85
   font-size: 0.8em; line-height: 1.5; color: var(--ink);
 }
 footer a { color: #8aa; }
+#ht-optout {
+  font: inherit; font-size: 0.8rem; color: #8aa; cursor: pointer;
+  background: none; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 999px; padding: 0.15rem 0.7rem;
+}
+#ht-optout-status { font-size: 0.8rem; }
 .build-stamp { color: #565d6b; font-size: 0.7rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .build-stamp a { color: inherit; text-decoration: none; }
 

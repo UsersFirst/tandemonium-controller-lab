@@ -39,9 +39,13 @@
       · <span class="k">OK</span> or <span class="k">A</span> to play · or scan the QR and use your phone
     </p>
     <p class="links"><a href="https://housetandem.com/">housetandem.com</a> · <a href="https://housetandem.com/privacy">Privacy</a></p>
+    <p class="optout"><button type="button" id="ht-optout" hidden>Turn off analytics</button> <span id="ht-optout-status"></span></p>
     <p class="build-stamp"><span id="build-version">local build</span></p>
   </footer>
 
+  <!-- House Tandem analytics: cookieless PostHog via e.housetandem.com (see housetandem.com/privacy). -->
+  <script src="js/ht-config.js"></script>
+  <script src="js/ht-analytics.js"></script>
   <script type="module" src="app.js"></script>
 </body>
 </html>

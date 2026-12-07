@@ -1,5 +1,5 @@
 // The games the hub lists, in the order they appear. Tandemonium and SandHands are left out
-// on purpose (Pete, 2026-12-07): they have their own front doors. Carnival Wheel is out for now.
+// on purpose (Pete, 2026-12-07): they have their own front doors. Carnival Wheel and Timber Tandem are out for now.
 //
 // url     where the game starts today
 // blurb   one line, from the game's own page description where it has one
@@ -34,16 +34,6 @@ export const GAMES = [
     plays: ['Phone as controller', 'Discord'],
     hue: 45,
     glyph: '◉',
-  },
-  {
-    id: 'timber',
-    name: 'Timber Tandem',
-    url: 'https://timber.housetandem.com/',
-    handoff: true,
-    blurb: 'Two geese, one crosscut saw. Keep your temper.',
-    plays: ['Phone as controller', '2 players'],
-    hue: 120,
-    glyph: '⟋',
   },
   {
     id: 'blade',

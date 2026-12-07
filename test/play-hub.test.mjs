@@ -22,7 +22,8 @@ test('the build publishes the hub, its icons and headers, nothing else', () => {
   const { files } = build({ out: temp() });
   assert.deepEqual(files, [
     '_headers', 'app.js', 'brand/apple-touch-icon.png', 'brand/favicon-64.png', 'brand/favicon.svg',
-    'brand/housetandem-controller.svg', 'games.js', 'handoff.js', 'hub-net.js', 'hub.css', 'index.html', 'nav.js',
+    'brand/housetandem-controller.svg', 'games.js', 'handoff.js', 'hub-net.js', 'hub.css', 'index.html',
+    'js/ht-analytics.js', 'js/ht-config.js', 'js/vendor/posthog-array.js', 'nav.js',
     'phone.css', 'phone.html', 'phone.js', 'vendor/qrcode-generator.js',
   ]);
 });
@@ -40,21 +41,21 @@ test('the build stamps the commit', () => {
   assert.match(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), /PR #7 &middot; .*v\.abcdef1/);
 });
 
-test('the security policy lets the hub reach only itself and the phone-pad relay', () => {
+test('the security policy lets the hub reach only itself, the phone-pad relay and the analytics proxy', () => {
   const { out } = build({ out: temp() });
   const h = fs.readFileSync(path.join(out, '_headers'), 'utf8');
-  assert.match(h, /connect-src 'self' wss:\/\/tandemonium-remote\.housetandem\.com;/);
+  assert.match(h, /connect-src 'self' wss:\/\/tandemonium-remote\.housetandem\.com https:\/\/e\.housetandem\.com;/);
   assert.match(h, /script-src 'self';/);
 });
 
-test('the hub lists its games and leaves out Tandemonium, SandHands and Carnival Wheel', () => {
+test('the hub lists its games and leaves out Tandemonium, SandHands, Carnival Wheel and Timber Tandem', () => {
   const ids = GAMES.map((g) => g.id);
-  assert.deepEqual(ids, ['dice', 'roulette', 'coins', 'timber', 'blade', 'strudel']);
-  assert.deepEqual(GAMES.filter((g) => g.handoff).map((g) => g.id), ['timber', 'blade']);
+  assert.deepEqual(ids, ['dice', 'roulette', 'coins', 'blade', 'strudel']);
+  assert.deepEqual(GAMES.filter((g) => g.handoff).map((g) => g.id), ['blade']);
   assert.equal(new Set(ids).size, ids.length);
   for (const g of GAMES) {
     assert.match(g.url, /^https:\/\/[a-z]+\.housetandem\.com\//, g.id);
-    assert.doesNotMatch(g.url + g.name, /tandemonium\.housetandem|sandhands|wheel/i, g.id);
+    assert.doesNotMatch(g.url + g.name, /tandemonium\.housetandem|sandhands|wheel|timber/i, g.id);
     assert.ok(g.name && g.blurb && g.plays.length, g.id);
   }
 });
@@ -180,4 +181,21 @@ test('sendPhonesTo sends each phone its page, then closes the hub QR', async () 
   const keys = ws.sent.filter((m) => m.type === 'phone-controller-key');
   assert.deepEqual(keys.map((k) => k.phoneController), [1, 2, 3, 4]);
   assert.ok(keys.every((k) => /^[0-9a-f]{64}$/.test(k.qrKeyHash) && k.phoneControllerKeyHash === null));
+});
+
+test('analytics: the hub names itself and never sends a room key in an address', async () => {
+  const src = fs.readFileSync(new URL('../play/site/js/ht-config.js', import.meta.url), 'utf8');
+  const win = { location: { pathname: '/phone', origin: 'https://play.housetandem.com' } };
+  win.window = win;
+  new Function('window', 'location', 'URL', src)(win, win.location, URL);
+  const cfg = win.HT_ANALYTICS;
+  assert.equal(cfg.game, 'play-hub');
+  assert.equal(cfg.platform, 'phone');
+  const ev = cfg.options.before_send({ properties: {
+    $current_url: `https://play.housetandem.com/phone?code=ABC234#k=${'a'.repeat(32)}`,
+    $referrer: '$direct', game: 'play-hub',
+  } });
+  assert.equal(ev.properties.$current_url, 'https://play.housetandem.com/phone');
+  assert.equal(ev.properties.$referrer, '$direct');
+  assert.equal(ev.properties.game, 'play-hub');
 });

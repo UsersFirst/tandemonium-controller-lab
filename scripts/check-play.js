@@ -5,7 +5,8 @@ const base = (process.argv[2] || '').replace(/\/$/, '');
 const waitArg = process.argv.indexOf('--wait');
 const waitS = waitArg > 0 ? Number(process.argv[waitArg + 1]) || 0 : 0;
 const OK = ['/', '/app.js', '/games.js', '/nav.js', '/hub.css', '/brand/favicon.svg', '/brand/housetandem-controller.svg',
-  '/phone', '/phone.js', '/phone.css', '/hub-net.js', '/handoff.js', '/vendor/qrcode-generator.js'];
+  '/phone', '/phone.js', '/phone.css', '/hub-net.js', '/handoff.js', '/vendor/qrcode-generator.js',
+  '/js/ht-config.js', '/js/ht-analytics.js', '/js/vendor/posthog-array.js'];
 const GONE = ['/wrangler.jsonc', '/package.json', '/site/index.html', '/overlay/'];
 const HEADERS = ['x-content-type-options', 'x-frame-options', 'referrer-policy', 'strict-transport-security', 'content-security-policy'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
