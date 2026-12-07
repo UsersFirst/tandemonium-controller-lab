@@ -26,8 +26,10 @@
 //  slot is unbound and its player is removed.
 //  - With no controller and no phone, the page itself is the one player:
 //    mouse, touch or this phone's motion (below).
-//  With more than one player they stand in a row, seen from behind, and the
-//  targets come at all of them.
+//  With more than one player they stand in a row and the targets come at all
+//  of them. The team sees it in one shared first person view (every player's
+//  hilt and blade in it, in the players' order, each in its player's colour)
+//  or from behind the row; V switches.
 //
 // How the parts fit:
 //  - ControllerManager owns WebHID pooling, the driver and the per-controller
@@ -88,9 +90,12 @@ const RECENTER_HOLD_MS = 500;
 const SAMPLE_KEEP = 96;
 const TRAIL_LEN = 14;
 const ROW_SPACING = 1.5;          // metres between players standing side by side
+const FP_ROW_SPACING = 0.6;       // … and in the shared first person view, where they stand shoulder to shoulder so every blade is in sight
+const FP_ROW_MARGIN = 0.24;       // room kept outside the outer hilts in that view, metres
 const SPAWN_PER_PLAYER = 0.6;     // each extra player adds this much to the spawn rate
 
 const VIEWS = ['First person', 'Behind', 'Side'];
+const VIEW_FIRST = 0;
 const VIEW_BEHIND = 1;
 const MODES = [
   { id: 'free', name: 'Free swing' },
@@ -153,6 +158,9 @@ const pointerLatch = new TapLatch(14);   // CSS pixels
 const S = {
   view: 0,
   soloView: null,       // the view before more players joined
+  // Setting: the team's view, shared first person (default) or behind the row.
+  // Kept apart from the one-player view, which comes back when the team is one again.
+  coopView: localStorage.getItem('blade.coopView') === 'behind' ? VIEW_BEHIND : VIEW_FIRST,
   pip: false,
   // Setting: show the hilt in first person. Off = "blade only". The other views
   // always show it, because the figure is holding it.
@@ -243,9 +251,12 @@ scene.add(key);
 // A player's figure, hilt, blade and trail ("rig"), all in one group placed
 // at the player's spot in the row. Layers: the figure on MANNEQUIN_LAYER
 // (hidden in first person), the hilt's meshes on HILT_LAYER (first person can
-// hide them, "blade only"), the blade and trail on layer 0.
+// hide them, "blade only"), the blade and trail on layer 0. The player's
+// marker (a band on the hilt in the player's colour and a "P2" label by it) is
+// on MARKER_LAYER, which only the shared first person view of a team shows.
 const MANNEQUIN_LAYER = 1;
 const HILT_LAYER = 2;
+const MARKER_LAYER = 3;
 const limbMat = new THREE.MeshStandardMaterial({ color: 0x6b7385, roughness: 0.7 });
 const brass = new THREE.MeshStandardMaterial({ color: 0xb08a4a, metalness: 0.85, roughness: 0.35 });
 const wood = new THREE.MeshStandardMaterial({ color: 0x4a2c1c, roughness: 0.75 });
@@ -288,6 +299,21 @@ function makeRig() {
   along(new THREE.CylinderGeometry(0.024, 0.02, 0.05, 16), steel, 0.12, BLADE_R0);
   along(new THREE.TorusGeometry(0.026, 0.005, 6, 18).rotateX(Math.PI / 2), brass, BLADE_R0 - 0.004, BLADE_R0);
 
+  // The player's marker: colour bands on the hilt, and a label that stays upright beside it.
+  const markerMat = new THREE.MeshBasicMaterial({ color: COLORS[0].hex });
+  const bands = new THREE.Group();
+  hilt.add(bands);
+  for (const [z0, z1, r] of [[-0.012, 0.022, 0.0245], [0.046, 0.08, 0.0245], [0.125, 0.16, 0.027]]) {
+    const band = along(new THREE.CylinderGeometry(r, r, z1 - z0, 16), markerMat, z0, z1);
+    band.layers.set(MARKER_LAYER);
+    bands.add(band);
+  }
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({ color: COLORS[0].hex, depthTest: false, depthWrite: false, transparent: true }));
+  label.scale.set(0.1, 0.05, 1);
+  label.renderOrder = 5;
+  label.layers.set(MARKER_LAYER);
+  root.add(label);
+
   const bladeGroup = new THREE.Group();
   bladeGroup.position.z = -BLADE_R0;
   hilt.add(bladeGroup);
@@ -328,7 +354,7 @@ function makeRig() {
   trail.frustumCulled = false;
   root.add(trail);
 
-  return { root, upperArm, forearm, hand, hilt, bladeGroup, glow, halo, light, trailGeo, trailPos, trailCol, trailHist: [] };
+  return { root, upperArm, forearm, hand, hilt, bands, markerMat, label, bladeGroup, glow, halo, light, trailGeo, trailPos, trailCol, trailHist: [] };
 }
 const rigPool = [];
 function takeRig() {
@@ -338,6 +364,25 @@ function takeRig() {
   return rig;
 }
 function releaseRig(rig) { rig.root.visible = false; rigPool.push(rig); }
+
+/** The "P2" label textures, one per player number. White on dark; the sprite tints it with the player's colour. */
+const labelTextures = new Map();
+function labelTexture(number) {
+  let tex = labelTextures.get(number);
+  if (tex) return tex;
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(10, 12, 18, 0.85)';
+  g.beginPath(); g.roundRect(4, 4, 120, 56, 28); g.fill();
+  g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke();
+  g.fillStyle = '#fff'; g.font = '700 38px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(`P${number}`, 64, 34);
+  tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  labelTextures.set(number, tex);
+  return tex;
+}
 
 function placeLimb(mesh, a, b) {
   const mid = a.clone().add(b).multiplyScalar(0.5);
@@ -389,8 +434,35 @@ const FP_FOV = 68;
 const fpCam = new THREE.PerspectiveCamera(FP_FOV, 1, 0.02, 60);
 // Chest height, looking a little down: the hilt sits low and right of centre and
 // the whole blade runs into the frame. (Eye height puts the hand off-screen.)
-fpCam.position.set(0.04, 1.4, 0.3);
-fpCam.lookAt(0.08, 0.95, -4);
+const FP_EYE = new THREE.Vector3(0.04, 1.4, 0.3);
+const FP_LOOK = new THREE.Vector3(0.08, 0.95, -4);
+const FP_HILT_AHEAD = 0.62;       // how far ahead of the eye the hilts are, metres
+const FP_ROW_CENTRE = ELBOW.x + 0.05;
+const FP_HILT_Y = 1.03;           // the height of a hilt at rest, metres
+const FP_HILT_LOW = 0.62;         // where the hilts sit in the frame: this far from the middle to the bottom edge
+const FP_RISE = 0.1;              // the eye rises this much per metre stepped back
+const FP_LOOK_DOWN = Math.atan2(FP_EYE.y - FP_LOOK.y, FP_EYE.z - FP_LOOK.z);   // one player's gaze: a little down
+const FP_LOOK_UP_MAX = THREE.MathUtils.degToRad(12);
+/**
+ * One player: their own eyes. A team in shared first person: one camera at the
+ * middle of the row at the same height, stepped back just far enough that the
+ * outer hilts are in sight (a little on a wide screen, more on a narrow one),
+ * and tilted so the hilts stay low in the frame as they are for one player.
+ */
+function placeFpCam(n, aspect) {
+  if (n <= 1) { fpCam.position.copy(FP_EYE); fpCam.lookAt(FP_LOOK); return; }
+  const halfRow = (n - 1) / 2 * FP_ROW_SPACING + FP_ROW_MARGIN;
+  const tanHalfAcross = Math.tan(THREE.MathUtils.degToRad(fpCam.fov) / 2) * aspect;
+  const back = Math.max(0, halfRow / tanHalfAcross - FP_HILT_AHEAD);
+  // The hilts are in each player's right hand, each with its label on its right: centre the view on those, not the bodies.
+  const y = FP_EYE.y + back * FP_RISE, z = FP_EYE.z + back;
+  const hiltsBelow = Math.atan2(y - FP_HILT_Y, FP_HILT_AHEAD + back);
+  const wanted = Math.atan(FP_HILT_LOW * Math.tan(THREE.MathUtils.degToRad(fpCam.fov) / 2));
+  const down = THREE.MathUtils.clamp(hiltsBelow - wanted, -FP_LOOK_UP_MAX, FP_LOOK_DOWN);
+  fpCam.position.set(FP_ROW_CENTRE, y, z);
+  fpCam.lookAt(FP_ROW_CENTRE, y - Math.tan(down) * 4, z - 4);
+}
+placeFpCam(1, 1);
 const rearCam = new THREE.PerspectiveCamera(48, 1, 0.05, 80);
 rearCam.layers.enable(MANNEQUIN_LAYER);
 rearCam.layers.enable(HILT_LAYER);
@@ -421,6 +493,7 @@ function sizeCam(cam, w, h) {
       const minHalfH = THREE.MathUtils.degToRad(30);
       const needV = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(minHalfH) / aspect));
       cam.fov = Math.min(100, Math.max(FP_FOV, needV));
+      placeFpCam(playerCount(), aspect);
     }
   }
   cam.updateProjectionMatrix();
@@ -455,7 +528,9 @@ function poseHilt(rig, r) {
   placeLimb(rig.upperArm, SHOULDER, ELBOW);
   placeLimb(rig.forearm, ELBOW, wv);
   rig.hand.position.copy(wv);
+  rig.label.position.set(w.x + LABEL_AT.x, w.y + LABEL_AT.y, w.z + LABEL_AT.z);
 }
+const LABEL_AT = new THREE.Vector3(0.085, 0.0, 0.02);   // the player label, from the wrist (player space)
 
 // ============================================================
 // Players
@@ -529,6 +604,8 @@ function setPlayerColor(p, i) {
   p.rig.glow.material.color.setHex(c.hex);
   p.rig.halo.material.color.setHex(c.hex);
   p.rig.light.color.setHex(c.hex);
+  p.rig.markerMat.color.setHex(c.hex);
+  p.rig.label.material.color.setHex(c.hex);
   if (p.local) S.localColor = p.colorIdx;
   if (p.pad) syncLightbar(p.pad);
   if (players[0] === p) {
@@ -538,22 +615,39 @@ function setPlayerColor(p, i) {
   renderJoin();
 }
 
+/**
+ * Stand the players in their row, left to right in the players' order, for the
+ * current view: shoulder to shoulder in the team's shared first person (so
+ * every hilt and blade is in sight), further apart seen from behind.
+ */
+function placeRow() {
+  const n = players.length;
+  const sharedFirst = n > 1 && S.view === VIEW_FIRST;
+  const spacing = sharedFirst ? FP_ROW_SPACING : ROW_SPACING;
+  players.forEach((p, i) => {
+    p.offsetX = (i - (n - 1) / 2) * spacing;
+    p.rig.root.position.x = p.offsetX;
+    p.rig.bands.visible = S.showHilt;   // the colour bands are part of the hilt
+  });
+  placeRearCam(n);
+  // Player markers are for telling a team's blades apart in its shared first person.
+  if (n > 1) fpCam.layers.enable(MARKER_LAYER); else fpCam.layers.disable(MARKER_LAYER);
+}
+
 let toldFull = false;
 function layoutPlayers() {
   const n = players.length;
   players.forEach((p, i) => {
-    p.offsetX = (i - (n - 1) / 2) * ROW_SPACING;
-    p.rig.root.position.x = p.offsetX;
     const number = i + 1;
     const renumbered = p.number !== number;
     p.number = number;
+    if (p.rig.label.material.map !== labelTexture(number)) { p.rig.label.material.map = labelTexture(number); p.rig.label.material.needsUpdate = true; }
     if (p.phone && renumbered) tellPhone(p.phone);   // it shows "Player n"
   });
-  placeRearCam(n);
-  // A team plays seen from behind; back to one player, the view they had returns.
-  if (n > 1 && S.soloView == null) { S.soloView = S.view; S.pip = false; }
+  // A team has its own view (shared first person or behind the row); back to one player, the view they had returns.
+  if (n > 1 && S.soloView == null) { S.soloView = S.view; S.pip = false; S.view = S.coopView; }
   if (n === 1 && S.soloView != null) { S.view = S.soloView; S.soloView = null; }
-  setView(S.view);
+  setView(S.view);   // places the row for the view
   setPlayerColor(players[0], players[0].colorIdx);   // the colour chip follows player 1
   // A press on a controller binds a slot (its player joins) while there is room.
   manager.bindPlayerControllerSlotOnPress = !table.full;
@@ -1321,15 +1415,26 @@ function updateRun(now) {
 
 function setView(i) {
   if (playerCount() > 1) {
-    S.view = VIEW_BEHIND;
-    ui.view.textContent = 'Behind the row';
-    return;
+    // A team: one shared first person view, or behind the row.
+    S.view = i === VIEW_BEHIND ? VIEW_BEHIND : VIEW_FIRST;
+    ui.view.textContent = S.view === VIEW_BEHIND ? 'Behind the row' : 'First person · shared';
+  } else {
+    S.view = (i + VIEWS.length) % VIEWS.length;
+    ui.view.textContent = VIEWS[S.view] + (S.pip ? ' + inset' : '');
   }
-  S.view = (i + VIEWS.length) % VIEWS.length;
-  ui.view.textContent = VIEWS[S.view] + (S.pip ? ' + inset' : '');
+  placeRow();
 }
 function changeView(i) {
-  if (playerCount() > 1) { flashHint('With several players the view stays behind the row.'); return; }
+  if (playerCount() > 1) {
+    // Either direction switches between the team's two views. The choice is saved on its own.
+    setView(S.view === VIEW_FIRST ? VIEW_BEHIND : VIEW_FIRST);
+    S.coopView = S.view;
+    try { localStorage.setItem('blade.coopView', S.view === VIEW_BEHIND ? 'behind' : 'first'); } catch {}
+    flashHint(S.view === VIEW_FIRST
+      ? 'First person, shared: every player’s blade is in view, in its player’s colour.'
+      : 'Behind the row. The side view is for one player.');
+    return;
+  }
   setView(i);
 }
 
@@ -1407,6 +1512,7 @@ function setShowHilt(on) {
   S.showHilt = !!on;
   try { localStorage.setItem('blade.showHilt', S.showHilt ? '1' : '0'); } catch {}
   if (S.showHilt) fpCam.layers.enable(HILT_LAYER); else fpCam.layers.disable(HILT_LAYER);
+  for (const p of players) p.rig.bands.visible = S.showHilt;   // the colour bands are part of the hilt; the label stays
   ui.hilt.textContent = S.showHilt ? 'Hilt: shown' : 'Hilt: hidden (blade only)';
 }
 function setLightMode(mode) {
@@ -1736,7 +1842,7 @@ function renderHud(now) {
   if (playerCount() > 1) {
     h = room ? 'Controller found: press ✕ on it to join · ' : '';
     if (phoneWaiting) h += 'Phone controller connected: press Join on the phone · ';
-    h += 'Co-op: everyone swings at the same targets, one team score · M mode · Phone as controller (Q) adds players';
+    h += 'Co-op: everyone swings at the same targets, one team score · V view: first person or behind the row · M mode · Phone as controller (Q) adds players';
   } else if (local && room) {
     h = 'Controller found: press ✕ on it to start';
   } else if (local && phoneWaiting) {
