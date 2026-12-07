@@ -996,21 +996,40 @@ export class Slot {
 }
 
 
+/**
+ * Options that have a name in the model's words and an older name. [new, older].
+ * `mgr.opts` holds the value under the older name and has an accessor for the new one.
+ */
+const RENAMED_OPTIONS = [
+  ['controllerUnavailableAfterMs', 'silentAfterMs'],
+  ['leaveGestureHoldMs', 'releaseHoldMs'],
+  ['rebindCooldownMs', 'reclaimCooldownMs'],
+  ['twinBindHoldMs', 'twinClaimHoldMs'],
+];
+
 // ── Controller Manager ──
 
 export class ControllerManager {
   constructor(options = {}) {
     this.opts = { ...DEFAULTS, ...options };
-    // controllerUnavailableAfterMs is the model's name for silentAfterMs.
-    if (options.controllerUnavailableAfterMs != null) this.opts.silentAfterMs = options.controllerUnavailableAfterMs;
     // The model's names for three more options (0.13). The older names
     // (releaseHoldMs, reclaimCooldownMs, twinClaimHoldMs) still work.
     //   leaveGestureHoldMs  how long the leave gesture (PS / Home) is held to unbind a slot
     //   rebindCooldownMs    how long a controller that left on purpose binds no new slot
     //   twinBindHoldMs      how long an XInput pad's first press waits for the hardware's report
-    if (options.leaveGestureHoldMs != null) this.opts.releaseHoldMs = options.leaveGestureHoldMs;
-    if (options.rebindCooldownMs != null) this.opts.reclaimCooldownMs = options.rebindCooldownMs;
-    if (options.twinBindHoldMs != null) this.opts.twinClaimHoldMs = options.twinBindHoldMs;
+    //   controllerUnavailableAfterMs  the detection time (older: silentAfterMs)
+    // On `mgr.opts` each pair is ONE value under two names: reading or writing
+    // either name, at any time, reads or writes the same value.
+    for (const [name, older] of RENAMED_OPTIONS) {
+      const given = options[name];
+      delete this.opts[name];
+      if (given != null) this.opts[older] = given;
+      Object.defineProperty(this.opts, name, {
+        enumerable: true, configurable: true,
+        get() { return this[older]; },
+        set(v) { this[older] = v; },
+      });
+    }
     const slotIds = options.slotIds
       || (options.maxPlayerControllerSlots != null ? playerSlotIds(options.maxPlayerControllerSlots) : ['P1', 'P2']);
     /**
@@ -1533,6 +1552,26 @@ export class ControllerManager {
       || this.slots.find((s) => s.state === 'empty');
     if (free) free._awaitingIdle = false;
     return free || null;
+  }
+
+  /**
+   * Is this player waiting for a controller to go idle? True from the moment the
+   * player's last slot was unbound until the next `ingestFrame()` that sees no
+   * button held on what the slot held. Today that is the very next frame: the
+   * unbind forgets the pad, so the wait guards only the rest of the frame the
+   * slot was unbound in (the press that left cannot take it back in that frame).
+   * While it is true, a press binds no slot with this player's number, and a bind
+   * from code for this player gets another slot id (`slot.id`) than the one that
+   * goes with the player's number. A game that needs the slot's id to follow the
+   * player's number asks this first and binds when it is false.
+   * @param {Player|number} player  a player, or a player's number (a player that
+   *   was removed, or is not made yet, is asked by its number)
+   * @returns {boolean}
+   */
+  isWaitingForControllerIdle(player) {
+    const number = typeof player === 'number' ? player : player && player.number;
+    const own = Number.isInteger(number) ? this.slots[number - 1] : null;
+    return !!(own && own.state === 'empty' && own._awaitingIdle);
   }
 
   /** The pre-made place the next press takes, or null (all taken, or the game's limit is reached). */
@@ -2451,10 +2490,11 @@ export class ControllerManager {
   /**
    * The controller a Gamepad API index belongs to (its own pad, or Steam's
    * XInput twin of it), or null.
-   * @param {number} index  `gamepad.index`
+   * @param {number|{index: number}|null} gamepad  a Gamepad, or its `index`
    * @returns {ControllerUnit|null}
    */
-  controllerForGamepad(index) {
+  controllerForGamepad(gamepad) {
+    const index = gamepad != null && typeof gamepad === 'object' ? gamepad.index : gamepad;
     const info = this._padInfo.get(index);
     return (info && info.unit) || null;
   }
@@ -2470,8 +2510,11 @@ export class ControllerManager {
     return null;
   }
 
-  /** @deprecated The older name of `controllerForGamepad(index)` (removed in step 8 of lab #176). */
-  unitForPad(index) { return this.controllerForGamepad(index); }
+  /** @deprecated The older name of `controllerForGamepad(index)` (removed in step 8 of lab #176). Takes an index only, as it did. */
+  unitForPad(index) {
+    const info = this._padInfo.get(index);
+    return (info && info.unit) || null;
+  }
 
   /** @deprecated The older name of `controllerForHidDevice(device)` (removed in step 8 of lab #176). */
   unitForDevice(device) { return this.controllerForHidDevice(device); }
@@ -2965,6 +3008,13 @@ export class ControllerManager {
    */
   ingestFrame(pads, now) {
     const frameSlots = this._frameSlots = { bound: [], unbound: [] };
+    // A throw in here must not leave the frame's lists set: later binds from code
+    // would be recorded in a frame that is over.
+    try { return this._ingestFrame(pads, now, frameSlots); } finally { this._frameSlots = null; }
+  }
+
+  /** The body of ingestFrame(). */
+  _ingestFrame(pads, now, frameSlots) {
     const boundThisFrame = [];
     const unboundThisFrame = [];
     /** slot id → why it was unbound this frame ('gesture' | 'silent' | 'twin'; 'unavailable' only with the slot-kept time set) */
@@ -3227,7 +3277,6 @@ export class ControllerManager {
     for (const s of this.slots) if (s._pcs) void s._pcs.controller;
     this._emitAvailabilityChanges(true);
 
-    this._frameSlots = null;
     return { bound: frameSlots.bound, unbound: frameSlots.unbound, claimed: boundThisFrame, released: unboundThisFrame, why };
   }
 
@@ -3341,7 +3390,7 @@ export class ControllerManager {
    * @deprecated The older name of `connectHidDevice({ prompt, playerControllerSlot })`
    * (removed in step 8 of lab #176). `slotId` is a slot's id, or null.
    */
-  connectHidForSlot(slotId, { prompt = true } = {}) {
+  async connectHidForSlot(slotId, { prompt = true } = {}) {
     return this.connectHidDevice({ prompt, playerControllerSlot: slotId || null });
   }
 

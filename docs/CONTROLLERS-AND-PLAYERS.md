@@ -247,7 +247,8 @@ On a TV, **Join** makes the player and binds its slot in one step. In a Discord 
 | `mgr.bindPlayerControllerSlotOnPress` | Setting: does a fresh press bind a slot? |
 | `mgr.controllerUnavailableAfterMs` | Setting: the detection time. |
 | `mgr.unbindPlayerControllerSlotAfterUnavailableMs` | Setting: how long a slot is kept. `0`, a duration or `Infinity`, or `{ stoppedReporting, disconnected }` with one of those for each cause. |
-| `mgr.controllerForGamepad(index)`, `mgr.controllerForHidDevice(device)` | The controller a Gamepad API pad or a WebHID device belongs to, or `null`. |
+| `mgr.controllerForGamepad(gamepad)`, `mgr.controllerForHidDevice(device)` | The controller a Gamepad API pad or a WebHID device belongs to, or `null`. `gamepad` is a Gamepad or its `index`. |
+| `mgr.isWaitingForControllerIdle(player)` | `true` from the moment the player's last slot was unbound until the next `ingestFrame()` sees no button held. Takes a player or a player's number. While it is `true`, a bind from code for that player gets another `slot.id` than the one with the player's number, so a game that needs the two to match binds when it is `false`. |
 | `mgr.connectHidDevice({ prompt, playerControllerSlot })` | Connect a WebHID controller, from a Connect button. Returns the device, or `null`. |
 | `mgr.playerControllerSlotIdentity(slot)` | What to call the controller in a slot (name, short name, which button glyphs). |
 | `mgr.hidEntriesWithoutPlayerControllerSlot()`, `mgr.hidEntryWithoutPlayerControllerSlot(device)`, `mgr.availableHidEntriesWithoutPlayerControllerSlot()` | The WebHID entries no slot holds: all of them, the one of a device, and those whose controller is Available. |
