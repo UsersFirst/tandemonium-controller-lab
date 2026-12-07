@@ -15,7 +15,11 @@
 //   <uf-player-controller position="Stoker" state="locked" who="LOCKED" dev="solo"></uf-player-controller>
 //
 // `position` is the game's own word for the place this player fills (Captain,
-// Stoker, Player 3, Team A…): the kit prints it and never reads it. `who` is
+// Stoker, Player 3, Team A…): the kit prints it and never reads it. `order`
+// is the player's order in its lab team (0 first; -1, the default, when the
+// page doesn't say): the lab's own fact behind the game's word. It is
+// reflected (`order="1"`) for page CSS and tests; <uf-team team> sets both
+// from a lab Team and the game's `labels.places`. `who` is
 // the player (or, before there is one, the controller on offer); `dev` is the
 // controller line. `hint` is authored HTML (so it can hold a
 // <uf-controller-glyph>) and replaces `dev` when set.
@@ -67,6 +71,7 @@ export class UfPlayerController extends UfElement {
     badge: prop.string(''),
     pic: prop.string(''),      // the player's picture: `who` then shows as a <uf-person>
     source: prop.string(''),   // where their sign-in came from: 'discord' | 'steam'
+    order: prop.number(-1),    // the player's order in its lab team (0 first); -1 = not said
   };
 
   /**
@@ -148,6 +153,10 @@ export class UfPlayerController extends UfElement {
 
   /** 'discord' | 'steam' | '' @returns {string} */ get source() { return this.get('source'); }
   /** @param {string} v */ set source(v) { this.set('source', v); }
+
+  /** The player's order in its lab team (0 first), or -1. The game's word for it is `position`. @returns {number} */
+  get order() { return this.get('order'); }
+  /** @param {number} v */ set order(v) { this.set('order', v); }
 
   /** @override @param {string} attr @param {string|null} old @param {string|null} val */
   attributeChangedCallback(attr, old, val) {

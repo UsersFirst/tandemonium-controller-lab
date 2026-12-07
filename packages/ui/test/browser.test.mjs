@@ -224,6 +224,64 @@ test('uf-player-controller + uf-team: open/candidate take focus; team title surv
   assert.equal(r.players, 1);
 });
 
+test('uf-team from a lab Team: its players in order, then open places; the game names the places', skip, async () => {
+  const r = await ev(async () => {
+    const raf = () => new Promise((r) => setTimeout(r, 0));
+    const host = document.createElement('div');
+    host.innerHTML = '<uf-team id="lt-team" tone="team-a" heading="Team blue"></uf-team>';
+    document.body.appendChild(host);
+    const team = document.getElementById('lt-team');
+    const ctl = (shortName, available = true) => ({ available, identity: { shortName } });
+    const ann = { id: 'P1', number: 1, name: 'Ann', playerControllerSlots: [{ controller: ctl('DualSense') }] };
+    const bob = { id: 'P3', number: 3, playerControllerSlots: [{ controller: ctl('Steam', false) }], ready: true };
+    const lab = { players: [ann, bob] };
+    const view = () => team.playerControllers().map((e) => [e.tagName.toLowerCase(), e.getAttribute('order'), e.position, e.who, e.dev, e.state, e.tone, e.badge].join('|'));
+    team.team = lab; team.capacity = 3; await raf();
+    const out = { plain: view(), title: team.querySelector(':scope > .uf-team__title')?.textContent };
+    team.labels = { places: ['Captain', 'Stoker', 'Spare'], tones: ['captain', 'stoker'], open: 'FREE', openHint: 'press <uf-controller-glyph button="confirm"></uf-controller-glyph>' }; await raf();
+    out.named = view();
+    out.openHint = !!team.playerControllers()[2].querySelector('uf-controller-glyph');
+    out.openFocusable = team.playerControllers()[2].hasAttribute('data-focusable');
+    // Ann leaves: Bob moves up to order 0 (the lab closes the gap); the box follows.
+    const first = team.playerControllers()[0];
+    team.team = { players: [bob] }; await raf();
+    out.closed = view();
+    out.replaced = team.playerControllers()[0] !== first;
+    const again = team.playerControllers()[0];
+    team.team = { players: [bob] }; await raf();
+    out.unchangedKept = team.playerControllers()[0] === again;
+    team.describePlayer = (p, order) => ({ who: `#${order} ${p.id}`, badge: '' }); await raf();
+    out.described = view();
+    team.team = null; await raf();
+    out.cleared = team.playerControllers().length;
+    out.titleAfter = team.querySelector(':scope > .uf-team__title')?.textContent;
+    host.remove(); return out;
+  });
+  assert.deepEqual(r.plain, [
+    'uf-player-controller|0|1|Ann|DualSense|joined|team-a|P1',
+    'uf-player-controller|1|2|P3|Unavailable|ready|team-a|P3',
+    'uf-player-controller|2|3|OPEN||open|team-a|',
+  ], 'no labels: the places are numbered; the tone is the box\'s');
+  assert.equal(r.title, 'Team blue');
+  assert.deepEqual(r.named, [
+    'uf-player-controller|0|Captain|Ann|DualSense|joined|captain|P1',
+    'uf-player-controller|1|Stoker|P3|Unavailable|ready|stoker|P3',
+    'uf-player-controller|2|Spare|FREE||open|team-a|',
+  ]);
+  assert.equal(r.openHint, true);
+  assert.equal(r.openFocusable, true, 'an open place takes focus');
+  assert.deepEqual(r.closed, [
+    'uf-player-controller|0|Captain|P3|Unavailable|ready|captain|P3',
+    'uf-player-controller|1|Stoker|FREE||open|stoker|',
+    'uf-player-controller|2|Spare|FREE||open|team-a|',
+  ], 'the player after the one who left is now the Captain');
+  assert.equal(r.replaced, true);
+  assert.equal(r.unchangedKept, true, 'the same team again does not re-render');
+  assert.equal(r.described[0], 'uf-player-controller|0|Captain|#0 P3|Unavailable|ready|captain|');
+  assert.equal(r.cleared, 0, 'team = null removes the places it rendered');
+  assert.equal(r.titleAfter, 'Team blue');
+});
+
 test('uf-player-controller: position labels the place; the older seat attribute and property set the same thing', skip, async () => {
   const r = await ev(async () => {
     const raf = () => new Promise((r) => setTimeout(r, 0));
@@ -483,7 +541,7 @@ test('uf-controller-roster: labels are the game\'s words; takePosition counts pl
     out.reset = el.querySelector('.ucr-head span')?.textContent;
     el.remove(); return out;
   });
-  assert.deepEqual(r.defaults, { slots: 'slots', slotted: 'SLOTTED', available: 'AVAILABLE', positioned: '', ready: 'READY', unavailable: 'Unavailable', takePosition: '' });
+  assert.deepEqual(r.defaults, { slots: 'slots', slotted: 'SLOTTED', available: 'AVAILABLE', positioned: '', ready: 'READY', unavailable: 'Unavailable', takePosition: '', places: [], teams: [] });
   assert.equal(r.slotHead, '2 of 2 slots taken');
   assert.deepEqual(r.slotChips, ['SLOTTED READY', 'SLOTTED', 'AVAILABLE']);
   assert.equal(r.seatHead, '1 of 2 seats taken', 'only the player with a position has taken a seat');
@@ -493,6 +551,37 @@ test('uf-controller-roster: labels are the game\'s words; takePosition counts pl
   assert.match(r.strip[1], /^Steamjoined · .*take a seat$/);
   assert.match(r.strip[2], /^Xboxpress .*to join$/);
   assert.equal(r.reset, '2 of 2 slots taken', 'null goes back to the slot words');
+});
+
+test('uf-controller-roster: rows with a lab team and order; labels.places and labels.teams are the game\'s words for them', skip, async () => {
+  const r = await ev(async () => {
+    const raf = () => new Promise((r) => setTimeout(r, 0));
+    const el = document.createElement('uf-controller-roster'); el.variant = 'list'; el.capacity = 4; document.body.appendChild(el);
+    const lines = () => Array.from(el.querySelectorAll('.ucr-row small')).map((s) => s.textContent);
+    const strip = () => Array.from(el.querySelectorAll('.ucr-badge')).map((b) => b.textContent);
+    el.rows = [
+      { key: 'a', name: 'DualSense', shortName: 'DualSense', available: true, slotted: true, player: 1, teamNumber: 1, orderInTeam: 0 },
+      { key: 'b', name: 'Steam Controller', shortName: 'Steam', available: true, slotted: true, player: 2, teamNumber: 2, orderInTeam: 0 },
+      { key: 'c', name: 'Switch Pro', shortName: 'Switch Pro', available: true, slotted: true, player: 3, teamNumber: 1, orderInTeam: 1 },
+      { key: 'd', name: 'Xbox', shortName: 'Xbox', available: true, slotted: false, teamNumber: null, orderInTeam: null },
+    ];
+    await raf();
+    const out = { plainLines: lines() };
+    el.variant = 'strip'; await raf(); out.plainStrip = strip();
+    el.labels = { places: ['Captain', 'Stoker'], teams: ['Team blue', 'Team red'] }; await raf();
+    out.namedStrip = strip(); out.head = el.querySelector('.ucr-head span')?.textContent;
+    el.variant = 'list'; await raf(); out.namedLines = lines();
+    // A game's own position still wins over the team words.
+    el.rows = [{ key: 'a', name: 'DualSense', shortName: 'DualSense', available: true, slotted: true, player: 1, teamNumber: 1, orderInTeam: 0, position: { label: 'Gunner', tone: 'team-b' } }];
+    await raf(); out.positionWins = lines();
+    el.remove(); return out;
+  });
+  assert.deepEqual(r.plainLines, ['P1', 'P2', 'P3'], 'no labels: as before');
+  assert.deepEqual(r.plainStrip, ['P1', 'P2', 'P3']);
+  assert.deepEqual(r.namedStrip, ['Captain', 'Captain', 'Stoker'], 'by player: P1 and P2 lead their teams, P3 is second in team 1');
+  assert.equal(r.head, '3 of 4 slots taken');
+  assert.deepEqual(r.namedLines, ['Team blue · Captain', 'Team red · Captain', 'Team blue · Stoker']);
+  assert.deepEqual(r.positionWins, ['Gunner']);
 });
 
 test('uf-controller-roster: a slotted row whose controller is Unavailable says so; the empty list says connect', skip, async () => {

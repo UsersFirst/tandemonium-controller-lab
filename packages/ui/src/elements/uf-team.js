@@ -13,11 +13,63 @@
 // Versus uses two (with a "VS" between them, from the parent layout); local
 // co-op uses one.
 //
+// From a lab Team (docs/CONTROLLERS-AND-PLAYERS.md, *Team*). Set `team` (a
+// controller-core Team, or anything with an ordered `players` list) and the
+// box renders one <uf-player-controller> per player, in the team's order,
+// then `capacity` − players open places. The lab has no names for the places:
+// the game passes its own through `labels`.
+//
+//   teamEl.team = mgr.teams[0];
+//   teamEl.capacity = mgr.maxPlayersPerTeam;
+//   teamEl.labels = { places: ['Captain', 'Stoker'], tones: ['captain', 'stoker'] };   // Tandemonium
+//   teamEl.describePlayer = (player, order) => ({ who: player.name, state: player.ready ? 'ready' : 'joined' });   // optional
+//
+// Without `team` (the default) the box keeps the children the app rendered,
+// as before.
+//
 // Replaces: the game's .versus-team / .versus-team-title / .versus-team-slots
 // and the lab lobby's .team / .team-title / .team-slots / .tandem /
 // .tandem-title / .tandem-seats (docs/UI-KIT-TV-COMPONENTS.md §6).
 
 import { UfElement, prop } from '../uf-element.js';
+import './uf-player-controller.js';   // the places it renders from a lab Team
+
+/**
+ * A team as the kit reads it: controller-core's Team has these.
+ * @typedef {{ players: any[] }} TeamLike
+ */
+/**
+ * The game's words for a team's places (the lab has none).
+ * @typedef {object} TeamLabels
+ * @property {string[]} [places]  the word for each order: ['Captain', 'Stoker']. Default: '1', '2', …
+ * @property {string[]} [tones]   the tone for each order ('captain' | 'stoker' | 'team-a' | 'team-b'). Default: the box's team tone, else 'captain'
+ * @property {string} [open]      the name line of an open place ('OPEN')
+ * @property {string} [openHint]  authored HTML under an open place (may hold a <uf-controller-glyph>)
+ * @property {string} [unavailable]  the controller line while the player's controller is Unavailable ('Unavailable')
+ */
+/**
+ * What one <uf-player-controller> shows (its props).
+ * @typedef {{ who?: string, dev?: string, hint?: string, state?: 'open' | 'candidate' | 'joined' | 'ready' | 'locked', tone?: 'captain' | 'stoker' | 'team-a' | 'team-b', badge?: string, pic?: string, source?: string, position?: string }} PlayerControllerView
+ */
+
+const PLAYER_TONES = ['captain', 'stoker', 'team-a', 'team-b'];
+
+/**
+ * The default view of a lab player: its name (else P<number>), its first
+ * controller's short name, joined (ready when the game set `ready` on it).
+ * @param {any} player @param {TeamLabels} labels @returns {PlayerControllerView}
+ */
+function defaultView(player, labels) {
+  const slot = player && Array.isArray(player.playerControllerSlots) ? player.playerControllerSlots[0] : null;
+  const c = slot ? slot.controller : null;
+  const dev = !c ? '' : (c.available === false ? (labels.unavailable ?? 'Unavailable') : (c.identity?.shortName || c.shortName || c.name || ''));
+  return {
+    who: (player && (player.name || (player.number != null ? `P${player.number}` : player.id))) || '',
+    dev,
+    state: player && player.ready ? 'ready' : 'joined',
+    badge: player && player.number != null ? `P${player.number}` : '',
+  };
+}
 
 export class UfTeam extends UfElement {
   /** @override */ static tag = 'uf-team';
@@ -27,6 +79,7 @@ export class UfTeam extends UfElement {
     heading: prop.string(''),
     tone: prop.enum(/** @type {const} */ (['team-a', 'team-b', 'coop']), 'coop'),
     layout: prop.enum(/** @type {const} */ (['auto', 'row', 'column']), 'auto'),
+    capacity: prop.number(0),   // with `team`: how many places to show (open ones after the players); 0 = just the players
   };
 
   /** @override */ static styles = `
@@ -56,6 +109,83 @@ export class UfTeam extends UfElement {
   /** @returns {'auto' | 'row' | 'column'} */ get layout() { return this.get('layout'); }
   /** @param {'auto' | 'row' | 'column'} v */ set layout(v) { this.set('layout', v); }
 
+  /** With `team`: how many places to show; the ones past the players are open. @returns {number} */
+  get capacity() { return this.get('capacity'); }
+  /** @param {number} v */ set capacity(v) { this.set('capacity', v); }
+
+  /** @type {TeamLike|null} */ #team = null;
+  /** @type {TeamLabels} */ #labels = {};
+  /** @type {((player: any, order: number) => PlayerControllerView|null|undefined)|null} */ #describe = null;
+  #teamSig = '';
+
+  /**
+   * A lab Team (controller-core's, or anything with an ordered `players`
+   * list). Set it and the box renders its players in order; set it again
+   * after the team changes (or every frame: it re-renders only on a change).
+   * null (the default) keeps the children the app rendered.
+   * @returns {TeamLike|null}
+   */
+  get team() { return this.#team; }
+  /** @param {TeamLike|null} v */
+  set team(v) { this.#team = v && Array.isArray(v.players) ? v : null; this.requestUpdate(); this.#renderTeam(); }
+
+  /** The game's words for the places (see TeamLabels). @returns {TeamLabels} */
+  get labels() { return { ...this.#labels }; }
+  /** @param {TeamLabels|null|undefined} v */
+  set labels(v) { this.#labels = v ? { ...v } : {}; this.#renderTeam(); }
+
+  /**
+   * Optional: the game's own view of a player, merged over the default (name,
+   * first controller, joined / ready, P<number> badge).
+   * @returns {((player: any, order: number) => PlayerControllerView|null|undefined)|null}
+   */
+  get describePlayer() { return this.#describe; }
+  /** @param {((player: any, order: number) => PlayerControllerView|null|undefined)|null} fn */
+  set describePlayer(fn) { this.#describe = typeof fn === 'function' ? fn : null; this.#renderTeam(); }
+
+  /** The view of each place: the players in order, then the open places. @returns {(PlayerControllerView & { order: number })[]} */
+  #views() {
+    const team = this.#team;
+    if (!team) return [];
+    const L = this.#labels;
+    const players = team.players;
+    const n = Math.max(players.length, this.capacity || 0);
+    const boxTone = this.tone === 'team-a' || this.tone === 'team-b' ? this.tone : 'captain';
+    /** @type {(PlayerControllerView & { order: number })[]} */ const out = [];
+    for (let order = 0; order < n; order++) {
+      const tone = /** @type {PlayerControllerView['tone']} */ (L.tones && PLAYER_TONES.includes(L.tones[order]) ? L.tones[order] : boxTone);
+      const position = L.places && typeof L.places[order] === 'string' ? L.places[order] : String(order + 1);
+      if (order < players.length) {
+        const p = players[order];
+        out.push({ position, tone, ...defaultView(p, L), ...(this.#describe ? this.#describe(p, order) || {} : {}), order });
+      } else {
+        out.push({ position, tone, who: L.open ?? 'OPEN', dev: '', hint: L.openHint || '', state: 'open', badge: '', order });
+      }
+    }
+    return out;
+  }
+
+  /** Render the team's places, when the team or the words changed. */
+  #renderTeam() {
+    if (!this.#team) {
+      if (this.#teamSig) { this.#teamSig = ''; this.playerControllers().forEach((e) => e.remove()); }
+      return;
+    }
+    const views = this.#views();
+    const sig = JSON.stringify(views);
+    if (sig === this.#teamSig && this.playerControllers().length === views.length) return;
+    this.#teamSig = sig;
+    this.playerControllers().forEach((e) => e.remove());
+    for (const v of views) {
+      const pc = /** @type {any} */ (document.createElement('uf-player-controller'));
+      for (const k of ['position', 'who', 'dev', 'hint', 'state', 'tone', 'badge', 'pic', 'source', 'order']) {
+        const val = /** @type {any} */ (v)[k];
+        if (val !== undefined && val !== null) pc[k] = val;
+      }
+      this.appendChild(pc);
+    }
+  }
+
   /** The players in this box (uf-player-controller, and the deprecated uf-seat), in order. @returns {HTMLElement[]} */
   playerControllers() { return /** @type {HTMLElement[]} */ (Array.from(this.querySelectorAll(':scope > uf-player-controller, :scope > uf-seat'))); }
 
@@ -82,6 +212,7 @@ export class UfTeam extends UfElement {
 
   /** Keep one title row first. @override @param {Set<string>} _changed */
   afterRender(_changed) {
+    if (this.#team) this.#renderTeam();
     let t = /** @type {HTMLElement|null} */ (this.querySelector(':scope > .uf-team__title'));
     if (!this.heading) { t?.remove(); return; }
     if (!t) { t = document.createElement('div'); t.className = 'uf-team__title'; }
