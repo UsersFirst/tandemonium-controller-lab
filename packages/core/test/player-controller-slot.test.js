@@ -633,6 +633,62 @@ test('a WebHID controller that disconnects and returns: the same slot, found fro
   });
 });
 
+// lab #186: the older API read a disconnected WebHID-only controller as connected.
+test('the older API agrees: a WebHID-only controller that disconnects reads not connected, its place kept', async () => {
+  await withRig({ hid: [hidDevice.steamPuck('body-1')] }, async (rig) => {
+    const mgr = rig.mgr;
+    rig.tick(50);
+    rig.tapHid('body-1', FACE_A.steam, 70).tick(100);
+    const [slot] = mgr.playerControllerSlots;
+    const place = mgr.getSlot(slot.id);
+    const player = slot.player;
+    assert.deepEqual([place.state, place.connected, slot.connected, slot.controller.available], ['claimed', true, true, true], '(setup) playing');
+    const log = record(place);
+
+    rig.hid.disconnect('body-1');
+    assert.equal(place.connected, false, 'at once, before the next frame');
+    rig.tick(100);
+    assert.deepEqual([slot.controller.available, slot.controller.unavailableBecause], [false, 'disconnected'], 'the new API');
+    assert.equal(place.connected, false, 'slot.connected, which an app’s disconnect pause reads');
+    assert.equal(slot.connected, false, 'and the 0.10 name on the PlayerControllerSlot');
+    assert.equal(rig.roster().find((r) => r.slotId === place.id).connected, false, 'and the roster row');
+    // Only the reading changed: the place and its slot are kept, for the same player.
+    assert.equal(place.state, 'claimed');
+    assert.equal(slot.exists, true);
+    assert.deepEqual(mgr.playerControllerSlots, [slot]);
+    assert.equal(slot.player, player);
+    assert.deepEqual(names(log), ['hid-unbound'], 'no new event');
+    rig.tick(60000);
+    assert.equal(slot.exists, true, 'kept, however long (no slot-kept time set)');
+    assert.equal(place.connected, false);
+
+    await rig.connect('body-1');
+    rig.tick(200);
+    assert.deepEqual([place.state, place.connected, slot.connected, slot.controller.available], ['claimed', true, true, true], 'back, with no press');
+    assert.deepEqual(mgr.playerControllerSlots, [slot]);
+    assert.equal(slot.player, player);
+  });
+});
+
+test('the older API: a WebHID controller with a Gamepad pad of its own reads as its controller does when WebHID leaves', async () => {
+  await withRig({ hid: [hidDevice.dualsenseUsb('ds')] }, (rig) => {
+    const mgr = rig.mgr;
+    const i = rig.pads.plug('dualsense');
+    rig.tick(100);
+    rig.tapHid('ds', FACE_A.ds5Usb, 70).tick(200);
+    const [slot] = mgr.playerControllerSlots;
+    const place = mgr.getSlot(slot.id);
+    assert.equal(place.gamepadIndex, i, '(setup) the slot has the controller’s own pad');
+    rig.hid.disconnect('ds');                        // the WebHID handle leaves, the pad stays
+    rig.tick(100);
+    assert.equal(place.connected, slot.controller.available);
+    assert.equal(place.connected, true, 'still read through its pad');
+    rig.pads.unplug(i);
+    rig.tick(100);
+    assert.deepEqual([place.state, place.connected, slot.controller.available], ['orphan', false, false]);
+  });
+});
+
 // ── Removed in 0.11 ──
 
 // The names 0.10 added are deprecated aliases onto the model, removed in step 8 of #176.

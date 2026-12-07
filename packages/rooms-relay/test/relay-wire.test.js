@@ -88,9 +88,22 @@ if (process.env.PRINT_WIRE) writeFileSync(FIXTURE, JSON.stringify(await play(), 
 /** Recorded from rooms-relay 0.3.0 with PRINT_WIRE=1 (wire version 2). */
 const EXPECTED = JSON.parse(readFileSync(FIXTURE, 'utf8'));
 
-test('wire version 2: the wire and the stored record are byte for byte the 0.3.0 recording', async () => {
+// lab #185 (0.3.1): the one value of the recording that 0.3.1 deliberately does not send. In the
+// session the first player re-dials with no `name`, and 0.3.0 told the partner `"name":null`
+// although the room had kept "Pete": that null was the bug. 0.3.1 sends the kept name. The
+// recording itself is untouched; this is the only difference, it is a value (the message's
+// fields and their order are the same), and the test below checks both of those things.
+const FIX_185 = { at: 9, recorded: '"role":"first","name":null,', sent: '"role":"first","name":"Pete",' };
+
+test('wire version 2: the wire and the stored record are byte for byte the 0.3.0 recording (but for the #185 name)', async () => {
   const got = await play();
-  assert.deepEqual(got, EXPECTED);
+  const recorded = EXPECTED.log[FIX_185.at];
+  assert.deepEqual(recorded.slice(0, 2), ['server2', 'send'], 'the message to the partner when the first player re-dials');
+  assert.equal(recorded[2].split(FIX_185.recorded).length, 2, 'the recording has the null name there, once');
+  const expected = structuredClone(EXPECTED);
+  expected.log[FIX_185.at][2] = recorded[2].replace(FIX_185.recorded, FIX_185.sent);
+  assert.deepEqual(got, expected);
+  assert.deepEqual(Object.keys(JSON.parse(got.log[FIX_185.at][2])), Object.keys(JSON.parse(recorded[2])), 'the same fields, in the same order');
 });
 
 test('wire version 2: the role strings are exactly "first" and "second" everywhere they travel or are stored', async () => {

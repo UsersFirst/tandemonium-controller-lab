@@ -141,6 +141,10 @@ mgr.on('controller-refused', ({ controller, reason }) => …);           // 'no-
 | `team.withinTeamLimit`, `player.withinPlayerLimit` | False for a team past `maxTeams` / a player past `maxPlayersPerTeam` after a limit was lowered. Worked out, not stored. |
 | `'player-added-to-team'`, `'player-removed-from-team'`, `'controller-refused'`, `'teams-configured'` | Team events, heard with `mgr.on`. |
 
+### Changed in 0.12.1
+
+- Fixed (lab #186): the older API read a WebHID-only controller (no Gamepad pad of its own, such as a Steam Controller on its Puck) as connected after the browser reported it disconnected. `slot.connected`, on the pre-made place and on the PlayerControllerSlot, and the roster row's `connected` now read `false` until it returns, as `controller.available` already did. Only the reading changed: the slot is kept as before, its `state` stays `'claimed'`, the same events are sent, and the controller goes back to its slot with no press. An app whose disconnect pause reads `slot.connected` now pauses for this controller too.
+
 ### Changed in 0.12.0
 
 - New: teams (above), `Team` in the barrel and `./manager`.

@@ -61,6 +61,12 @@ Every option has a default, so `new RoomTransport()` works (it needs `_fallbackU
 - A room has two players, first and second; the second player is the side that dials. Their roles on the wire are `WIRE_ROLE_FIRST` and `WIRE_ROLE_SECOND` (`src/wire-roles.js`, see *Wire version 2*).
 - The JSON control messages (`waiting`, `partner-ready`, `disconnect`, room info) are the ones `@usersfirst/rooms-relay` sends.
 
+## Changed in 0.4.1
+
+- Fixed (lab #184): the 5-minute relay keepalive (the keepalive frame to the relay, and `onKeepalive`) never started for a relay-only game. It started only when a P2P upgrade opened. It now starts when the relay socket opens and stops when that socket closes or is dropped; the next socket to open starts it again, and there is never more than one timer. Under a live P2P connection it keeps running through a relay drop, as before.
+- Outside a browser the keepalive timer no longer holds a Node process open.
+- Nothing on the wire changed: `wire.test.js` passes unchanged. A relay-only client now sends the keepalive frame it was always meant to send.
+
 ## Wire version 2 (0.4)
 
 The two role strings changed from wire version 1's to `first` and `second`: the room's first player (order 0, opens the room) and second player (order 1, dials it), the lab's words for a player's order (`docs/CONTROLLERS-AND-PLAYERS.md`). They are the constants in `src/wire-roles.js`, the one place they are written.

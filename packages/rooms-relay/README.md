@@ -52,6 +52,11 @@ export default {
 | `ANALYTICS` | optional Analytics Engine dataset |
 | `RELAY_IP_LIMITER` | optional rate-limit binding, per IP |
 
+## Changed in 0.3.1
+
+- Fixed (lab #185): when a player came back to its place in the room without a `name` (a reconnect), the partner's `partner-ready` said `"name": null` although the room had kept the name. The relay now sends the kept name. A new player who takes a role with no name is still `null`: it is never given the name of the player before.
+- The wire's shape is the same (the fields of `partner-ready` and their order); one value differs. The 0.3.0 recording has that `null` in one message, and `relay-wire.test.js` names that one value as the only difference from it. The recording is untouched.
+
 ## Wire version 2 (0.3)
 
 The two role strings changed from wire version 1's to `first` and `second`: the room's first player (order 0, opens the room) and second player (order 1, dials it), the lab's words for a player's order (`docs/CONTROLLERS-AND-PLAYERS.md`). They are the constants in `src/wire-roles.js`, the one place they are written.
@@ -92,4 +97,4 @@ The package's entry points (`.`, `./relay`, `./room-proof`) and the `Room` class
 
 ## Tests
 
-`node --test` in this folder (no install): who may enter a room, room memory, close notices, each `env` setting, the older names beside the new ones, and `relay-wire.test.js`, which plays one fixed room and pins wire version 2: every message, close code, socket tag and stored record against `test/fixtures/wire-0.3.0.json` (recorded once from 0.3.0; never re-record it to make a test pass), the role strings, and that an entry under another role is not read.
+`node --test` in this folder (no install): who may enter a room, room memory, close notices, each `env` setting, the older names beside the new ones, and `relay-wire.test.js`, which plays one fixed room and pins wire version 2: every message, close code, socket tag and stored record against `test/fixtures/wire-0.3.0.json` (recorded once from 0.3.0; never re-record it to make a test pass; the one value 0.3.1 corrects is named in the test), the role strings, and that an entry under another role is not read.
