@@ -28,6 +28,7 @@
   .sw { height: 56px; border-radius: var(--uf-radius-sm); border: 1px solid var(--uf-color-line); display: flex; align-items: flex-end; padding: var(--uf-space-1) var(--uf-space-2); font: var(--uf-size-xs) var(--uf-font-mono); text-shadow: 0 1px 2px #000; }
   .w340 { width: 340px; } .w640 { max-width: 640px; } .mt { margin-top: 12px; } .gap { height: 16px; }
   .grid-300 { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  .grid-150 { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .versus { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 16px; align-items: center; }
   .versus .vs { font-size: var(--uf-size-xl); opacity: .55; }
@@ -81,23 +82,23 @@
 </section>
 
 <section id="uf-team">
-  <h2>&lt;uf-team&gt; + &lt;uf-seat&gt; · team boxes (co-op and versus)</h2>
+  <h2>&lt;uf-team&gt; + &lt;uf-player-controller&gt; · team boxes (co-op and versus)</h2>
   <div class="stack w640">
     <uf-team tone="coop" heading="Your tandem" layout="row">
-      <uf-seat seat="Captain · front seat" tone="captain" who="DualSense" dev="ready" state="ready" badge="P1"></uf-seat>
-      <uf-seat seat="Stoker · back seat" tone="stoker" who="Waiting for partner…" state="open" hint="press <uf-controller-glyph button=confirm size=sm></uf-controller-glyph> on any controller"></uf-seat>
+      <uf-player-controller position="Captain · front seat" tone="captain" who="DualSense" dev="ready" state="ready" badge="P1"></uf-player-controller>
+      <uf-player-controller position="Stoker · back seat" tone="stoker" who="Waiting for partner…" state="open" hint="press <uf-controller-glyph button=confirm size=sm></uf-controller-glyph> on any controller"></uf-player-controller>
     </uf-team>
   </div>
   <div class="versus mt">
     <uf-team tone="team-a" heading="Team blue" layout="row">
-      <uf-seat seat="Player 1" tone="team-a" who="DualSense" state="joined" badge="P1" dev="press A to ready"></uf-seat>
-      <uf-seat id="t-person-seat" seat="Player 2" tone="team-a" who="Sam" source="discord" dev="DualSense" state="joined" badge="P2"></uf-seat>
-      <uf-seat seat="Player 3" tone="team-a" who="Switch Pro" state="candidate" hint="press <uf-controller-glyph button=confirm family=nintendo size=sm></uf-controller-glyph> to join"></uf-seat>
+      <uf-player-controller position="Player 1" tone="team-a" who="DualSense" state="joined" badge="P1" dev="press A to ready"></uf-player-controller>
+      <uf-player-controller id="t-person-seat" position="Player 2" tone="team-a" who="Sam" source="discord" dev="DualSense" state="joined" badge="P2"></uf-player-controller>
+      <uf-player-controller position="Player 3" tone="team-a" who="Switch Pro" state="candidate" hint="press <uf-controller-glyph button=confirm family=nintendo size=sm></uf-controller-glyph> to join"></uf-player-controller>
     </uf-team>
     <b class="vs">VS</b>
     <uf-team tone="team-b" heading="Team red" layout="row">
-      <uf-seat seat="Player 2" tone="team-b" who="Steam Controller" state="ready" badge="P2" dev="ready"></uf-seat>
-      <uf-seat seat="Player 4" tone="team-b" state="open" hint="press <uf-controller-glyph button=confirm size=sm></uf-controller-glyph> on any controller"></uf-seat>
+      <uf-player-controller position="Player 2" tone="team-b" who="Steam Controller" state="ready" badge="P2" dev="ready"></uf-player-controller>
+      <uf-player-controller position="Player 4" tone="team-b" state="open" hint="press <uf-controller-glyph button=confirm size=sm></uf-controller-glyph> on any controller"></uf-player-controller>
     </uf-team>
   </div>
 </section>
@@ -146,7 +147,7 @@
   <h2>&lt;uf-qr&gt; · couch-sized QR</h2>
   <div class="states">
     <div class="state"><uf-qr value="https://tandemonium.jimandi.love?room=TNDM-K9NE" caption="Scan to join online" link="tandemonium.jimandi.love" size="260"></uf-qr><small>room invite</small></div>
-    <div class="state"><uf-qr id="demo-qr" value="https://tandemonium.jimandi.love/remote/?pad=AS64W5&seat=1#k=secret" link="tandemonium.jimandi.love/remote" reveal size="260"></uf-qr><small>phone remote · reveal</small></div>
+    <div class="state"><uf-qr id="demo-qr" value="https://tandemonium.jimandi.love/remote/?pad=AS64W5&seat=1#k=secret" link="tandemonium.jimandi.love/remote" reveal size="260"></uf-qr><small>phone as controller · reveal</small></div>
   </div>
 </section>
 
@@ -157,7 +158,7 @@
     <div class="state"><uf-button id="demo-bar-toggle" size="sm">Show the system bar</uf-button><small>fixed to the bottom of the page</small></div>
   </div>
   <uf-sheet id="demo-sheet" heading="Controls">
-    <uf-seat seat="You" tone="captain" who="DualSense" dev="Player 1 · connected" state="joined" badge="P1"></uf-seat>
+    <uf-player-controller position="You" tone="captain" who="DualSense" dev="Player 1 · connected" state="joined" badge="P1"></uf-player-controller>
     <uf-setting label="Stick steering" description="Lean with the left stick" checked></uf-setting>
     <uf-setting label="Gyro steering" description="Tilt the controller to lean"></uf-setting>
     <div slot="actions"><uf-button variant="accent" id="demo-sheet-done">DONE</uf-button></div>
@@ -189,9 +190,21 @@
   <p style="font:var(--uf-size-xs) var(--uf-font-mono);color:var(--uf-color-fg-muted);text-align:center;margin-top:8px">current: <span id="demo-flow-current"></span></p>
 </section>
 
+<section id="uf-player-controller">
+  <h2>&lt;uf-player-controller&gt; · a player and its controller in the lobby</h2>
+  <div class="states grid-150">
+    <div class="state"><uf-player-controller position="Captain" state="open"></uf-player-controller><small>open · no player yet</small></div>
+    <div class="state"><uf-player-controller position="Stoker" tone="stoker" who="DualSense" dev="press A to ready" state="joined" badge="P2"></uf-player-controller><small>joined · stoker</small></div>
+    <div class="state"><uf-player-controller position="Captain" tone="team-a" who="Steam Controller" dev="ready" state="ready" badge="P1"></uf-player-controller><small>ready · team-a</small></div>
+    <div class="state"><uf-player-controller position="Stoker" tone="team-b" who="Xbox" dev="press A to ready" state="joined" badge="P4"></uf-player-controller><small>joined · team-b</small></div>
+    <div class="state"><uf-player-controller position="Stoker" who="LOCKED" dev="solo" state="locked"></uf-player-controller><small>locked</small></div>
+    <div class="state"><uf-player-controller position="Stoker" tone="stoker" who="Switch Pro" state="candidate" hint="press <uf-controller-glyph button=confirm family=nintendo size=sm></uf-controller-glyph> to join"></uf-player-controller><small>candidate · an available controller</small></div>
+  </div>
+</section>
+
 <section id="uf-seat">
-  <h2>&lt;uf-seat&gt; · lobby seats</h2>
-  <div class="states" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">
+  <h2>&lt;uf-seat&gt; · deprecated alias of &lt;uf-player-controller&gt; (same looks; <code>seat</code> = <code>position</code>)</h2>
+  <div class="states grid-150">
     <div class="state"><uf-seat seat="Captain" state="open"></uf-seat><small>open · captain</small></div>
     <div class="state"><uf-seat seat="Stoker" tone="stoker" who="DualSense" dev="press A to ready" state="joined" badge="P2"></uf-seat><small>joined · stoker</small></div>
     <div class="state"><uf-seat seat="Captain" tone="team-a" who="Steam Controller" dev="ready" state="ready" badge="P1"></uf-seat><small>ready · team-a</small></div>
@@ -206,7 +219,7 @@
     <div class="state"><uf-chip>P1</uf-chip><small>neutral</small></div>
     <div class="state"><uf-chip tone="accent">READY</uf-chip><small>accent</small></div>
     <div class="state"><uf-chip tone="info">AVAILABLE</uf-chip><small>info</small></div>
-    <div class="state"><uf-chip tone="warn">ACTIVE</uf-chip><small>warn</small></div>
+    <div class="state"><uf-chip tone="warn">SLOTTED</uf-chip><small>warn</small></div>
     <div class="state"><uf-chip tone="danger" label="DISCONNECTED"></uf-chip><small>danger · label prop</small></div>
   </div>
 </section>
@@ -299,18 +312,20 @@
   const fams = ['playstation', 'xbox', 'nintendo', 'steam', 'generic', 'keyboard'];
   document.getElementById('glyph-table').innerHTML = fams.map((fam) =>
     `<div class="state"><span>${['confirm', 'back', 'alt', 'extra', 'menu', 'lb'].map((b) => `<uf-controller-glyph button="${b}" family="${fam}"></uf-controller-glyph>`).join(' ')}</span><small>${fam}</small></div>`).join('');
-  // uf-controller-roster: rows shaped like core's controllerRoster() output. Seat
-  // words are the app's (label + tone); here, Tandemonium's.
+  // uf-controller-roster: rows shaped like core's controllerRoster() output:
+  // `availability` (available | slotted), `active` (recent input) and, for a
+  // slotted player, the game's `position`. Position words are the app's (label +
+  // tone); here, Tandemonium's. `state` is the older field for the same steps.
   const rows = [
-    { key: 's:P1', name: 'Sony DualSense', shortName: 'DualSense', state: 'ready', player: 1, seat: { team: 'a', role: 'captain', label: 'P1', tone: 'team-a' }, glyphFamily: 'playstation', connection: 'bluetooth', active: true, detail: '054c:0ce6' },
-    { key: 's:P2', name: 'Steam Controller 2026 (via Puck)', shortName: 'Steam Controller', state: 'seated', player: 2, seat: { team: 'b', role: 'captain', label: 'P2', tone: 'team-b' }, glyphFamily: 'steam', connection: 'puck', active: false, detail: '28de:1304' },
-    { key: 's:P3', name: 'Nintendo Switch Pro', shortName: 'Switch Pro', state: 'joined', player: 3, seat: null, glyphFamily: 'nintendo', connection: 'gamepad', active: false },
-    { key: 'g:3', name: 'GameSir Super Nova (DS4 mode)', shortName: 'Super Nova', state: 'connected', player: null, seat: null, glyphFamily: 'playstation', connection: 'usb', active: false, detail: '054c:09cc' },
-    { key: 'g:4', name: 'Xbox Series X|S', shortName: 'Xbox Series', state: 'connected', player: null, seat: null, glyphFamily: 'xbox', connection: 'gamepad', active: false },
-    { key: 'k', name: 'Keyboard', shortName: 'Keyboard', state: 'connected', player: null, seat: null, glyphFamily: 'keyboard', connection: 'keyboard', active: false },
+    { key: 's:P1', name: 'Sony DualSense', shortName: 'DualSense', availability: 'slotted', state: 'ready', player: 1, position: { team: 'a', role: 'captain', label: 'P1', tone: 'team-a' }, glyphFamily: 'playstation', connection: 'bluetooth', active: true, detail: '054c:0ce6' },
+    { key: 's:P2', name: 'Steam Controller 2026 (via Puck)', shortName: 'Steam Controller', availability: 'slotted', state: 'seated', player: 2, position: { team: 'b', role: 'captain', label: 'P2', tone: 'team-b' }, glyphFamily: 'steam', connection: 'puck', active: false, detail: '28de:1304' },
+    { key: 's:P3', name: 'Nintendo Switch Pro', shortName: 'Switch Pro', availability: 'slotted', state: 'joined', player: 3, position: null, glyphFamily: 'nintendo', connection: 'gamepad', active: false },
+    { key: 'g:3', name: 'GameSir Super Nova (DS4 mode)', shortName: 'Super Nova', availability: 'available', state: 'connected', player: null, position: null, glyphFamily: 'playstation', connection: 'usb', active: false, detail: '054c:09cc' },
+    { key: 'g:4', name: 'Xbox Series X|S', shortName: 'Xbox Series', availability: 'available', state: 'connected', player: null, position: null, glyphFamily: 'xbox', connection: 'gamepad', active: false },
+    { key: 'k', name: 'Keyboard', shortName: 'Keyboard', availability: 'available', state: 'connected', player: null, position: null, glyphFamily: 'keyboard', connection: 'keyboard', active: false },
   ];
   document.getElementById('demo-roster-strip').rows = rows;
-  document.getElementById('demo-roster-full').rows = rows.map((r, i) => (i < 2 ? { ...r, seat: { ...r.seat, team: 'coop', label: i ? 'Stoker' : 'Captain', tone: i ? 'stoker' : 'captain' } } : r));
+  document.getElementById('demo-roster-full').rows = rows.map((r, i) => (i < 2 ? { ...r, position: { ...r.position, team: 'coop', label: i ? 'Stoker' : 'Captain', tone: i ? 'stoker' : 'captain' } } : r));
   document.getElementById('demo-roster-list').rows = rows;
   // uf-sheet + uf-system-bar demos.
   const sheet = document.getElementById('demo-sheet');

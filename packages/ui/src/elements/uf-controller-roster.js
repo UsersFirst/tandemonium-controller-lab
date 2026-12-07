@@ -1,6 +1,6 @@
 // @ts-check
 // ============================================================
-// <uf-controller-roster> — every connected controller and where it sits.
+// <uf-controller-roster> — every connected controller, its availability and its player.
 // ============================================================
 //
 //   <uf-controller-roster variant="strip" capacity="2"></uf-controller-roster>
@@ -10,16 +10,30 @@
 // with the same fields) every frame if you like — it only re-renders when a
 // row's identity or state changes and patches the live "in use" dots in place.
 //
-// variant="strip" (seat screens): one chip per controller. Seated chips carry
-//   their seat badge in the team / role colour (Captain, Stoker, P1–P4); spare
-//   ones say "press ✕ to join" with the glyph for THAT controller, or "seats
-//   full" once `capacity` seats are taken. Always visible, wraps to more rows —
-//   the #428 review's answer to "with 8 controllers I need to see them all".
+// A row says three separate things (docs/CONTROLLERS-AND-PLAYERS.md):
+//   availability  'available' (present, in no PlayerControllerSlot) or 'slotted'
+//                 (in one, so it plays for a player). Unavailable controllers
+//                 are not listed.
+//   active        input in the last second: the "in use now" dot. An Available
+//                 controller can be active; it is not the same as Slotted.
+//   position      the game's own place for the slotted player (Captain, P2, a
+//                 team), with `label` + `tone` for the badge; `ready` on top.
+// Rows from an older core carry the same facts as `state`: 'connected' is
+// Available; 'joined', 'seated' and 'ready' are Slotted ('seated' / 'ready'
+// also have a position). Both shapes are read; `availability` wins when a row
+// has both.
+//
+// variant="strip" (lobby screens): one chip per controller. Slotted chips whose
+//   player has a position carry its badge in the team / role colour (Captain,
+//   Stoker, P1–P4); the rest say "press ✕ to join" with the glyph for THAT
+//   controller, or "seats full" once `capacity` positions are taken. Always
+//   visible, wraps to more rows — the #428 review's answer to "with 8
+//   controllers I need to see them all".
 // variant="list" (Controls sheet, lab Controllers panel): one row per
 //   controller with its connection (USB, Bluetooth, Puck, WebHID, Gamepad),
-//   an optional `detail` line, and state chips CONNECTED / JOINED / SEATED /
-//   READY. With `selectable`, rows are focusable and emit
-//   `uf-controller-roster:select` ({ key, row }).
+//   an optional `detail` line, and chips: AVAILABLE or SLOTTED, then SEATED /
+//   READY once the player has a position. With `selectable`, rows are focusable
+//   and emit `uf-controller-roster:select` ({ key, row }).
 //
 // Replaces: the game's "Controllers ▴" list, the lab lobby's .lounge chips and
 // its Controllers panel rows (docs/UI-KIT-TV-COMPONENTS.md §7).
@@ -27,36 +41,58 @@
 import { UfElement, prop, esc } from '../uf-element.js';
 import { personTag } from './uf-person.js';
 
+/** @typedef {{ team?: string|null, role?: string|null, label?: string, tone?: string }} RosterPosition */
 /**
  * @typedef {object} RosterRow  (the fields this element reads; core's RosterEntry has them all)
  * @property {string} key
  * @property {string} [shortName]
  * @property {string} [name]
- * @property {'connected' | 'joined' | 'seated' | 'ready'} state
+ * @property {'available' | 'slotted'} [availability]  the controller's availability (core's controllerRoster() supplies it); read from `state` when absent
+ * @property {'connected' | 'joined' | 'seated' | 'ready'} [state]  the older four steps: connected = available; joined / seated / ready = slotted (seated / ready have a position)
+ * @property {boolean} [ready]   the slotted player is ready (read when the row has no `state`)
  * @property {number|null} [player]
- * @property {{ team?: string|null, role?: string|null, label?: string, tone?: string }|null} [seat]  the app's words; label + tone are shown
+ * @property {RosterPosition|null} [position]  the game's position for this player, in the app's words; label + tone are shown
+ * @property {RosterPosition|null} [seat]  deprecated: the older name of `position`
  * @property {string} [glyphFamily]
  * @property {boolean} [swapAB]
  * @property {string} [connection]
- * @property {boolean} [active]
+ * @property {boolean} [active]   input in the last second (the "in use now" dot); says nothing about availability
  * @property {string} [detail]   list variant: a second line (ids, vid:pid, serial…)
  * @property {{ name: string, pic?: string, source?: string }|null} [person]  the signed-in player on this controller: shown before the controller's name
  */
 
 const CONNECTION = { usb: 'USB', bluetooth: 'Bluetooth', puck: 'Puck', webhid: 'WebHID', gamepad: 'Gamepad', keyboard: 'Keys' };
-const STATE_WORD = { connected: 'CONNECTED', joined: 'JOINED', seated: 'SEATED', ready: 'READY' };
-const STATE_TONE = { connected: 'info', joined: 'warn', seated: 'neutral', ready: 'accent' };
+const AVAILABILITY_WORD = { available: 'AVAILABLE', slotted: 'SLOTTED' };
+const AVAILABILITY_TONE = { available: 'info', slotted: 'warn' };
+const STATE_WORD = { seated: 'SEATED', ready: 'READY' };
+const STATE_TONE = { seated: 'neutral', ready: 'accent' };
 
-// Seat words are the app's: the badge prints seat.label (else "P<n>", else
-// "Seated") and is coloured by seat.tone — one of the kit's seat colours. The
-// roster never reads team or role names (a game passes its own vocabulary).
+/** The game's position for the row's player (`seat` is the older field name). @param {RosterRow} r */
+const positionOf = (r) => r.position || r.seat || null;
+/** @param {RosterRow} r @returns {'available' | 'slotted'} */
+const availabilityOf = (r) => {
+  if (r.availability === 'available' || r.availability === 'slotted') return r.availability;
+  if (r.state) return r.state === 'connected' ? 'available' : 'slotted';
+  return positionOf(r) ? 'slotted' : 'available';
+};
+/** The row as the older four steps, whichever shape it came in. @param {RosterRow} r @returns {'connected' | 'joined' | 'seated' | 'ready'} */
+const stateOf = (r) => {
+  if (r.state) return r.state;
+  if (availabilityOf(r) === 'available') return 'connected';
+  return positionOf(r) ? (r.ready ? 'ready' : 'seated') : 'joined';
+};
+
+// Position words are the app's: the badge prints position.label (else "P<n>",
+// else "Seated") and is coloured by position.tone — one of the kit's position
+// colours. The roster never reads team or role names (a game passes its own
+// vocabulary).
 const TONES = ['captain', 'stoker', 'team-a', 'team-b', 'accent', 'info'];
 /** @param {RosterRow} r */
-const seatTone = (r) => (r.seat && r.seat.tone && TONES.includes(r.seat.tone) ? r.seat.tone : 'accent');
+const positionTone = (r) => { const p = positionOf(r); return p && p.tone && TONES.includes(p.tone) ? p.tone : 'accent'; };
 /** @param {RosterRow} r */
-const seatBadge = (r) => (r.seat && r.seat.label) || (r.player != null ? `P${r.player}` : 'Seated');
-/** @param {RosterRow} r */
-const isSeated = (r) => r.state === 'seated' || r.state === 'ready';
+const positionBadge = (r) => { const p = positionOf(r); return (p && p.label) || (r.player != null ? `P${r.player}` : 'Seated'); };
+/** The row's player has a position in the game. @param {RosterRow} r */
+const hasPosition = (r) => { const s = stateOf(r); return s === 'seated' || s === 'ready'; };
 
 export class UfControllerRoster extends UfElement {
   /** @override */ static tag = 'uf-controller-roster';
@@ -109,7 +145,7 @@ export class UfControllerRoster extends UfElement {
   /** @returns {string} */ get heading() { return this.get('heading'); }
   /** @param {string} v */ set heading(v) { this.set('heading', v); }
 
-  /** Seats on the screen (0 = don't show the seat count). @returns {number} */
+  /** Positions on the screen (0 = don't show the count). @returns {number} */
   get capacity() { return this.get('capacity'); }
   /** @param {number} v */ set capacity(v) { this.set('capacity', v); }
 
@@ -120,14 +156,14 @@ export class UfControllerRoster extends UfElement {
   /** @param {RosterRow[]} v */
   set rows(v) {
     this.#rows = Array.isArray(v) ? v : [];
-    const sig = this.#rows.map((r) => [r.key, r.shortName || r.name, r.state, r.player, r.seat && r.seat.team, r.seat && r.seat.role, r.glyphFamily, r.swapAB, r.connection, r.detail, r.person && [r.person.name, r.person.pic, r.person.source].join(',')].join('|')).join('~');
+    const sig = this.#rows.map((r) => [r.key, r.shortName || r.name, availabilityOf(r), stateOf(r), r.player, positionOf(r)?.team, positionOf(r)?.role, r.glyphFamily, r.swapAB, r.connection, r.detail, r.person && [r.person.name, r.person.pic, r.person.source].join(',')].join('|')).join('~');
     if (sig !== this.#sig) { this.#sig = sig; this.requestUpdate(); }
     else this.#patchDots();
   }
 
-  /** Seats taken (seated or ready rows). */
-  get taken() { return this.#rows.filter(isSeated).length; }
-  /** True once every seat is taken. */
+  /** Positions taken (rows whose player has one). */
+  get taken() { return this.#rows.filter(hasPosition).length; }
+  /** True once every position is taken. */
   get full() { return this.capacity > 0 && this.taken >= this.capacity; }
 
   /** Focusable rows (list + selectable), for a FocusController scope. @returns {HTMLElement[]} */
@@ -166,16 +202,17 @@ export class UfControllerRoster extends UfElement {
   /** @param {RosterRow[]} rows */
   #strip(rows) {
     const full = this.full;
-    const ordered = [...rows].sort((a, b) => (isSeated(a) ? 0 : 1) - (isSeated(b) ? 0 : 1) || (a.player ?? 99) - (b.player ?? 99));
+    const ordered = [...rows].sort((a, b) => (hasPosition(a) ? 0 : 1) - (hasPosition(b) ? 0 : 1) || (a.player ?? 99) - (b.player ?? 99));
     const chips = ordered.map((r) => {
       const name = esc(r.shortName || r.name || 'Controller');
-      if (isSeated(r)) {
+      const state = stateOf(r);
+      if (hasPosition(r)) {
         const who = r.person ? personTag(r.person, 'sm') + `<em>${name}</em>` : name;
-        return `<span class="ucr-chip" data-tone="${seatTone(r)}"><span class="ucr-badge">${esc(seatBadge(r))}</span>${who}` +
-          (r.state === 'ready' ? `<em>ready</em>` : '') + `</span>`;
+        return `<span class="ucr-chip" data-tone="${positionTone(r)}"><span class="ucr-badge">${esc(positionBadge(r))}</span>${who}` +
+          (state === 'ready' ? `<em>ready</em>` : '') + `</span>`;
       }
       const glyph = `<uf-controller-glyph size="sm" button="confirm" family="${esc(r.glyphFamily || 'generic')}"${r.swapAB ? ' swap' : ''}></uf-controller-glyph>`;
-      const hint = full ? 'seats full' : (r.state === 'joined' ? `joined · ${glyph} take a seat` : `press ${glyph} to join`);
+      const hint = full ? 'seats full' : (state === 'joined' ? `joined · ${glyph} take a seat` : `press ${glyph} to join`);
       return `<span class="ucr-chip"><i class="ucr-dot${r.active ? ' on' : ''}" data-key="${esc(r.key)}"></i>${name}<em>${hint}</em></span>`;
     }).join('');
     return `<div class="ucr-chips">${chips}</div>`;
@@ -185,12 +222,13 @@ export class UfControllerRoster extends UfElement {
   #list(rows) {
     const focus = this.selectable ? ' data-focusable tabindex="0" role="button"' : '';
     const items = rows.map((r) => {
-      const tags = [`<uf-chip tone="${r.state === 'connected' ? 'info' : 'warn'}">${r.state === 'connected' ? 'CONNECTED' : 'JOINED'}</uf-chip>`];
-      if (isSeated(r)) tags.push(`<uf-chip tone="${STATE_TONE[r.state]}">${STATE_WORD[r.state]}</uf-chip>`);
-      const seat = isSeated(r) ? `${seatBadge(r)} · ` : (r.state === 'joined' && r.player != null ? `P${r.player} · ` : '');
+      const state = stateOf(r), availability = availabilityOf(r);
+      const tags = [`<uf-chip tone="${AVAILABILITY_TONE[availability]}">${AVAILABILITY_WORD[availability]}</uf-chip>`];
+      if (state === 'seated' || state === 'ready') tags.push(`<uf-chip tone="${STATE_TONE[state]}">${STATE_WORD[state]}</uf-chip>`);
+      const place = hasPosition(r) ? `${positionBadge(r)} · ` : (state === 'joined' && r.player != null ? `P${r.player} · ` : '');
       return `<div class="ucr-row" data-key="${esc(r.key)}"${focus}>` +
         `<i class="ucr-dot${r.active ? ' on' : ''}" data-key="${esc(r.key)}"></i>` +
-        `<div><b>${r.person ? personTag(r.person, 'sm') + ' · ' : ''}${esc(r.name || r.shortName || 'Controller')}</b>${r.detail ? `<small>${esc(seat)}${esc(r.detail)}</small>` : (seat ? `<small>${esc(seat.replace(/ · $/, ''))}</small>` : '')}</div>` +
+        `<div><b>${r.person ? personTag(r.person, 'sm') + ' · ' : ''}${esc(r.name || r.shortName || 'Controller')}</b>${r.detail ? `<small>${esc(place)}${esc(r.detail)}</small>` : (place ? `<small>${esc(place.replace(/ · $/, ''))}</small>` : '')}</div>` +
         `<span class="ucr-conn">${esc(CONNECTION[/** @type {keyof typeof CONNECTION} */ (r.connection)] || r.connection || '')}</span>` +
         `<span class="ucr-tags">${tags.join('')}</span></div>`;
     }).join('');

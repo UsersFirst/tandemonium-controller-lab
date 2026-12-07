@@ -32,7 +32,7 @@ From `npm run ui:audit` → `design/audit/README.md`. These are the baseline num
 | colours shared by both | 7 | |
 | font stack | `'Helvetica Neue', Arial` | `-apple-system, Segoe UI, Roboto` |
 
-What the numbers said: there was no system, there were two styles. The lab's seat-select lobby (the thing that "will become Tandemonium's real lobby") used a different font, different greens and its own variables. Buttons were the biggest single duplication: 23 button-ish classes in the game, four more in the lab.
+What the numbers said: there was no system, there were two styles. The lab's lobby (the thing that "will become Tandemonium's real lobby") used a different font, different greens and its own variables. Buttons were the biggest single duplication: 23 button-ish classes in the game, four more in the lab.
 
 ## 2. Constraints the design honours
 
@@ -57,7 +57,7 @@ Why not Lit / Preact / React: all want a build or a CDN import. Lit is the only 
 ### D3 · Tokens → primitives → patterns → screens; the gallery is the source of truth
 
 - **Tokens** (`packages/ui/src/tokens.css`): the only file where a colour, size, radius, z-index or duration is a literal. Seeded from the audit's dominant values; where the two repos disagreed the game's value won. Semantic names (`--uf-color-accent`, `-soft` fills, `-line` borders), one TV-scale media query instead of per-rule overrides.
-- **Primitives** (light DOM): `uf-button` (the one button; host is the button; `variant`, `size`, `disabled`, `selected`, optional `label`), `uf-chip` (status tags), `uf-seat` (lobby seat; owns its DOM), `uf-step` (a screen: prompt + authored content + hint), `uf-flow` (hosts steps; exactly one active; `go()` / `back()` / history; `data-flow-go` / `data-flow-back` wiring; `uf-flow:change` event).
+- **Primitives** (light DOM): `uf-button` (the one button; host is the button; `variant`, `size`, `disabled`, `selected`, optional `label`), `uf-chip` (status tags), `uf-player-controller` (a player and its controller in a lobby; owns its DOM; it was `uf-seat` until 0.7, and that tag still works as a deprecated alias), `uf-step` (a screen: prompt + authored content + hint), `uf-flow` (hosts steps; exactly one active; `go()` / `back()` / history; `data-flow-go` / `data-flow-back` wiring; `uf-flow:change` event).
 - **Gallery** (`packages/ui/gallery.html`): every token and every element in every state; captured by the screenboard at phone / desktop / TV.
 - **Scaffolder** (`npm run ui:new-element -- uf-x --props "…"`): one command creates the element file with typed accessors, exports it, types the tag, adds a gallery section and a capture screen. The pattern is never hand-copied.
 
@@ -69,7 +69,7 @@ Why not Lit / Preact / React: all want a build or a CDN import. Lit is the only 
 
 ### Shipped — lab PR (`feat/ui-design-system`)
 - `packages/ui` (`@usersfirst/ui` 0.0.1): base class, tokens, five elements, gallery, `elements.d.ts`, typecheck, node:test suite, scaffolder. CI job `ui` runs typecheck + tests.
-- `apps/overlay/src/lobby.html` + `js/lobby-app.js` rebuilt on the kit: `uf-flow` owns the three steps, mode buttons / CTAs / back / pair buttons are `uf-button`, seats are `uf-seat` driven from state, controller-panel tags are `uf-chip`; page CSS reads tokens through aliases. `copy-workspace.js` vendors the kit into `apps/overlay/src/lib/ui/` like the other packages.
+- `apps/overlay/src/lobby.html` + `js/lobby-app.js` rebuilt on the kit: `uf-flow` owns the three steps, mode buttons / CTAs / back / connect-a-controller buttons are `uf-button`, players are `uf-seat` (now `uf-player-controller`) driven from state, controller-panel tags are `uf-chip`; page CSS reads tokens through aliases. `copy-workspace.js` vendors the kit into `apps/overlay/src/lib/ui/` like the other packages.
 - Tooling: `npm run ui:audit` (the scoreboard), `npm run ui:screenboard -- --manifest tandemonium|lab-overlay|ui-gallery [--root …] [--screens …] [--debug]` (visual regression captures).
 - Not migrated yet: `index.html`, `multi.html` and the detached HUD windows in the overlay app (screen by screen, same recipe as `lobby.html`).
 
@@ -94,7 +94,12 @@ Why not Lit / Preact / React: all want a build or a CDN import. Lit is the only 
 - The eight lobby steps are `uf-step`s in `<uf-flow id="lobby-flow">`; `_showStep` → `flow.go()`; side effects on `uf-flow:change`. FocusController comes from the vendored kit. `docs/screen-flow.md` step table generated (`npm run docs:screen-flow --check`). `jsconfig.json` + ambient types; `@ts-check` on the small modules.
 
 ### Shipped — Room step on the kit (petegordon/Tandemonium, `feat/room-on-kit`, stacked on #413; closes #173)
-- `uf-chip` room code, `uf-seat` ×2 framing the video PiPs (who sits where, present or not), `uf-button` CTAs; every lobby back button on the kit; room `!important`s → 0.
+- `uf-chip` room code, `uf-seat` (now `uf-player-controller`) ×2 framing the video PiPs (who is in which seat on the bike, present or not), `uf-button` CTAs; every lobby back button on the kit; room `!important`s → 0.
+
+### Shipped — lab kit 0.7: the players-and-controllers vocabulary (lab #176 step 3)
+- `<uf-seat>` is `<uf-player-controller>`: a player and its controller in a lobby. Its label attribute is `position` (was `seat`). The five states are unchanged; [UI-KIT-TV-COMPONENTS.md](UI-KIT-TV-COMPONENTS.md) §5 says how each maps to player participation and controller availability.
+- `<uf-controller-roster>` rows say `availability` (`'available'` or `'slotted'`); the list's chips read AVAILABLE and SLOTTED. `active` still means input in the last second.
+- Nothing older broke: `<uf-seat>`, `seat`, the `uf-seat__*` class names, `elements/uf-seat.js`, `UfSeat`, `uf-team.seats()` and roster rows with only `state` / `seat` all work as before, and are removed with the kit's next major. The full list is in UI-KIT-TV-COMPONENTS.md, *Names and deprecated aliases*.
 
 ### Next
 1. **Focus scoping from the kit**: replace the lobby's hand-kept `_stepCenterItems` lists with `uf-step.focusables()` via `uf-flow.attachFocus()`; the toggle columns outside the steps need a home (a `uf-step`-level `data-focusable` rail or a second scope).
