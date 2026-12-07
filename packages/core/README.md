@@ -171,6 +171,8 @@ Additive: **Host** (lab #196, `docs/CONTROLLERS-AND-PLAYERS.md`, *Host*). One pl
 
 The prompt only offers a way back: core unbinds nothing and keeps every slot as `unbindPlayerControllerSlotAfterUnavailableMs` says. Nothing changes for an app that reads none of this, apart from the two new events.
 
+One small change that is not only additive: a game unbinding a slot kept for a disconnected pad (`bound-gone`) no longer leaves that place waiting for the controller to be seen idle (nothing on a controller that is gone can be held, and it is not there to be seen). A game putting another controller in that place, as Tandemonium does from the host prompt, can bind it at once. A phone place already worked this way.
+
 ### Changed in 0.15.0
 
 Additive: **phone controllers.** A phone is a controller like any other (`docs/CONTROLLERS-AND-PLAYERS.md`, *Phones are controllers*), so it can hold a real PlayerControllerSlot. Core cannot find a phone (it reaches the game through the game's own relay), so the game adds it and says whether it is connected:

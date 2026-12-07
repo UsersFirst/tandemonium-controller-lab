@@ -413,3 +413,21 @@ test('setHost during the prompt ends it ("game")', () => {
   assert.equal(mgr.hostPrompt, null);
   assert.deepEqual(of(log, 'host-prompt-changed'), [{ shown: false, reason: 'game', host: other }]);
 });
+
+test('a kept slot for a gone pad, unbound by the game: no wait for idle (another controller can take that place at once)', async () => {
+  await withRig({ manager: KEPT }, async (rig) => {
+    const mgr = rig.mgr;
+    const { a, b, p2 } = twoPlayers(rig);
+    const s1 = slotOfPad(mgr, a);
+    const number = s1.player.number;
+    rig.pads.unplug(a);
+    rig.tick(100);
+    assert.equal(s1.controller.available, false, 'kept for a disconnected pad');
+    const c = slotOfPad(mgr, b).controller;
+    mgr.unbindPlayerControllerSlot(slotOfPad(mgr, b), { reason: 'game', cooldown: false });
+    mgr.unbindPlayerControllerSlot(s1, { reason: 'game', cooldown: false });
+    assert.equal(mgr.isWaitingForControllerIdle(number), false, 'the gone pad\'s place is free at once');
+    assert.equal(mgr.isWaitingForControllerIdle(p2.number), true, 'a pad that is here still waits for idle');
+    assert.ok(c);
+  });
+});
