@@ -37,6 +37,13 @@ import { UNAVAILABLE_SLOT_KEPT_MS } from './slot-grace.js';
 // should still be seen and queue, not silently do nothing.
 const manager = new ControllerManager({
   maxPlayerControllerSlots: MAX_CONTROLLERS,
+  // The lab's teams here are the players who have joined, in the order they
+  // joined: one team as large as the slot limit, so a 5th+ player still joins
+  // and waits. Captain / Stoker and Team Blue / Red are this screen's own
+  // positions, picked after joining (the game's layer, as in Tandemonium
+  // today), not the lab's teams.
+  maxTeams: 1,
+  maxPlayersPerTeam: MAX_CONTROLLERS,
   // A slot whose controller is Unavailable is kept for a while (its player keeps
   // its position, shown "Reconnecting…"), then unbound so the position is free.
   unbindPlayerControllerSlotAfterUnavailableMs: UNAVAILABLE_SLOT_KEPT_MS,

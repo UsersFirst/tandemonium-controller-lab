@@ -570,6 +570,10 @@ function layoutPlayers() {
 
 const manager = new ControllerManager({
   maxPlayerControllerSlots: MAX_PLAYERS,
+  // Co-op: one team of up to four players, everyone scoring for it. A fifth
+  // controller's press makes no player: it stays Available.
+  maxTeams: 1,
+  maxPlayersPerTeam: MAX_PLAYERS,
   // One grace for every kind of controller: an Unavailable controller (it
   // stopped reporting, or disconnected) keeps its slot this long, the same as
   // a phone that locks. Then the manager unbinds the slot.

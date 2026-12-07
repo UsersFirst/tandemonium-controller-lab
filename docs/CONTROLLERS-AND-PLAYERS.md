@@ -1,20 +1,22 @@
 # Controllers and players
 
-**Status:** the model and vocabulary for the lab and every House Tandem game (lab #174, refactor plan #176). The model is the first half of this page. controller-core 0.11, the UI kit 0.8 and the lab's apps follow it; *Where the code is today* says what matches and which older names remain.
+**Status:** the model and vocabulary for the lab and every House Tandem game (lab #174, refactor plan #176). The model is the first half of this page. controller-core 0.12, the UI kit 0.9 and the lab's apps follow it; *Where the code is today* says what matches and which older names remain.
 
 ## The model
 
-Three entities. Only one of them has a state.
+Four entities. Only one of them has a state.
 
 | Entity | What it is | State |
 |---|---|---|
 | **Controller** | One physical input device: a DualSense, a Steam Controller, any Gamepad API pad, a phone, keyboard and mouse. | **Available** or **Unavailable** |
 | **Player** | A person taking part in the game. Score, colour, achievements and the House Tandem account belong to the player. | None. A player has zero or more PlayerControllerSlots. |
 | **PlayerControllerSlot** | The binding of one controller to one player. | None. If it exists, that player and that controller are slotted together. |
+| **Team** | An ordered group of players. | None. A team has a list of players, in order. |
 
 - **A controller is Available** when it is connected and we are getting its reports. Otherwise it is Unavailable. This says nothing about players.
 - **A PlayerControllerSlot exists** from the moment a controller is bound to a player until it is unbound. There is no empty slot. "Slotted" is not a state anything holds; it means a PlayerControllerSlot exists.
 - **A player is just a player.** Whether a player can play right now is a question about its slots: does one of them hold an Available controller?
+- **A player is in one team.** Its place in the team is its order in the team's list. The lab has no other name for it.
 
 ### The rules
 
@@ -31,7 +33,7 @@ Controller state and slot existence are independent, because they belong to diff
 
 | The controller is | A slot holds it | What that is |
 |---|---|---|
-| Available | no | Connected and listed, with no player. It doesn't play: its buttons and sticks are not game input, apart from the press that binds a slot. |
+| Available | no | Connected and listed, with no player. It doesn't play: its buttons and sticks are not game input, apart from the press that binds a slot. A controller whose press was refused because every team is full is here too. |
 | Available | yes | Playing. |
 | Unavailable | yes | Switched off, out of range or disconnected, and still bound. When it is Available again it plays for the same player, with no press. |
 | Unavailable | no | Not usable, and not listed. |
@@ -110,17 +112,17 @@ One setting: `unbindPlayerControllerSlotAfterUnavailableMs`.
 | Value | Effect | Use |
 |---|---|---|
 | `0` | The slot is unbound as soon as its controller is Unavailable. | A lobby: the place is free for the next press. |
-| A duration | The slot is kept that long. If the controller is Available again in time, it plays on. If not, the slot is unbound. | The lab's apps keep a slot for 30 s (one shared value, `UNAVAILABLE_SLOT_KEPT_MS`): Energy Blade, for a phone and for any other controller; the player navigator, whose position says "Reconnecting…" meanwhile; and the multi overlay, whose panel says Unavailable. |
+| A duration | The slot is kept that long. If the controller is Available again in time, it plays on. If not, the slot is unbound. | The lab's apps keep a slot for 30 s (one shared value, `UNAVAILABLE_SLOT_KEPT_MS`): Energy Blade, for a phone and for any other controller; the player navigator, whose card for the player says "Reconnecting…" meanwhile; and the multi overlay, whose panel says Unavailable. |
 | `Infinity` | The slot is kept until the player or the game unbinds it. | Mid-game: pause and wait. |
 
 A controller that becomes Available after its slot was unbound is Available with no slot. It needs a press to bind a new one.
 
-### Position belongs to the game
+### Slots, teams and the game's words
 
-The lab has slots and nothing more. A **position** (Captain and Stoker in Tandemonium, a place in the row in Energy Blade) is the game's own attribute of its own entities. The lab doesn't store it or know what it means.
+A slot binds a controller to a player and says nothing about where the player is. Where a player is, is its **team** and its **order** in that team (see *Team*). The lab has no words for a place: Captain and Stoker are Tandemonium's words for order 0 and 1 in a team, and the game maps the order to them.
 
-- A controller list says "slots" and SLOTTED by default ("2 of 4 slots taken"). A game with positions passes its own labels to the list ("2 of 2 seats taken", SEATED, "Captain").
-- How many slots can exist is a limit the game sets (`maxPlayerControllerSlots`). There are no empty slots waiting.
+- A controller list says "slots" and SLOTTED by default ("2 of 4 slots taken"). A game passes its own words to the list: for slots ("2 of 2 seats taken"), for each order in a team (Captain, Stoker) and for each team (Team blue, Team red).
+- How many slots can exist is a limit the game sets (`maxPlayerControllerSlots`). There are no empty slots waiting. How many players there can be is set by the teams (next section).
 
 ## Player
 
@@ -131,16 +133,33 @@ A player has an id, a number, a name, a colour, a score, achievements, optionall
 
 **Future intent, not built: an optional House Tandem account.** A player may sign in to a House Tandem account (lab #146), and only if they want to: signing in is never required to play. A phone controller that is signed in can carry that account to its player: when the phone is Available and bound to a player, the player takes the phone's account (its name, picture and progress). The account belongs to the player, never to the controller; the phone only brings it. Nothing in core or the apps does this yet.
 
-## How the three move together
+## Team
 
-| What happens | Controller | PlayerControllerSlot | Player |
-|---|---|---|---|
-| A controller is connected | Available | none | none |
-| It presses a button in the lobby | Available | created | created |
-| It is switched off mid-game | Unavailable | kept | still there |
-| It comes back in time | Available | the same slot | the same player, no press |
-| It doesn't come back in time | Unavailable | unbound | kept or removed, as the game decides |
-| The player holds the leave gesture | Available | unbound | kept or removed, as the game decides |
+A team is an ordered group of players.
+
+- **The lab sets how many teams there are and how many players each team holds**, and enforces both. It counts players, not PlayerControllerSlots: a player may later hold several controllers, and one player is one place.
+- **Defaults: 2 teams of 2 players.** A game sets its own in its configuration: Energy Blade is 1 team of 4, a solo game 1 team of 1.
+- **Teams exist as configured.** An empty team is still a team. Players joining and leaving don't make or remove teams.
+- **A player's place in a team is its order in the team's list.** It has no other name in the lab. A game gives the order its own words: Tandemonium's index 0 is the Captain and index 1 the Stoker.
+- **No gaps.** When a player leaves a team, the players after it move up. There are no empty places in a team, for the same reason there is no empty slot.
+- **When every team is full,** a controller whose press would add a player stays Available, with no PlayerControllerSlot, like any controller the game refuses.
+- **Which team a new player joins:** the first team with no players; otherwise the team with the fewest players that still has room (on a tie, the first such team). A game may name the team instead, for example the bike a player chose in Versus.
+- **A player with no slots keeps its place** while the game keeps the player (see *Player*). When the player is removed, it leaves its team.
+- **A game can change its teams while players exist** (Tandemonium: 1 team of 2 in its menus, 2 teams of 2 for Versus). Growing always works: every player stays where it is, and the new teams appear empty. Shrinking works only when every player still fits. If one would not (leaving Versus with a player in team 2), nothing changes and the game is told which players don't fit; the lab never moves or removes a player to make it fit. The game decides what to do and asks again. *(The owner has not decided this case yet; refusing is the safe default.)*
+
+How the team limits and the slot limit work together: both apply, and whichever is reached first refuses. `maxPlayerControllerSlots` counts slots; the team limits count players.
+
+## How the four move together
+
+| What happens | Controller | PlayerControllerSlot | Player | Team |
+|---|---|---|---|---|
+| A controller is connected | Available | none | none | unchanged |
+| It presses a button in the lobby | Available | created | created | the player joins one (the default rule) |
+| It presses a button, and every team is full | Available | none | none | unchanged |
+| It is switched off mid-game | Unavailable | kept | still there | the same place |
+| It comes back in time | Available | the same slot | the same player, no press | the same place |
+| It doesn't come back in time | Unavailable | unbound | kept or removed, as the game decides | if removed, the players after it move up |
+| The player holds the leave gesture | Available | unbound | kept or removed, as the game decides | if removed, the players after it move up |
 
 ## How games use it
 
@@ -151,6 +170,16 @@ A player has an id, a number, a name, a colour, a score, achievements, optionall
 | **Results** | No. | As in Playing. |
 
 A game can also refuse a controller it can't use (`padFilter`). That is the game's choice and not a controller state: the controller is still Available.
+
+**Teams per game.** A game sets its teams once, in its configuration, and may change them between rounds.
+
+| Game | Teams × players | The game's words for the order |
+|---|---|---|
+| Tandemonium Versus | 2 × 2 (a team is a bike) | 0 Captain, 1 Stoker |
+| Tandemonium co-op, and its menus | 1 × 2; `configureTeams({ maxTeams: 2 })` on entering Versus, back to 1 on leaving | 0 Captain, 1 Stoker |
+| A solo ride | 1 × 1 | |
+| Energy Blade | 1 × 4 (co-op, one team score) | none |
+| The lab's multi overlay | 1 × 16 (no sides) | none |
 
 ## Phones are controllers
 
@@ -172,14 +201,15 @@ On a TV, **Join** makes the player and binds its slot in one step. In a Discord 
 
 | What it is | Part of speech | Examples |
 |---|---|---|
-| An entity: a thing we create, store and list | A **noun**, long enough to carry its context | `Player`, `Controller`, `PlayerControllerSlot` |
+| An entity: a thing we create, store and list | A **noun**, long enough to carry its context | `Player`, `Controller`, `PlayerControllerSlot`, `Team` |
 | A state an entity holds | An **adjective** pair | a controller is `available` or not |
-| A function that changes something | A **verb + the full noun** | `bindPlayerControllerSlot`, `unbindPlayerControllerSlot` |
-| An event (it has happened) | The noun + a **past participle** | `player-controller-slot-bound` |
+| A function that changes something | A **verb + the full noun** | `bindPlayerControllerSlot`, `unbindPlayerControllerSlot`, `movePlayerToTeam` |
+| A setting with a limit | `max` + **the full noun** | `maxPlayerControllerSlots`, `maxTeams`, `maxPlayersPerTeam` |
+| An event (it has happened) | The noun + a **past participle** | `player-controller-slot-bound`, `player-added-to-team` |
 | A yes/no check | An **adjective**, or `is…` | `controller.available` |
 
 - **Each state belongs to exactly one entity.** If a word seems to describe two entities at once, it is not a state. "Slotted" is the example: it is the existence of a third entity.
-- **Don't add a concept that the three entities already answer.** "Is this player playing?" is a question about slots and controllers, not a new player state.
+- **Don't add a concept that the entities already answer.** "Is this player playing?" is a question about slots and controllers, not a new player state. "Which place is this player in?" is its order in its team, not a new name.
 - **An event is never a state.**
 
 ### Names in the API
@@ -195,13 +225,25 @@ On a TV, **Join** makes the player and binds its slot in one step. In a Discord 
 | `mgr.bindPlayerControllerSlot(player, controller, { how })` | Creates the slot and returns it. Refused when the controller is already in a slot, or the game's limit is reached. |
 | `mgr.unbindPlayerControllerSlot(slot, { reason })` | Removes the slot. The `reason` in the event: `'gesture'` (the player), `'unavailable'` (time), `'duplicate'`, `'game'` (the default from code). |
 | `mgr.joinPlayerWithController(controller, { how })` | The lobby's one step: makes a player and binds its slot. Returns the player. |
-| `mgr.addPlayer(…)`, `mgr.removePlayer(player)` | For a game that makes players itself (a Discord Activity). Removing a player unbinds its slots. |
-| `mgr.removePlayerWhenLastPlayerControllerSlotUnbound` | Setting: `true` (a lobby, the default) or `false` (the game removes players itself). |
+| `mgr.addPlayer(…)`, `mgr.removePlayer(player)` | For a game that makes players itself (a Discord Activity). Removing a player unbinds its slots, and the players after it in its team move up. |
+| `mgr.removePlayerWhenLastPlayerControllerSlotUnbound` | Setting: `true` (a lobby, the default) or `false` (the game removes players itself). A player kept with no slots keeps its place in its team. |
 | `mgr.playerControllerSlotOf(controller)` | The slot that holds it, or `null`. |
 | `mgr.bindPlayerControllerSlotOnPress` | Setting: does a fresh press bind a slot? |
 | `mgr.controllerUnavailableAfterMs` | Setting: the detection time. |
 | `mgr.unbindPlayerControllerSlotAfterUnavailableMs` | Setting: how long a slot is kept. `0`, a duration or `Infinity`. |
-| `mgr.maxPlayerControllerSlots` | Setting: the game's limit. |
+| `mgr.maxPlayerControllerSlots` | Setting: the game's limit on slots. |
+| `mgr.teams` | The teams, in order. Each has `id` (`'T1'`…), `number`, `players` (in order) and `full`. |
+| `mgr.maxTeams`, `mgr.maxPlayersPerTeam` | Settings: how many teams, how many players each holds. Defaults 2 and 2. |
+| `player.team` | The player's team. Its order is `player.team.players.indexOf(player)`. |
+| `mgr.teamForNewPlayer()` | The team the default rule picks, or `null` when every team is full. |
+| `mgr.addPlayer({ team })`, `mgr.joinPlayerWithController(controller, { team })` | The game names the team. Refused (`null`) when it is full. |
+| `mgr.movePlayerToTeam(player, team, { order })` | Moves a player to another team (last, or at `order`), or to another order in its own team. The old team closes the gap. |
+| `mgr.configureTeams({ maxTeams, maxPlayersPerTeam })` | Changes the teams while the game runs. Returns `{ configured, reason, playersThatDoNotFit }`. Refused, changing nothing, when a player would not fit. Setting `maxTeams` or `maxPlayersPerTeam` does the same. |
+| event `'teams-configured'` | `{ maxTeams, maxPlayersPerTeam }` |
+| event `'teams-configuration-refused'` | `{ maxTeams, maxPlayersPerTeam, reason: 'players-do-not-fit', playersThatDoNotFit }` |
+| event `'player-added-to-team'` | `{ player, team }` |
+| event `'player-removed-from-team'` | `{ player, team, reason }`: `'player-removed'` or `'moved'` |
+| event `'controller-refused'` | `{ controller, reason: 'no-team-has-room' }`: a press would have added a player and every team is full |
 | event `'player-controller-slot-bound'` | `{ slot }` |
 | event `'player-controller-slot-unbound'` | `{ slot, reason }` |
 | event `'controller-availability-changed'` | `{ controller, available, unavailableBecause }` |
@@ -210,7 +252,7 @@ Events are heard with `mgr.on((type, data) => …)` or `mgr.on(type, fn)`.
 
 ## Where the code is today
 
-controller-core 0.11, the UI kit 0.8 and the lab's own apps follow the model (lab #176 step 6).
+controller-core 0.12, the UI kit 0.9 and the lab's own apps follow the model (lab #176 step 6, and teams).
 
 **What matches**
 
@@ -220,10 +262,11 @@ controller-core 0.11, the UI kit 0.8 and the lab's own apps follow the model (la
 | A PlayerControllerSlot exists only while bound | `mgr.playerControllerSlots` lists the slots that exist. `bindPlayerControllerSlot(player, controller)` returns a new one; after `unbindPlayerControllerSlot(slot)` it is in no list and `slot.exists` is `false`. A slot has `player`, `controller`, `how`, `boundAt` and no state. |
 | A player has slots and no state | `mgr.players`, `player.playerControllerSlots`, `mgr.addPlayer`, `mgr.removePlayer`. A player can have no slot, or more than one. |
 | Two timers | `controllerUnavailableAfterMs` (4000) and `unbindPlayerControllerSlotAfterUnavailableMs` (`0`, a duration or `Infinity`), for both `stopped-reporting` and `disconnected`. |
-| The game sets the limit | `maxPlayerControllerSlots`. |
-| Position belongs to the game | Core stores none. `<uf-controller-roster>` says "slots" and SLOTTED, and takes a game's words in `labels`. `<uf-player-controller position="…">` prints the game's word. |
+| The game sets the limits | `maxPlayerControllerSlots`, `maxTeams`, `maxPlayersPerTeam`. |
+| A team is an ordered group of players | `mgr.teams`, `team.players`, `player.team`, `movePlayerToTeam`. The placement rule, close the gap and "full → Available" are in core (`packages/core/test/team.test.js`). Roster rows carry `teamNumber` and `orderInTeam`. |
+| The game's words for places | Core has none. `<uf-team team>` renders a team's players in order and takes the game's words in `labels.places`; `<uf-controller-roster>` takes `labels.places` and `labels.teams`; `<uf-player-controller>` prints the game's word as `position` and the lab's `order`. |
 | Events carry `{ slot }` | `mgr.on(…)`: `'player-controller-slot-bound'` `{ slot }`, `'player-controller-slot-unbound'` `{ slot, reason }`. |
-| Apps | The multi overlay, the player navigator and Energy Blade use only these names. Energy Blade's own players (`blade-players.js`) have the same shape. All three keep a slot for 30 s after its controller became Unavailable, then unbind it (`apps/overlay/src/js/slot-grace.js`). |
+| Apps | Energy Blade is 1 team of 4 and the multi overlay 1 team of 16. The player navigator is 1 team as large as its slot limit: its Captain / Stoker and Team Blue / Red are still its own positions, picked after joining, as in Tandemonium today. The three use only these names. Energy Blade's own players (`blade-players.js`) have the same shape. All three keep a slot for 30 s after its controller became Unavailable, then unbind it (`apps/overlay/src/js/slot-grace.js`). |
 
 **Details the model doesn't say**
 
@@ -231,6 +274,8 @@ controller-core 0.11, the UI kit 0.8 and the lab's own apps follow the model (la
 - `slot.id` is the id of the place the manager keeps the slot in (`P1`…). A later slot can have the same id; the older API finds a slot by it.
 - `mgr.controllers()` leaves out a pad the game refused (`padFilter`), though that pad is Available.
 - A slot whose controller is disconnected is a row of `controllerRoster()` only with `{ includeUnavailable: true }`, so the rows older callers get did not change.
+- The older claim… calls (and `bindPlayerControllerSlot` with a pre-made `Slot`) are never refused by teams. The player they make joins a team when one has room; otherwise `player.team` is `null`.
+- A manager made with only `slotIds` or `maxPlayerControllerSlots` has 2 teams of 2. With four places or fewer (Tandemonium has four) nothing changes; an app with more players sets the team limits.
 - When `unbindPlayerControllerSlotAfterUnavailableMs` is not set (`null`, the default), the manager behaves as 0.9 did: `releaseSilentSeats` decides for a controller that stopped reporting, and a disconnected controller's slot is kept. Tandemonium runs this way today.
 
 **Older names that still work**
@@ -250,7 +295,8 @@ The names 0.10 added for an earlier draft of this page are deprecated aliases on
 
 ## Words we don't use
 
-- **Seat.** Not in the lab. A game may use it as its own position word; Tandemonium does, for places on the bike. The element is `<uf-player-controller>`; `<uf-seat>` is its older name.
+- **Seat.** Not in the lab. A game may use it as its own word; Tandemonium does, for places on the bike. The element is `<uf-player-controller>`; `<uf-seat>` is its older name.
+- **Position**, **place**, **Captain**, **Stoker** for where a player is in a team. In the lab it is the player's **order** in its team. A game maps the order to its own words.
 - **Slot** on its own, **PlayerController** on its own (in Unreal that is the player's agent object). Say `PlayerControllerSlot`.
 - **Slotted** as a controller state, **participation**, **presence**, **latent**, **discovered**, **silent**, **gone**, **orphan**, **claimed**, **released**, **active** (for "in a slot").
 - **Remote** for a phone controller. **Hook up** and **plug in** for connecting a controller.

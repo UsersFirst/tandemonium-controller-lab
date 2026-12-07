@@ -121,7 +121,8 @@ These are looks, not states of a player or a slot: neither has a state. "Ready" 
 <uf-team tone="coop"   heading="YOUR TANDEM"> <uf-player-controller position="Captain" tone="captain" …> <uf-player-controller position="Stoker" tone="stoker" …> </uf-team>
 ```
 - A titled, tinted frame that lays out its `uf-player-controller` children in a row (TV) or a column (narrow). `<uf-seat>` children are laid out the same; `team.playerControllers()` lists both (`team.seats()` is its older name).
-- **Props:** `tone` (`team-a | team-b | coop`), `title`, `capacity`, `layout` (`row | column | auto`).
+- **Props:** `tone` (`team-a | team-b | coop`), `heading`, `capacity`, `layout` (`row | column | auto`).
+- **From a lab Team (ui 0.9):** `team` takes core's Team (an ordered group of players, [CONTROLLERS-AND-PLAYERS.md](CONTROLLERS-AND-PLAYERS.md) *Team*). The box renders the players in order, then open places up to `capacity`. The lab has no names for the places, so the game passes them in `labels.places` (Tandemonium: `['Captain', 'Stoker']` for order 0 and 1). Each `uf-player-controller` gets `order` and the game's word as `position`.
 - **Used by:** versus (two, with a `vs` separator from the parent layout), local co-op (one: Captain + Stoker; the review's round 4–5 "Local multiplayer" column), and the lab lobby (it replaces `.teams` / `.team` / `.tandem` / `.tandem-seats`).
 
 ### 7. `uf-controller-roster`: every connected controller
@@ -292,5 +293,7 @@ The kit moved to the vocabulary of [CONTROLLERS-AND-PLAYERS.md](CONTROLLERS-AND-
 Not renamed, and why:
 - The states `open`, `candidate`, `joined`, `ready`, `locked`, and `who`, `dev`, `hint`, `tone`, `badge`: none of them is a retired word.
 - `'seated'` in the older `state` field: it goes with that field.
+
+Decided in ui 0.9: a lab team's places have no names. `uf-team` and the roster take the game's words for each order (`labels.places`) and each team (`labels.teams`); `positioned` / `takePosition` stay for a game that keeps positions of its own.
 
 Decided in ui 0.8: the roster's wording about places. It says "slots" by default ("2 of 4 slots taken", "slots full", SLOTTED), and a game supplies its own words in `roster.labels`. Tandemonium, where a position is a seat on the bike, passes `{ slots: 'seats', slotted: 'JOINED', positioned: 'SEATED', takePosition: 'take a seat' }` to keep what its players see today.
