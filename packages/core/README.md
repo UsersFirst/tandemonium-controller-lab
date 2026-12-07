@@ -86,13 +86,16 @@ mgr.removePlayerWhenLastPlayerControllerSlotUnbound = false;              // a s
 | `mgr.on(fn)` / `mgr.on(type, fn)` | `'player-controller-slot-bound' { slot }`, `'player-controller-slot-unbound' { slot, reason }`, `'controller-availability-changed' { controller, available, unavailableBecause }`. |
 | `mgr.bindPlayerControllerSlotOnPress` | Setting: does a fresh press bind a slot? |
 | `mgr.controllerUnavailableAfterMs` | Setting: the detection time (4000). The same value as `opts.silentAfterMs`. |
-| `mgr.unbindPlayerControllerSlotAfterUnavailableMs` | Setting: how long a slot is kept after its controller became Unavailable. `0`, a duration, `Infinity`, or `null`. |
+| `mgr.unbindPlayerControllerSlotAfterUnavailableMs` | Setting: how long a slot is kept after its controller became Unavailable. `0`, a duration, `Infinity`, `{ stoppedReporting, disconnected }` (0.13: one of those for each cause), or `null`. |
+| `mgr.controllerForGamepad(index)`, `mgr.controllerForHidDevice(device)` | (0.13) The controller a Gamepad API pad or a WebHID device belongs to, or `null`. |
+| `mgr.connectHidDevice({ prompt, playerControllerSlot })` | (0.13) Connect a WebHID controller from a Connect button. Returns the device, or `null`. |
+| `mgr.playerControllerSlotIdentity(slot)` | (0.13) What to call the controller in a slot: `{ name, shortName, glyphFamily, swapAB, entry }`. |
 | `mgr.maxPlayerControllerSlots` | Setting: how many slots can exist. |
 | `mgr.removePlayerWhenLastPlayerControllerSlotUnbound` | Setting: `true` (default) removes a player with its last slot. |
 
 **A slot.** While it exists a `PlayerControllerSlot` also gives the controller's WebHID side, which is what a view needs: `slot.driver`, `slot.fusion`, `slot.synthetic`, `slot.hidDevice`, `slot.gamepadIndex`, `slot.effectiveGamepad(pads)`, `slot.ringPct` (the leave gesture) and `slot.on((slot, event, data) => …)` for `'ring'`, `'hid-bound'`, `'hid-unbound'`, `'calibration-start'`, `'rebound'` and its own `'player-controller-slot-unbound'`. After unbind `slot.exists` is false and those read null; `player`, `controller`, `how` and `boundAt` stay readable. `slot.id` is the id of the place it takes among `maxPlayerControllerSlots` (`'P1'`…); a later slot can reuse it.
 
-**The time setting.** `unbindPlayerControllerSlotAfterUnavailableMs` as a number covers both ways a slotted controller becomes Unavailable (it stopped reporting, or it disconnected), and the slot is unbound with reason `'unavailable'` when the time runs out. `null`, the default, is the behaviour before this setting: a controller that stopped reporting follows the older yes/no `releaseSilentSeats` (default: unbound at once), and a disconnected controller's slot is kept until something unbinds it.
+**The time setting.** `unbindPlayerControllerSlotAfterUnavailableMs` as a number covers both ways a slotted controller becomes Unavailable (it stopped reporting, or it disconnected), and the slot is unbound with reason `'unavailable'` when the time runs out. As `{ stoppedReporting, disconnected }` (0.13) it gives each cause its own time. `null`, the default, is the behaviour before this setting: a controller that stopped reporting follows the older yes/no `releaseSilentSeats` (default: unbound at once), and a disconnected controller's slot is kept until something unbinds it.
 
 **A controller that comes back.** If its slot still exists it plays on in the same slot for the same player, with no press, and there is no bound event. A browser gives a returning device a new handle, so `slot.controller` is then a new record of the same physical controller.
 
@@ -141,6 +144,31 @@ mgr.on('controller-refused', ({ controller, reason }) => …);           // 'no-
 | `team.withinTeamLimit`, `player.withinPlayerLimit` | False for a team past `maxTeams` / a player past `maxPlayersPerTeam` after a limit was lowered. Worked out, not stored. |
 | `'player-added-to-team'`, `'player-removed-from-team'`, `'controller-refused'`, `'teams-configured'` | Team events, heard with `mgr.on`. |
 
+### Changed in 0.13.0
+
+Additive: every older name still works. This release gives the last older calls a name in the model's words, so a game can leave every older name before they are removed (step 8 of lab #176).
+
+| New in 0.13 | The older name it replaces |
+|---|---|
+| `mgr.controllerForGamepad(index)` | `mgr.unitForPad(index)` |
+| `mgr.controllerForHidDevice(device)` | `mgr.unitForDevice(device)` |
+| `mgr.connectHidDevice({ prompt, playerControllerSlot })` | `mgr.connectHidForSlot(slotId, { prompt })` |
+| `mgr.playerControllerSlotIdentity(slot)` (a slot, or its id) | `mgr.slotIdentity(slotOrId)` |
+| `mgr.hidEntriesWithoutPlayerControllerSlot()` | reading `[...mgr._hidPool.values()]` / `mgr._hidPool.size` |
+| `mgr.hidEntryWithoutPlayerControllerSlot(device)` | reading `mgr._hidPool.get(device)` |
+| `mgr.availableHidEntriesWithoutPlayerControllerSlot()` | `mgr.presentablePoolEntries()` |
+| `isHidEntryAvailable(entry, now, controllerUnavailableAfterMs)` | `isPresentableEntry(…)` |
+| `Controller` (the class) | `ControllerUnit` |
+| `DEFAULT_CONTROLLER_UNAVAILABLE_AFTER_MS` | `DEFAULT_SILENT_AFTER_MS` |
+| options `leaveGestureHoldMs`, `rebindCooldownMs`, `twinBindHoldMs` | `releaseHoldMs`, `reclaimCooldownMs`, `twinClaimHoldMs` |
+| `controllerRoster(pads, { positionOf })`, answering `{ player, position, ready }` | the option `seatOf`, answering `{ player, seat, ready }` |
+| roster rows: `position`, `ready`, `controllerKey` (and `available`, `slotted` since 0.11) | `seat`, `state`, `unitKey`, `connected` |
+| `ingestFrame()` returns `bound` (the slots created) and `unbound` (`{ slot, reason }`) | its `claimed`, `released` and `why` |
+
+- **One setting takes one more value.** `unbindPlayerControllerSlotAfterUnavailableMs` can be `{ stoppedReporting, disconnected }`: the time for each cause of Unavailable, each `0`, a duration or `Infinity` (a cause left out is kept). `{ stoppedReporting: 0, disconnected: Infinity }` is what the manager does while the setting is `null` and `releaseSilentSeats` is true, so a lobby can now ask for it by name (free the place of a controller that was switched off; keep the slot of one that disconnected). A number still covers both causes.
+- A WebHID **entry** (what the three `hidEntr…` calls return) has `device`, `driver`, `fusion`, `synthetic` (its gamepad-shaped input) and `hidActiveSince`. While a slot holds the device, read the same from the slot (`slot.hidDevice`, `slot.driver`, …).
+- Not renamed, because the model has no word for them yet: `poolDevice(device)`, `autoPoolApprovedHid()`, and the roster row's `kind: 'pool'`.
+
 ### Changed in 0.12.1
 
 - Fixed (lab #186): the older API read a WebHID-only controller (no Gamepad pad of its own, such as a Steam Controller on its Puck) as connected after the browser reported it disconnected. `slot.connected`, on the pre-made place and on the PlayerControllerSlot, and the roster row's `connected` now read `false` until it returns, as `controller.available` already did. Only the reading changed: the slot is kept as before, its `state` stays `'claimed'`, the same events are sent, and the controller goes back to its slot with no press. An app whose disconnect pause reads `slot.connected` now pauses for this controller too.
@@ -160,6 +188,7 @@ It still works, unchanged, and gives no console warning. It is removed at the en
 - `autoClaimSuspended` (the inverse of `bindPlayerControllerSlotOnPress`), `releaseSilentSeats`, `opts.silentAfterMs`.
 - The per-place events `'claimed'`, `'released'`, `'orphaned'`, `'presence'`, `'rebound'`, `'hid-bound'`, `'hid-unbound'`. `'claimed'` and `'released'` are followed by `'player-controller-slot-bound'` / `'-unbound'` on the same listeners.
 - `units()`, `allUnits()`, `unitFor…`, `unit.slot` (the pre-made place), `unit.presence` (`'discovered'` | `'present'` | `'silent'` | `'gone'`): `'present'` is Available, the others are the three causes of Unavailable.
+- Everything in the right-hand column of *Changed in 0.13.0*.
 
 ### Changed in 0.11.0
 
@@ -236,30 +265,30 @@ import { identifyGamepadId } from '@usersfirst/controller-core/device-identity';
 identifyGamepadId(gp.id);
 // → { name: 'Sony DualSense', shortName: 'DualSense', glyphFamily: 'playstation', swapAB: false, entry }
 
-manager.slotIdentity('P1');   // same shape; prefers the attached HID driver's entry (a GameSir
-                              // Super Nova reads as a Sony pad until its HID handle is attached)
+manager.playerControllerSlotIdentity(slot);   // same shape; prefers the attached HID driver's entry (a GameSir
+                                              // Super Nova reads as a Sony pad until its HID handle is attached)
 
 manager.controllerRoster(navigator.getGamepads(), {
-  // The app's own words: core passes `seat` through and never reads its names.
-  seatOf: (slotId) => ({ player: 2, seat: { team: 'red', role: 'player', label: 'P2', tone: 'team-b' }, ready: false }),
+  // The app's own words: core passes `position` through and never reads its names.
+  positionOf: (slotId) => ({ player: 2, position: { team: 'red', role: 'player', label: 'P2', tone: 'team-b' }, ready: false }),
   keyboard: true,
   includeUnavailable: true,   // (0.11) also a row for a slotted controller that is disconnected
 });
 // → one row per controller the page can see:
 //   { key, kind: 'slot'|'pool'|'pad'|'keyboard', slotId, gamepadIndex,
-//     state: 'connected'|'joined'|'seated'|'ready',
 //     available: boolean, slotted: boolean,         (0.11)
-//     player, seat,
+//     player, position, ready,                      (0.13)
 //     name, shortName, glyphFamily, swapAB,
 //     connection: 'usb'|'bluetooth'|'puck'|'webhid'|'gamepad'|'keyboard',
-//     vendorId, productId, hwName, active, device, connected, unitKey }
+//     vendorId, productId, hwName, active, device, controllerKey,
+//     and the older state, seat, connected, unitKey }
 ```
 
 - **`shortName`** is what a player card or chip shows. **`glyphFamily`** (`playstation` · `xbox` · `nintendo` · `steam` · `generic` · `keyboard`) picks the button prompts. It comes from the entry's protocol unless the entry sets `glyphFamily`.
-- **`available` and `slotted` (0.11):** two independent facts. `available` is the controller's: connected and reporting. `slotted` says a PlayerControllerSlot exists for it. An Available controller with no slot is listed, but it doesn't play until a press binds a slot. A slotted controller that stopped reporting stays in the list with `available: false`; one that disconnected has a row only when you pass `includeUnavailable: true` (so older callers see what they saw before). The keyboard row is always Available, and core makes no slot for it: it reads `slotted` when the app gives it a player or a seat.
-- **`state` (the older field):** a slotted row is `joined`. The app's `seatOf` makes it `seated` or `ready`. Pooled WebHID devices and pads in no slot are `connected`. It is unchanged.
-- **What the roster filters:** one row per controller (0.7): a pad that belongs to a WebHID controller (live or frozen) is that controller's row, Steam's XInput twins are never rows, and Unavailable controllers no slot holds, stuck-stick Bluetooth ghost pads and pads the host's `padFilter` rejects are left out. Rows carry `connected` (the older field: false when `available` is false) and `unitKey`.
-- **A player's position in the game belongs to the app.** Core stores no position. The roster's `seat` field and `seatOf` option (older names, kept) carry it (a team, a role, a place on the bike). Core only reports what the app tells it through `seatOf`, and it has no vocabulary for positions: `team` and `role` are whatever the game calls them, and `label` / `tone` tell a UI what to print on the row's badge and how to colour it. Each game passes its own words.
+- **`available` and `slotted` (0.11):** two independent facts. `available` is the controller's: connected and reporting. `slotted` says a PlayerControllerSlot exists for it. An Available controller with no slot is listed, but it doesn't play until a press binds a slot. A slotted controller that stopped reporting stays in the list with `available: false`; one that disconnected has a row only when you pass `includeUnavailable: true` (so older callers see what they saw before). The keyboard row is always Available, and core makes no slot for it: it reads `slotted` when the app gives it a player or a position.
+- **`state` (the older field):** a slotted row is `joined`. A position from the app makes it `seated`, or `ready` with `ready: true`. WebHID devices and pads in no slot are `connected`. It is unchanged; new code reads `slotted`, `position` and `ready`.
+- **What the roster filters:** one row per controller (0.7): a pad that belongs to a WebHID controller (live or frozen) is that controller's row, Steam's XInput twins are never rows, and Unavailable controllers no slot holds, stuck-stick Bluetooth ghost pads and pads the host's `padFilter` rejects are left out. Rows carry `controllerKey` (the controller's `key`), and the older `connected` (false when `available` is false) and `unitKey`.
+- **A player's position in the game belongs to the app.** Core stores no position. The roster's `position` field and `positionOf` option carry it (a team, a role, a place on the bike); `seat` and `seatOf` are their older names. Core only reports what the app tells it through `positionOf`, and it has no vocabulary for positions: `team` and `role` are whatever the game calls them, and `label` / `tone` tell a UI what to print on the row's badge and how to colour it. Each game passes its own words.
 
 ## Connecting a second controller (host HID picker)
 
@@ -271,7 +300,7 @@ The policy is `pickNewHidDevice`, so every host answers it the same way.
 ```js
 // renderer — right before a prompt
 window.electronAPI.setHeldHidDevices(manager.heldHidDescriptors());
-await manager.connectHidForSlot('P2', { prompt: true });
+await manager.connectHidDevice({ prompt: true });
 
 // main process — inside Electron's select-hid-device
 const { device, reason } = pickNewHidDevice(details.deviceList, {
