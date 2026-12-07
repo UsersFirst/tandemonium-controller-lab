@@ -13,9 +13,10 @@
 // the grid grows/shrinks with the number of players, up to MAX_PLAYERS slots.
 // Every Available controller with no slot shows in the AVAILABLE list (toggled
 // by the List button); pressing a button on one binds a slot and gives it its
-// own PLAYER panel. A slot whose controller becomes Unavailable is kept (this
-// app sets no time limit), so the panel stays, marked Unavailable, and the
-// same player plays on when the controller is Available again.
+// own PLAYER panel. A slot whose controller becomes Unavailable is kept for
+// UNAVAILABLE_SLOT_KEPT_MS (30 s, the lab apps' shared value): the panel stays,
+// marked Unavailable, and the same player plays on if the controller is
+// Available again in time. After that the slot is unbound and the panel goes.
 //
 // WebHID-first: controllers are pooled over WebHID (autoPoolApprovedHid, gate-
 // free) and the manager's ingestFrame binds a slot to them on a press; the Gamepad API / XInput is
@@ -25,6 +26,7 @@
 
 import { ControllerOverlay, detectControllerType } from '@usersfirst/controller-visualizer';
 import { ControllerRegistry, ControllerManager, MAX_CONTROLLERS } from '@usersfirst/controller-core';
+import { UNAVAILABLE_SLOT_KEPT_MS } from './slot-grace.js';
 
 // The most PlayerControllerSlots that can exist (shared core constant).
 // Panels/canvases are only created for slots that exist, so the real cost
@@ -38,9 +40,11 @@ const RESCAN_MS = 3000;
 
 const manager = new ControllerManager({
   maxPlayerControllerSlots: MAX_PLAYERS,
-  // Both causes of Unavailable keep the slot: a controller that is switched
-  // off or disconnected keeps its player panel until it returns or leaves.
-  unbindPlayerControllerSlotAfterUnavailableMs: Infinity,
+  // Both causes of Unavailable keep the slot for a while: a controller that is
+  // switched off or disconnected keeps its player panel for 30 s, then the slot
+  // is unbound (a Steam Controller switched off on its Puck no longer keeps a
+  // panel forever).
+  unbindPlayerControllerSlotAfterUnavailableMs: UNAVAILABLE_SLOT_KEPT_MS,
 });
 window.__manager = manager;   // DevTools
 

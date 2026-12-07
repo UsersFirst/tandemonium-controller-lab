@@ -48,8 +48,10 @@
 //   {type:'welcome', player, color}    its slot is bound: it is Player n
 //   {type:'full'}                      Join refused: the game has four players
 //   {type:'hit'}                       its blade hit a target (buzz)
-// Pure apart from PhoneHost (WebSocket, timers); no imports.
+// Pure apart from PhoneHost (WebSocket, timers); its one import is a constant.
 // ============================================================
+
+import { UNAVAILABLE_SLOT_KEPT_MS } from './slot-grace.js';
 
 export const RELAY = 'wss://tandemonium-remote.housetandem.com';
 export const MAX_PLAYERS = 4;
@@ -69,7 +71,7 @@ export const FRAME_BYTES = 8;
 export const RELAY_SEATS = [1, 2, 3, 4];    // the relay's seat numbers (its connections for phones)
 export const SEND_MS = 20;              // 50 frames a second; the relay allows 90
 export const STALE_MS = 1500;           // no frame for this long: the phone's blade goes out
-export const BINDING_GRACE_MS = 30000;  // an Unavailable controller (a phone that locked) keeps its relay seat, and its slot, this long
+export const BINDING_GRACE_MS = UNAVAILABLE_SLOT_KEPT_MS;  // an Unavailable controller (a phone that locked) keeps its relay seat, and its slot, this long (the lab apps' shared value)
 
 /** @param {{seq:number, yaw:number, pitch:number, lit:boolean, valid:boolean, color:number}} f */
 export function encodeFrame(f) {

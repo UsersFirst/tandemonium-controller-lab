@@ -8,8 +8,10 @@
 // follows its events:
 //   - press any button   → 'player-controller-slot-bound'   → the player has joined
 //   - hold PS/Home 2s    → 'player-controller-slot-unbound' → the player has left
-//   - the controller becomes Unavailable → unbound at once (a lobby keeps no slot
-//     for an Unavailable controller: unbindPlayerControllerSlotAfterUnavailableMs 0)
+//   - the controller becomes Unavailable → the slot is kept for 30 s
+//     (UNAVAILABLE_SLOT_KEPT_MS, shared with the other lab apps) and its
+//     position says "Reconnecting…"; back in time, the same player plays on with
+//     no press; if not, the slot is unbound → the player has left
 // A joined player then takes one of this game's positions (Tandemonium's
 // Captain / Stoker, and a team in versus) with A, and steps out of it with B.
 // Positions are this app's own: the manager stores none.
@@ -27,6 +29,7 @@ import { ControllerManager, ControllerRegistry, MAX_CONTROLLERS } from '@usersfi
 // lives in <uf-flow>, positions are <uf-player-controller> elements driven
 // from `state`, buttons are <uf-button>.
 import { UfControllerGlyph } from '@usersfirst/ui';
+import { UNAVAILABLE_SLOT_KEPT_MS } from './slot-grace.js';
 
 // A generous slot limit (shared core constant) so MORE controllers than there
 // are positions can have a slot (their players joined) and wait for a position
@@ -34,9 +37,9 @@ import { UfControllerGlyph } from '@usersfirst/ui';
 // should still be seen and queue, not silently do nothing.
 const manager = new ControllerManager({
   maxPlayerControllerSlots: MAX_CONTROLLERS,
-  // A lobby: a slot is unbound as soon as its controller is Unavailable, so the
-  // position is free for the next press. (A game would use Infinity or a duration.)
-  unbindPlayerControllerSlotAfterUnavailableMs: 0,
+  // A slot whose controller is Unavailable is kept for a while (its player keeps
+  // its position, shown "Reconnecting…"), then unbound so the position is free.
+  unbindPlayerControllerSlotAfterUnavailableMs: UNAVAILABLE_SLOT_KEPT_MS,
 });
 window.__manager = manager;
 
@@ -146,8 +149,8 @@ function leavePosition(slotId) {                              // in a position �
   noPositionFb(slotId); render();
 }
 // (B never unbinds the slot: once joined, a player stays. The slot is unbound
-// by the manager's PS/Home hold gesture, or when its controller becomes
-// Unavailable → playerLeft below.)
+// by the manager's PS/Home hold gesture, or when its controller has been
+// Unavailable for UNAVAILABLE_SLOT_KEPT_MS → playerLeft below.)
 function playerLeft(slot) {                                   // the manager unbound the slot
   const slotId = slot.id;
   const L = state.byPlayerControllerSlot.get(slotId); if (!L) return;
@@ -219,6 +222,12 @@ function edges(slotId, gp) {
 // it is), then the pad label, then the HID product string. Positions and the strip
 // show the short name ("DualSense"); the Controllers panel shows the full one.
 function devName(slotId) { return manager.slotIdentity(slotId).shortName; }
+
+/** Is the controller of this slot Unavailable (the slot is kept for a while)? */
+function slotUnavailable(slotId) {
+  const pcs = manager.getSlot(slotId)?.playerControllerSlot;
+  return !!(pcs && pcs.controller && pcs.controller.available === false);
+}
 
 // What controllerRoster needs from the lobby: player number, position, ready.
 // The position is in this app's words (Tandemonium's captain / stoker, teams
@@ -297,7 +306,7 @@ function cardHTML(s) {
   const slotId = state.occ.get(s.id);
   if (slotId) {
     const L = state.byPlayerControllerSlot.get(slotId); const rdy = L && L.phase === 'ready';
-    const hint = rdy ? 'ready' : `press ${glyphFor(slotId)} to ready`;
+    const hint = slotUnavailable(slotId) ? 'Reconnecting…' : rdy ? 'ready' : `press ${glyphFor(slotId)} to ready`;
     return `<uf-player-controller position="${s.role}" tone="${tone}" who="${esc(devName(slotId))}" hint='${hint}' state="${rdy ? 'ready' : 'joined'}" badge="P${L ? L.player : '?'}"></uf-player-controller>`;
   }
   return `<uf-player-controller position="${s.role}" tone="${tone}" who="Open" dev="press a button on any controller" state="open" data-position="${s.id}"></uf-player-controller>`;
@@ -325,7 +334,8 @@ function render() {
 // Cheap to call every frame: the element only re-renders when a row changes.
 function updateRoster(pads) {
   const el = /** @type {any} */ (document.getElementById('player-roster'));
-  if (el) el.rows = manager.controllerRoster(pads, { seatOf: rosterInfoOf });
+  // includeUnavailable: a kept slot whose controller disconnected is still listed (Unavailable).
+  if (el) el.rows = manager.controllerRoster(pads, { seatOf: rosterInfoOf, includeUnavailable: true });
 }
 function updateCTA() {
   const btn = /** @type {import('@usersfirst/ui').UfButton} */ ($('btn-choose-level')); const r = allReady();
@@ -444,7 +454,7 @@ function rosterSub(r) {
   return r.kind === 'pool' ? 'WebHID · press a button to join' : 'Gamepad · press a button to join';
 }
 function ctrlRows(pads) {
-  return manager.controllerRoster(pads, { seatOf: rosterInfoOf }).map((r) => {
+  return manager.controllerRoster(pads, { seatOf: rosterInfoOf, includeUnavailable: true }).map((r) => {
     const vp = r.vendorId != null ? { vendorId: r.vendorId, productId: r.productId } : null;
     // The list prints the position badge itself; rows in a position add only the player and team here.
     const lead = r.seat ? `P${r.player ?? '?'}${r.seat.team && r.seat.team !== 'coop' ? ` · team ${r.seat.team === 'a' ? 'blue' : 'red'}` : ''}` : rosterSub(r);
@@ -487,6 +497,8 @@ manager.on((type, data) => {
   // A new slot means its player has joined the lobby; it is not put in a position.
   if (type === 'player-controller-slot-bound') { if (state.screen === 'lobby') playerJoined(data.slot); }
   else if (type === 'player-controller-slot-unbound') playerLeft(data.slot);
+  // A kept slot's controller became Unavailable or Available again: its position says so.
+  else if (type === 'controller-availability-changed' && manager.playerControllerSlotOf(data.controller) && state.screen === 'lobby') render();
 });
 // Entering the lobby: every slot that already exists (bound on the mode screen) is a player who has joined.
 function syncPlayers() {
@@ -494,8 +506,8 @@ function syncPlayers() {
 }
 
 // ── per-screen input drivers ──
-// Every slot that exists is read: this lobby keeps no slot for an Unavailable
-// controller. Prime-and-skip: a slot with no edge history (just bound, or
+// Every slot that exists is read (a kept slot whose controller is Unavailable
+// gives no input until it is Available again). Prime-and-skip: a slot with no edge history (just bound, or
 // first frame on a screen) records its current button state and takes no
 // action this frame, so the press that BOUND the slot can't also trigger
 // select/ready.
