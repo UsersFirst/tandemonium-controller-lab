@@ -127,7 +127,7 @@ test('the storm itself: a CONNECTING socket dropped by a token retry never repor
   assert.equal(sockets.length, 2);
 });
 
-test('current socket replaced: one re-dial; replaced again soon after = seat taken, stop and say so', async () => {
+test('current socket replaced: one re-dial; replaced again soon after = the place is taken, stop and say so', async () => {
   const t = transport();
   const lost = [];
   t.onDisconnected = (why) => lost.push(why);
@@ -240,7 +240,7 @@ test('"waiting" with the room record fills roomInfo; a bare "waiting" (old relay
   t.onRoomWaiting = (info) => { got = info; };
   t._displayName = 'Pete';
   t.enterRoom('TNDM-AAAA', 'stoker');
-  assert.match(sockets.at(-1).url, /[?&]name=Pete(&|$)/, 'the seat\'s name goes to the relay');
+  assert.match(sockets.at(-1).url, /[?&]name=Pete(&|$)/, 'the player\'s name goes to the relay');
   sockets.at(-1).open();
   sockets.at(-1).onmessage({ data: JSON.stringify({ type: 'waiting', fresh: false, lastUsedAt: 1000, partnerSeenAt: 900, partnerName: 'Pat' }) });
   assert.deepEqual(got, { fresh: false, lastUsedAt: 1000, partnerSeenAt: 900, partnerName: 'Pat' });
