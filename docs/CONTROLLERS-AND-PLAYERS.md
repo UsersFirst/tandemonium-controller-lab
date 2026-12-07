@@ -1,6 +1,6 @@
 # Controllers and players
 
-**Status:** the model and vocabulary for the lab and every House Tandem game (lab #174, refactor plan #176). The model is the first half of this page. controller-core 0.14, the UI kit 0.10 and the lab's apps follow it and have only these names; *Where the code is today* says what matches, and lists the older names that were removed.
+**Status:** the model and vocabulary for the lab and every House Tandem game (lab #174, refactor plan #176). The model is the first half of this page. controller-core 0.14, the UI kit 0.10 and the lab's apps follow it and have only these names; controller-core 0.15 adds phone controllers (*Phones are controllers*). *Where the code is today* says what matches, and lists the older names that were removed.
 
 ## The model
 
@@ -213,6 +213,19 @@ A phone is a controller like any other: a standard-mapping synthetic gamepad (D-
 
 On a TV, **Join** makes the player and binds its slot in one step. In a Discord Activity the player exists first, and their phone binds a slot on that player. Both are "bind slot".
 
+**In controller-core (0.15).** Core cannot find a phone: it reaches the game through the game's own relay, not WebHID or the Gamepad API. So the game tells the manager about it, and from then on it is a Controller like any other:
+
+| The phone | The game calls | In core |
+|---|---|---|
+| Scans the QR and connects | `mgr.addPhoneController({ name })` | an Available Controller, `kind` `'phone'`, listed, no slot |
+| Joins (Join, or the QR the game seats it with) | `mgr.joinPlayerWithController(phone, { how: 'qr' })` or `mgr.bindPlayerControllerSlot(player, phone)` | a slot that takes a place |
+| Locks, or loses its connection | `mgr.setPhoneControllerAvailable(phone, false)` | Unavailable (`'disconnected'`); the slot is kept as `unbindPlayerControllerSlotAfterUnavailableMs` says |
+| Comes back | `mgr.setPhoneControllerAvailable(phone, true)` | the same slot, the same player |
+| Leaves | `mgr.unbindPlayerControllerSlot(slot, { reason: 'left' })` | Available, no slot |
+| The game lets it go | `mgr.removePhoneController(phone)` | its slot unbound, the controller forgotten |
+
+Because its slot takes a place, the lab's rules hold for a phone without any game code: a press binds the next free place and never the phone's; the team limits count the phone's player, so a press that would make one player too many is refused (`'controller-refused'`) and that controller stays Available; and a controller is in one slot, so a phone and a pad never drive one player through one slot. Core never binds a phone on a press and never reads its buttons: the game reads the phone's input, for the player its slot belongs to.
+
 ## How we name things
 
 | What it is | Part of speech | Examples |
@@ -233,6 +246,7 @@ On a TV, **Join** makes the player and binds its slot in one step. In a Discord 
 | Name | What it does |
 |---|---|
 | `controller.available` | `true` or `false`. |
+| `controller.kind` | `'phone'`, `'webhid'` or `'gamepad'` (0.15). |
 | `controller.msSinceLastReport` | Time since its last report. |
 | `controller.unavailableBecause` | `'never-reported'`, `'stopped-reporting'`, `'disconnected'`, or `null` while Available. |
 | `mgr.controllers()` | Every Available controller, and every Unavailable one a slot holds. |
@@ -241,6 +255,7 @@ On a TV, **Join** makes the player and binds its slot in one step. In a Discord 
 | `mgr.bindPlayerControllerSlot(player, controller, { how })` | Creates the slot and returns it. Refused when the controller is already in a slot, or the game's limit is reached. |
 | `mgr.unbindPlayerControllerSlot(slot, { reason, cooldown })` | Removes the slot. The `reason` in the event: `'gesture'` or `'left'` (the player), `'unavailable'` (time), `'duplicate'`, `'game'` (the default from code). Only `'gesture'` and `'left'` arm the 1.5 s cooldown; `cooldown: true` or `false` overrides that. |
 | `mgr.joinPlayerWithController(controller, { how })` | The lobby's one step: makes a player and binds its slot. Returns the player. |
+| `mgr.addPhoneController({ name, available })`, `mgr.setPhoneControllerAvailable(controller, available)`, `mgr.removePhoneController(controller, { reason })`, `mgr.phoneControllers()` | Phone controllers (0.15): the game adds one, says whether it is connected, and lets it go. See *Phones are controllers*. |
 | `mgr.addPlayer(…)`, `mgr.removePlayer(player)` | For a game that makes players itself (a Discord Activity). Removing a player unbinds its slots, and the players after it in its team move up. |
 | `mgr.removePlayerWhenLastPlayerControllerSlotUnbound` | Setting: `true` (a lobby, the default) or `false` (the game removes players itself). A player kept with no slots keeps its place in its team. |
 | `mgr.playerControllerSlotOf(controller)` | The slot that holds it, or `null`. |
@@ -289,7 +304,7 @@ controller-core 0.14, the UI kit 0.10, rooms-relay 0.4 and the lab's own apps fo
 | A team is an ordered group of players | `mgr.teams`, `team.players`, `player.team`, `movePlayerToTeam`. The placement rule, close the gap and "full → Available" are in core (`packages/core/test/team.test.js`). Roster rows carry `teamNumber`, `orderInTeam` and `withinLimits`. Lowering a limit at runtime keeps everyone (`configureTeams`, `withinTeamLimit`, `withinPlayerLimit`). |
 | The game's words for places | Core has none. `<uf-team team>` renders a team's players in order and takes the game's words in `labels.places`; `<uf-controller-roster>` takes `labels.places` and `labels.teams`; `<uf-player-controller>` prints the game's word as `position` and the lab's `order`. |
 | Events carry `{ slot }` | `mgr.on(…)`: `'player-controller-slot-bound'` `{ slot }`, `'player-controller-slot-unbound'` `{ slot, reason }`. |
-| Apps | Energy Blade is 1 team of 4 and the multi overlay 1 team of 16. The player navigator sets its teams per mode as Tandemonium will: Ride together 1 × 2, Versus 2 × 2, Solo 1 × 1 (the Second place shown locked). A press joins the team the placement rule picks, ◀▶ and ▲▼ are `movePlayerToTeam`, and when every place is taken the controller stays Available. Its words for order 0 and 1 are First and Second. The multi overlay stays 1 × 16: it shows every controller's 3D model and has no places or teams to pick, so its one team only counts players. The three use only these names. Energy Blade's own players (`blade-players.js`) have the same shape. All three keep a slot for 30 s after its controller became Unavailable, then unbind it (`apps/overlay/src/js/slot-grace.js`). |
+| Apps | Energy Blade is 1 team of 4 and the multi overlay 1 team of 16. The player navigator sets its teams per mode as Tandemonium will: Ride together 1 × 2, Versus 2 × 2, Solo 1 × 1 (the Second place shown locked). A press joins the team the placement rule picks, ◀▶ and ▲▼ are `movePlayerToTeam`, and when every place is taken the controller stays Available. Its words for order 0 and 1 are First and Second. The multi overlay stays 1 × 16: it shows every controller's 3D model and has no places or teams to pick, so its one team only counts players. The three use only these names. Energy Blade's own players (`blade-players.js`) have the same shape; its phone controllers are its own records, not core's (core 0.15's `addPhoneController` is there for a game that wants core to hold its phones). All three keep a slot for 30 s after its controller became Unavailable, then unbind it (`apps/overlay/src/js/slot-grace.js`). |
 
 **Details the model doesn't say**
 

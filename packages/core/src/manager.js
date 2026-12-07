@@ -696,6 +696,8 @@ class Place {
     this.player = null;
     /** @type {PlayerControllerSlot|null} the slot that takes this place, while one does */
     this._pcs = null;
+    /** @type {Controller|null} the phone controller the slot in this place holds (mgr.addPhoneController), or null */
+    this._phone = null;
     this._pendingHow = null;
     this._pendingPlayer = null;
     this._pendingController = null;
@@ -809,6 +811,7 @@ class Place {
   /** Unbind this place: forget its controller and send the unbound event. */
   _unbind(reason = 'game') {
     if (this._pcs && !this._pcs._controller) void this._pcs.controller;   // remember what it held
+    const heldPhone = !!this._phone;
     this._unboundReason = reason;
     this._returningHid = null;
     this._goneAt = null;
@@ -816,13 +819,15 @@ class Place {
     this.gamepadIndex = null;
     this.controllerId = null;
     this.controllerLabel = null;
+    this._phone = null;
     this.psHoldStart = 0;
     this.ringPct = 0;
     // Note: we do NOT clear the attached HidEntry here — the manager
     // does that when it unbinds the slot so the entry is held with no slot
     // cleanly. We also don't reset the synthetic buttons (the manager
     // handles that in the unbind path).
-    this._awaitingIdle = true;
+    // Nothing core reads can still be held on a phone controller: no wait for idle.
+    this._awaitingIdle = !heldPhone;
     this._emitUnbound();
   }
 
@@ -961,6 +966,13 @@ export class ControllerManager {
     // ── Controller units (src/units.js, docs/controller-units.md) ──
     /** @type {Controller[]} every controller, Unavailable ones included, oldest first */
     this._units = [];
+    /**
+     * The phone controllers the game added (addPhoneController), Available or
+     * not, oldest first. Kept apart from `_units`, which is rebuilt from the
+     * WebHID and Gamepad API sources every frame.
+     * @type {Controller[]}
+     */
+    this._phoneControllers = [];
     /** HidEntry → its unit */
     this._unitByEntry = new Map();
     /** Gamepad index → what that pad is: { id, role, unit, … } (see _classifyPad) */
@@ -1356,7 +1368,7 @@ export class ControllerManager {
   }
 
   /** Every controller, including Unavailable ones no slot holds (diagnostics). */
-  allControllers() { return this._units.slice(); }
+  allControllers() { return this._units.concat(this._phoneControllers); }
 
   /**
    * The pre-made place a new slot of this player takes: the one with the
@@ -1490,6 +1502,80 @@ export class ControllerManager {
     this._removePlayerFromTeam(player, 'player-removed');
     return null;
   }
+
+  // ── Phone controllers (docs/CONTROLLERS-AND-PLAYERS.md, *Phones are controllers*) ──
+  //
+  // A phone reaches the game through the game's own relay, not WebHID or the
+  // Gamepad API, so core cannot find it. The game adds it, says whether it is
+  // connected, and removes it when it lets the phone go. In between it is a
+  // Controller like any other (`controller.kind === 'phone'`): listed, bound
+  // with bindPlayerControllerSlot / joinPlayerWithController (its slot takes a
+  // place, so a press binds the next free one and the team limits count its
+  // player), and kept while Unavailable as the slot-kept setting says. Core
+  // never binds a phone on a press and never reads its buttons: the game binds
+  // it from code (a QR scan, a Join press on the phone) and reads its input.
+
+  /**
+   * Add a phone controller. It is Available unless `available` is false.
+   * Returns the Controller.
+   * @param {{ name?: string, available?: boolean }} [opts]  `name`: what lists call it (default 'Phone controller')
+   * @returns {Controller}
+   */
+  addPhoneController({ name = 'Phone controller', available = true } = {}) {
+    const c = new Controller(this);
+    c._phone = { name: String(name || 'Phone controller') };
+    c.createdAt = this._frameNow || performance.now();
+    c._unavailableBecause = available ? null : 'disconnected';
+    this._phoneControllers.push(c);
+    if (available) {
+      this._availableControllers.add(c);
+      this._emitEvent('controller-availability-changed', { controller: c, available: true, unavailableBecause: null });
+    }
+    return c;
+  }
+
+  /**
+   * The phone is connected to the game (true) or not (false: it locked, or
+   * lost its connection; `unavailableBecause` is 'disconnected'). Sends
+   * 'controller-availability-changed' when that changes. A slot that holds it
+   * stays while it is Unavailable, as `unbindPlayerControllerSlotAfterUnavailableMs`
+   * says (unset: kept until the game unbinds it), and it plays on in the same
+   * slot when it is Available again.
+   * @param {Controller} controller  a phone controller of this manager
+   * @param {boolean} available
+   * @returns {boolean} false when it is not one of this manager's phone controllers
+   */
+  setPhoneControllerAvailable(controller, available) {
+    if (!controller || !this._phoneControllers.includes(controller)) return false;
+    const was = controller.available;
+    controller._unavailableBecause = available ? null : 'disconnected';
+    if (was === !!available) return true;
+    if (available) this._availableControllers.add(controller);
+    else this._availableControllers.delete(controller);
+    this._emitEvent('controller-availability-changed', { controller, available: !!available, unavailableBecause: controller.unavailableBecause });
+    return true;
+  }
+
+  /**
+   * The game let the phone go: the slot that holds it is unbound (`reason`,
+   * default 'game') and the controller is forgotten. Returns false when it is
+   * not one of this manager's phone controllers.
+   * @param {Controller} controller
+   * @param {{ reason?: string, now?: number }} [opts]
+   * @returns {boolean}
+   */
+  removePhoneController(controller, { reason = 'game', now = performance.now() } = {}) {
+    const i = controller ? this._phoneControllers.indexOf(controller) : -1;
+    if (i < 0) return false;
+    const slot = this.playerControllerSlotOf(controller);
+    if (slot) this.unbindPlayerControllerSlot(slot, { reason, now, cooldown: false });
+    this.setPhoneControllerAvailable(controller, false);
+    this._phoneControllers.splice(i, 1);
+    return true;
+  }
+
+  /** The phone controllers the game added, Available or not. @returns {Controller[]} */
+  phoneControllers() { return this._phoneControllers.slice(); }
 
   /** Host veto (opts.padFilter) — a pad it rejects never binds a slot. */
   _padAllowed(gp) {
@@ -2102,7 +2188,7 @@ export class ControllerManager {
    */
   _findPlayerControllerSlotAwaitingEntry(entry, pads) {
     const matching = this._places.filter((s) =>
-      s.state === 'bound' && !s._hidEntry && this._entryMatchesPlayerControllerSlot(entry, s)
+      s.state === 'bound' && !s._hidEntry && !s._phone && this._entryMatchesPlayerControllerSlot(entry, s)
       // A slot waiting for its own controller to come back never takes one
       // that was there all along (an identical spare's press binds its own slot).
       && (!s._returningHid || this._entryMayReturnTo(entry, s))
@@ -2232,12 +2318,14 @@ export class ControllerManager {
    * @returns {Controller[]}
    */
   _listedControllers() {
-    return this._units.filter((u) => u.available && (u.entry || this._padUnitListed(u)));
+    return this._units.filter((u) => u.available && (u.entry || this._padUnitListed(u)))
+      .concat(this._phoneControllers.filter((c) => c.available));
   }
 
   /** The controller in a place, or null (also null while it is disconnected). @param {Place} s */
   _controllerOfPlace(s) {
     if (!s || s.state !== 'bound') return null;
+    if (s._phone) return s._phone;
     if (s._hidEntry) return this._unitByEntry.get(s._hidEntry) || null;
     if (s.gamepadIndex != null) {
       const info = this._padInfo.get(s.gamepadIndex);
@@ -2296,6 +2384,21 @@ export class ControllerManager {
   _bindToController(slot, unit) {
     if (!slot || !unit || slot.state !== 'free' || slot._awaitingIdle) return null;
     if (unit._place) return null;
+    if (unit._phone) {
+      // A phone controller of this manager: no WebHID entry and no pad, so the
+      // place holds the controller itself. It may be bound while Unavailable
+      // (the game knows the phone; it is on its way back).
+      if (!this._phoneControllers.includes(unit)) return null;
+      slot.state = 'bound';
+      slot._reporting = true;
+      slot._phone = unit;
+      slot.gamepadIndex = null;
+      slot.controllerId = `phone:${unit.id}`;
+      slot.controllerLabel = null;
+      slot.controllerType = 'phone';
+      slot._emitBound();
+      return slot;
+    }
     const pads = this._lastPads || [];
     if (unit.entry) {
       if (!this._bindToHidDevice(slot, unit.entry.device)) return null;
@@ -2309,6 +2412,7 @@ export class ControllerManager {
   _playerControllerSlotForUnit(u) {
     for (const s of this._places) {
       if (s.state !== 'bound') continue;
+      if (u._phone || s._phone) { if (s._phone === u) return s; continue; }
       if (u.entry && s._hidEntry === u.entry) return s;
       if (!u.entry && u.padIndex != null && s.gamepadIndex === u.padIndex && !s._hidEntry) return s;
     }
@@ -2804,7 +2908,7 @@ export class ControllerManager {
     // (gamepadIndex still null) so one physical controller isn't split
     // across two slots. effectiveGamepad picks up the buttons next frame.
     for (const s of this._places) {
-      if (s.state !== 'bound' || s.gamepadIndex != null) continue;
+      if (s.state !== 'bound' || s.gamepadIndex != null || s._phone) continue;
       // (a) sticky reconnect: the SAME pad returning (matched by stable id).
       // (b) a slot bound over WebHID: adopt its device's own Gamepad pad (vid:pid)
       //     so one physical controller isn't split into a second phantom slot.
@@ -2879,7 +2983,7 @@ export class ControllerManager {
     // held, which could be a second identical controller the host hasn't
     // bound yet.
     for (const slot of this._places) {
-      if (slot.state !== 'bound' || slot._hidEntry) continue;
+      if (slot.state !== 'bound' || slot._hidEntry || slot._phone) continue;
       if (!this.bindPlayerControllerSlotOnPress && !slot._returningHid) continue;
       const entry = this._pickPoolEntryForPlayerControllerSlot(slot, pads);
       if (entry) this._attachEntryToPlayerControllerSlot(slot, entry);
@@ -3122,6 +3226,7 @@ export class ControllerManager {
   playerControllerSlotIdentity(playerControllerSlot) {
     const s = this._internalSlot(playerControllerSlot);
     if (!s) return identityOf(null);
+    if (s._phone) return s._phone.identity;
     if (s.driver && s.driver.entry) return identityOf(s.driver.entry);
     if (s.controllerLabel) {
       const byLabel = identifyGamepadId(s.controllerLabel);
@@ -3148,6 +3253,8 @@ export class ControllerManager {
    *                                 ghosts and pads the host's padFilter
    *                                 rejects are skipped; a pad whose vid:pid
    *                                 is already a WebHID row isn't repeated)
+   *   phone controllers in no slot → not slotted (kind 'phone'; Available ones;
+   *                                 a phone in a slot is that slot's row)
    * plus an optional keyboard row, always Available, which core makes no slot
    * for: it reads slotted when the app gives it a player or a position.
    *
@@ -3188,6 +3295,7 @@ export class ControllerManager {
     };
     for (const s of this._places) {
       if (s.state !== 'bound' && !(includeUnavailable && s.state === 'bound-gone')) continue;
+      if (s._phone && !s._phone.available && !includeUnavailable) continue;   // a disconnected phone, as a disconnected pad
       if (s.gamepadIndex != null) slottedPadIdx.add(s.gamepadIndex);
       const id = this.playerControllerSlotIdentity(s);
       const dev = s.hidDevice;
@@ -3200,7 +3308,7 @@ export class ControllerManager {
         orderInTeam: s._pcs && s._pcs.player.team ? s._pcs.player.team._players.indexOf(s._pcs.player) : null,
         withinLimits: s._pcs && s._pcs.player.team ? s._pcs.player.team.withinTeamLimit && s._pcs.player.withinPlayerLimit : null,
         name: id.name, shortName: id.shortName, glyphFamily: id.glyphFamily, swapAB: id.swapAB,
-        connection: connectionOf({ driver: s.driver, device: dev }),
+        connection: s._phone ? 'phone' : connectionOf({ driver: s.driver, device: dev }),
         vendorId: dev ? dev.vendorId : (ControllerRegistry.parseGamepadVendorProduct(s.controllerLabel)?.vendorId ?? null),
         productId: dev ? dev.productId : (ControllerRegistry.parseGamepadVendorProduct(s.controllerLabel)?.productId ?? null),
         hwName: (dev && dev.productName) || '',
@@ -3258,6 +3366,19 @@ export class ControllerManager {
       });
     }
 
+    // Phone controllers the game added, Available and in no slot.
+    for (const c of this._phoneControllers) {
+      if (!c.available || this.playerControllerSlotOf(c)) continue;
+      const id = c.identity;
+      rows.push({
+        key: 'p:' + c.key, kind: 'phone', slotId: null, gamepadIndex: null,
+        available: true, slotted: false, player: null, position: null, ready: false,
+        name: id.name, shortName: id.shortName, glyphFamily: id.glyphFamily, swapAB: id.swapAB,
+        connection: 'phone', vendorId: null, productId: null, hwName: '', active: false, device: null,
+        controllerKey: c.key,
+      });
+    }
+
     if (keyboard) {
       const k = KEYBOARD_IDENTITY;
       const row = withPosition({
@@ -3294,7 +3415,7 @@ export class ControllerManager {
 /**
  * @typedef {object} RosterEntry
  * @property {string} key  stable per row ('s:P1', 'h:0:1356:3302', 'g:2', 'k')
- * @property {'slot' | 'pool' | 'pad' | 'keyboard'} kind
+ * @property {'slot' | 'pool' | 'pad' | 'phone' | 'keyboard'} kind  'phone': a phone controller the game added, in no slot (a phone in a slot is a 'slot' row)
  * @property {string|null} slotId
  * @property {number|null} gamepadIndex
 
@@ -3311,7 +3432,7 @@ export class ControllerManager {
  * @property {string} shortName
  * @property {import('./device-identity.js').GlyphFamily} glyphFamily
  * @property {boolean} swapAB
- * @property {'usb' | 'bluetooth' | 'puck' | 'webhid' | 'gamepad' | 'keyboard'} connection
+ * @property {'usb' | 'bluetooth' | 'puck' | 'webhid' | 'gamepad' | 'phone' | 'keyboard'} connection
  * @property {number|null} vendorId
  * @property {number|null} productId
  * @property {string} hwName  raw HID product string (tells two same-vid:pid pads apart)

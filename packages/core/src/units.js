@@ -199,7 +199,23 @@ export class Controller {
     /** @type {UnavailableBecause} set by the manager; read `available` / `unavailableBecause` */
     this._unavailableBecause = null;
     this.createdAt = 0;
+    /**
+     * A phone controller's own fields (mgr.addPhoneController), else null. A
+     * phone reaches the game through the game's own relay, not WebHID or the
+     * Gamepad API, so the game tells the manager whether it is connected
+     * (mgr.setPhoneControllerAvailable). Core never reads its buttons.
+     * @type {{ name: string }|null}
+     */
+    this._phone = null;
   }
+
+  /**
+   * What kind of controller this is: `'phone'` (a phone controller the game
+   * added, mgr.addPhoneController), `'webhid'` (read over WebHID, with or
+   * without a Gamepad API pad) or `'gamepad'` (a Gamepad API pad only).
+   * @returns {'phone' | 'webhid' | 'gamepad'}
+   */
+  get kind() { return this._phone ? 'phone' : (this.entry ? 'webhid' : 'gamepad'); }
 
   /** Stable string for UI keys / maps. */
   get key() { return 'u' + this.id; }
@@ -215,9 +231,11 @@ export class Controller {
    * Time since its last report, in ms, as of the last ingestFrame: a WebHID
    * report, or the last change of its Gamepad API pad. Infinity when it has
    * never reported. A game reads this to react before the detection time
-   * (controllerUnavailableAfterMs) has passed.
+   * (controllerUnavailableAfterMs) has passed. A phone controller reports to
+   * the game, not to core: 0 while it is Available, Infinity while not.
    */
   get msSinceLastReport() {
+    if (this._phone) return this.available ? 0 : Infinity;
     const now = this._mgr._frameNow || 0;
     let last = lastReportOf(this.entry);
     const info = this.padIndex != null ? this._mgr._padInfo.get(this.padIndex) : null;
@@ -241,6 +259,7 @@ export class Controller {
 
   /** What to call it (driver entry first: a GameSir that presents itself as a Sony pad is named by its HID driver). */
   get identity() {
+    if (this._phone) return identityOf(null, this._phone.name);
     const e = this.entry;
     if (e && e.driver && e.driver.entry) return identityOf(e.driver.entry);
     if (this.padId) {
@@ -251,6 +270,7 @@ export class Controller {
   }
 
   get connection() {
+    if (this._phone) return 'phone';
     if (this.entry) return connectionOf({ driver: this.entry.driver, device: this.entry.device });
     return 'gamepad';
   }
