@@ -987,3 +987,38 @@ test('uf-person: picture, sign-in badge and name; uf-player-controller and uf-co
   assert.deepEqual(r.chip, { person: 'Sam', pad: 'DualSense', other: true });
   assert.equal(r.signedOut, true, 'a row that loses its person re-renders without it');
 });
+
+test('uf-host-prompt: the house words per case, a QR for a phone, only DONE closes it (lab #196)', skip, async () => {
+  const r = await ev(async () => {
+    const el = document.createElement('uf-host-prompt');
+    document.body.appendChild(el);
+    const tick = () => new Promise((res) => requestAnimationFrame(() => setTimeout(res, 0)));
+    const out = {};
+    el.open = true; await tick();
+    out.shown = getComputedStyle(el).display !== 'none';
+    out.controller = [el.querySelector('.uf-host-prompt__heading').textContent, el.querySelector('.uf-host-prompt__message').textContent];
+    el.controller = 'phone'; el.qr = 'https://example.test/phone/?code=AB12'; await tick();
+    out.phone = [el.querySelector('.uf-host-prompt__heading').textContent, el.querySelector('.uf-host-prompt__message').textContent, !!el.querySelector('uf-qr svg')];
+    el.qr = ''; el.controller = 'controller'; el.reason = 'left'; el.who = 'Player 2'; await tick();
+    out.left = [el.querySelector('.uf-host-prompt__heading').textContent, el.querySelector('.uf-host-prompt__message').textContent];
+    el.heading = 'Own heading'; el.message = 'Own words.'; await tick();
+    out.own = [el.querySelector('.uf-host-prompt__heading').textContent, el.querySelector('.uf-host-prompt__message').textContent];
+    out.allText = out.controller.concat(out.phone.slice(0, 2), out.left).join(' ').toLowerCase();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await tick();
+    out.openAfterEscape = el.open;
+    let done = 0; el.addEventListener('uf-host-prompt:done', () => { done++; });
+    el.querySelector('.uf-host-prompt__done').click();
+    out.done = done;
+    el.remove();
+    return out;
+  });
+  assert.equal(r.shown, true);
+  assert.deepEqual(r.controller, ['Player 1’s controller disconnected', 'Connect it again, or press a button on any controller to lead the game.']);
+  assert.deepEqual(r.phone, ['Player 1’s phone controller disconnected', 'Connect the phone again (scan the code), or press a button on any controller to lead the game.', true]);
+  assert.deepEqual(r.left, ['Player 2 left', 'Press a button on any controller to lead the game.']);
+  assert.deepEqual(r.own, ['Own heading', 'Own words.']);
+  for (const word of ['remote', 'plug in', 'hook up', 'pair']) assert.ok(!r.allText.includes(word), `never "${word}"`);
+  assert.equal(r.openAfterEscape, true, 'Escape does not close it');
+  assert.equal(r.done, 1, 'DONE emits uf-host-prompt:done');
+});

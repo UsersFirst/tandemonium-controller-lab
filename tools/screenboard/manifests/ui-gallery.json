@@ -75,6 +75,12 @@
       "title": "Gallery · <uf-achievement-sheet>",
       "clip": "#uf-achievement-sheet",
       "ops": []
+    },
+    {
+      "id": "uf-host-prompt",
+      "title": "Gallery · <uf-host-prompt>",
+      "clip": "#uf-host-prompt",
+      "ops": []
     }
   ]
 }

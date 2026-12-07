@@ -1,10 +1,10 @@
 # Controllers and players
 
-**Status:** the model and vocabulary for the lab and every House Tandem game (lab #174, refactor plan #176). The model is the first half of this page. controller-core 0.14, the UI kit 0.10 and the lab's apps follow it and have only these names; controller-core 0.15 adds phone controllers (*Phones are controllers*). *Where the code is today* says what matches, and lists the older names that were removed.
+**Status:** the model and vocabulary for the lab and every House Tandem game (lab #174, refactor plan #176). The model is the first half of this page. controller-core 0.14, the UI kit 0.10 and the lab's apps follow it and have only these names; controller-core 0.15 adds phone controllers (*Phones are controllers*), and 0.16 the host (*Host*, lab #196). *Where the code is today* says what matches, and lists the older names that were removed.
 
 ## The model
 
-Four entities. Only one of them has a state.
+Four entities. Only one of them has a state. One player has a role: the host (*Host*).
 
 | Entity | What it is | State |
 |---|---|---|
@@ -165,6 +165,46 @@ A team is an ordered group of players.
 
 How the team limits and the slot limit work together: both apply, and whichever is reached first refuses. `maxPlayerControllerSlots` counts slots; the team limits count players.
 
+## Host
+
+**One player, the host, leads the game: their controller drives the game's menus** (lab #196). "Host" is the word players already see for online rooms ("HOST INSTEAD"); it is the same idea at a smaller scale. The room host's player leads the room's shared choices; on each screen, the local host leads that screen's menus.
+
+Host is a **role on a Player**, kept by the lab. It is not a state (no entity changes because of it) and not a fifth entity: `mgr.host` names the player who has it, or nobody.
+
+### The rules (owner's decisions, 2026-12-07)
+
+1. **At most one player is the host**, and the role stays with the player when the player's controller changes: a phone that drops, then a controller that player picks up.
+2. **The first player to join is the host.** More exactly: when there is no host, the next player to join becomes the host.
+3. **Only the host's controller drives the game's menus**, plus the keyboard and mouse (they are not lab controllers). A per-player screen (a Dressing Room, a lobby where each player readies) still lets each player drive their own part.
+4. **The role never passes on its own.** When the host's controller has been Unavailable for 10 seconds, the game shows the **host prompt**: connect it again, or press a button on a controller. The host's controller coming back makes the prompt go away, and nothing changes. Otherwise the first button press on any controller, one already bound to another player too, makes that controller's player the host. A controller in no slot is first bound to a new player by the usual rule (the next free place); if every team is full that press changes nothing. **DONE** ends the prompt (or cancels it in the first 10 s): after that no press takes the role, and the prompt comes back only when the host's controller is Available again and is then lost again.
+5. **The host leaving** (its last slot unbound with no return, or the player removed) shows the same prompt straight away, while other players stay. With nobody left there is nothing to ask: the next player to join is the host.
+6. **Positions are separate.** A player's team and order (Tandemonium's Captain and Stoker) say nothing about the host. The host can be anywhere.
+
+### The 10 seconds
+
+- **Counted from when the host's controller became Unavailable**, never from its last input. Only a controller that reports continuously (the Steam Controller) is judged by silence, and that is the detection time (`controllerUnavailableAfterMs`, 4 s), before the 10 s start. Every other controller is Unavailable only on a real disconnect: the browser's event, or a phone's connection closing. So a controller lying still is never prompted.
+- **The prompt changes nothing on its own.** It only offers a way back. The slot is kept as `unbindPlayerControllerSlotAfterUnavailableMs` says; when that time unbinds it, the prompt becomes the "left" one.
+- **One named constant**, `HOST_PROMPT_AFTER_UNAVAILABLE_MS` (10 000), the default of the setting `hostPromptAfterUnavailableMs`. Tune it after playtests.
+- A game's own disconnect pause (Tandemonium's "Reconnecting…" mid-ride) still shows at once; the prompt comes after 10 s.
+
+### In controller-core (0.16)
+
+| What happens | In core |
+|---|---|
+| A player joins and there is no host | `'host-changed'` `{ host, previous: null, reason: 'joined' }` (after `'player-controller-slot-bound'`) |
+| The game names the host | `mgr.setHost(player)` (or `null`): `'host-changed'` reason `'game'`; it also ends the prompt |
+| A menu asks "should this controller drive me?" | `mgr.isHostController(controller)` |
+| The host's controller becomes Unavailable | `mgr.hostControllerUnavailableSince` is set (the frame time) |
+| 10 s later | `mgr.hostPrompt` `{ reason: 'unavailable', since, host }`, `'host-prompt-changed'` `{ shown: true, reason: 'unavailable' }` |
+| The host's last slot unbound, or the host removed, others stay | the next frame: `'host-prompt-changed'` `{ shown: true, reason: 'left' }` (a removed host: `'host-changed'` reason `'removed'`, `mgr.host` null) |
+| The host's controller comes back | `'host-prompt-changed'` `{ shown: false, reason: 'returned' }`; the host is the same |
+| A press during the prompt | `'host-changed'` `{ host, reason: 'prompt', controller }`, then `{ shown: false, reason: 'taken' }` |
+| DONE | `mgr.dismissHostPrompt()`: `{ shown: false, reason: 'dismissed' }` |
+
+Core reads the presses of WebHID and Gamepad API controllers in `ingestFrame()`; the first look at a controller while the prompt shows only notes the buttons it holds, so a button already held is no press, and a press that binds a new slot makes its new player the host. A phone's buttons are the game's (core never reads them): the game calls `mgr.takeHostWithController(phone)` on its press. A game that wants every press to itself sets `takeHostOnPress: false` and calls the same. A game may add its own rule on top: Tandemonium moves the controller that takes the role into Player 1's place. The UI kit's `<uf-host-prompt>` says the prompt in the house words (TV and phone sizes), with an optional QR for a phone, and only DONE closes it.
+
+**The play hub** (play.housetandem.com, #174) has a host from the start: its menus read `isHostController`, and its prompt is the same element. What the hub does when a game opens with several players connected is not decided yet.
+
 ## How the four move together
 
 | What happens | Controller | PlayerControllerSlot | Player | Team |
@@ -256,6 +296,9 @@ Because its slot takes a place, the lab's rules hold for a phone without any gam
 | `mgr.unbindPlayerControllerSlot(slot, { reason, cooldown })` | Removes the slot. The `reason` in the event: `'gesture'` or `'left'` (the player), `'unavailable'` (time), `'duplicate'`, `'game'` (the default from code). Only `'gesture'` and `'left'` arm the 1.5 s cooldown; `cooldown: true` or `false` overrides that. |
 | `mgr.joinPlayerWithController(controller, { how })` | The lobby's one step: makes a player and binds its slot. Returns the player. |
 | `mgr.addPhoneController({ name, available })`, `mgr.setPhoneControllerAvailable(controller, available)`, `mgr.removePhoneController(controller, { reason })`, `mgr.phoneControllers()` | Phone controllers (0.15): the game adds one, says whether it is connected, and lets it go. See *Phones are controllers*. |
+| `mgr.host`, `mgr.setHost(player)`, `mgr.isHostController(controller)`, `mgr.hostControllers()` | Host (0.16): the player who leads the game, naming it, and "should this controller drive the menus?". See *Host*. |
+| `mgr.hostPrompt`, `mgr.hostControllerUnavailableSince`, `mgr.dismissHostPrompt()`, `mgr.takeHostWithController(controller)` | The host prompt (0.16): while it shows, when the host's controller became Unavailable, DONE, and a press core does not read (a phone's). |
+| `mgr.hostPromptAfterUnavailableMs`, `mgr.takeHostOnPress`, `HOST_PROMPT_AFTER_UNAVAILABLE_MS` | Settings: 10 000 ms (the exported constant) and `true`. |
 | `mgr.addPlayer(…)`, `mgr.removePlayer(player)` | For a game that makes players itself (a Discord Activity). Removing a player unbinds its slots, and the players after it in its team move up. |
 | `mgr.removePlayerWhenLastPlayerControllerSlotUnbound` | Setting: `true` (a lobby, the default) or `false` (the game removes players itself). A player kept with no slots keeps its place in its team. |
 | `mgr.playerControllerSlotOf(controller)` | The slot that holds it, or `null`. |
@@ -285,6 +328,8 @@ Because its slot takes a place, the lab's rules hold for a phone without any gam
 | event `'player-controller-slot-bound'` | `{ slot }` |
 | event `'player-controller-slot-unbound'` | `{ slot, reason }` |
 | event `'controller-availability-changed'` | `{ controller, available, unavailableBecause }` |
+| event `'host-changed'` | `{ host, previous, reason, controller? }`: `'joined'`, `'game'`, `'prompt'`, `'removed'` |
+| event `'host-prompt-changed'` | `{ shown, reason, host }`: shown `'unavailable'` / `'left'`; ended `'returned'`, `'taken'`, `'dismissed'`, `'game'`, `'no-players'` |
 
 Events are heard with `mgr.on((type, data) => …)` or `mgr.on(type, fn)`.
 
@@ -303,6 +348,7 @@ controller-core 0.14, the UI kit 0.10, rooms-relay 0.4 and the lab's own apps fo
 | The game sets the limits | `maxPlayerControllerSlots`, `maxTeams`, `maxPlayersPerTeam`. |
 | A team is an ordered group of players | `mgr.teams`, `team.players`, `player.team`, `movePlayerToTeam`. The placement rule, close the gap and "full → Available" are in core (`packages/core/test/team.test.js`). Roster rows carry `teamNumber`, `orderInTeam` and `withinLimits`. Lowering a limit at runtime keeps everyone (`configureTeams`, `withinTeamLimit`, `withinPlayerLimit`). |
 | The game's words for places | Core has none. `<uf-team team>` renders a team's players in order and takes the game's words in `labels.places`; `<uf-controller-roster>` takes `labels.places` and `labels.teams`; `<uf-player-controller>` prints the game's word as `position` and the lab's `order`. |
+| One player leads (Host, 0.16) | `mgr.host`, `setHost`, `isHostController`, the host prompt (`hostPrompt`, `'host-prompt-changed'`, `dismissHostPrompt`, `takeHostWithController`) in core (`packages/core/test/host.test.js`); `<uf-host-prompt>` in the UI kit 0.11. The player navigator's mode menu and Energy Blade's own choices (mode, view, inset, hilt, light, debug, the results screen) follow the host's controller; both show the host prompt. |
 | Events carry `{ slot }` | `mgr.on(…)`: `'player-controller-slot-bound'` `{ slot }`, `'player-controller-slot-unbound'` `{ slot, reason }`. |
 | Apps | Energy Blade is 1 team of 4 and the multi overlay 1 team of 16. The player navigator sets its teams per mode as Tandemonium will: Ride together 1 × 2, Versus 2 × 2, Solo 1 × 1 (the Second place shown locked). A press joins the team the placement rule picks, ◀▶ and ▲▼ are `movePlayerToTeam`, and when every place is taken the controller stays Available. Its words for order 0 and 1 are First and Second. The multi overlay stays 1 × 16: it shows every controller's 3D model and has no places or teams to pick, so its one team only counts players. The three use only these names. Energy Blade's own players (`blade-players.js`) have the same shape; its phone controllers are its own records, not core's (core 0.15's `addPhoneController` is there for a game that wants core to hold its phones). All three keep a slot for 30 s after its controller became Unavailable, then unbind it (`apps/overlay/src/js/slot-grace.js`). |
 

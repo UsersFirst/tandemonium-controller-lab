@@ -10,7 +10,7 @@ Typed, build-free Web Components and design tokens shared by Tandemonium and the
 - `gallery.html` — every element in every state; captured by `npm run ui:screenboard -- --manifest ui-gallery`. Published at lab.housetandem.com/ui/gallery.html.
 - `test/browser.test.mjs` — the elements in headless Chrome (skips without puppeteer).
 
-## Elements (0.10)
+## Elements (0.11)
 
 | element | what it is |
 |---|---|
@@ -36,6 +36,9 @@ Typed, build-free Web Components and design tokens shared by Tandemonium and the
 | `uf-stat` | one figure (icon, value, label); `variant=card` for team results |
 | `uf-ledger` | earnings: line items, total, balance (coins, points…) |
 | `uf-pips` | a level as dots (3 of 10) |
+| `uf-host-prompt` | the host prompt (0.11): the host's controller is gone; "connect it again, or press a button on any controller"; `who`, `controller` (controller · phone), `reason` (unavailable · left), optional `qr`; only DONE closes it (`uf-host-prompt:done`) |
+
+0.11 adds `<uf-host-prompt>` for the lab's Host ([`docs/CONTROLLERS-AND-PLAYERS.md`](../../docs/CONTROLLERS-AND-PLAYERS.md), *Host*; controller-core 0.16, lab #196). controller-core decides when the prompt shows (`mgr.hostPrompt`, `'host-prompt-changed'`) and which press takes the role; the element says so in the house words ("connect", "phone controller"; never "remote", "plug in", "hook up" or "pair") and offers DONE (call `mgr.dismissHostPrompt()`). `heading` / `message` replace the default words for a game with a rule of its own; `hostPromptWords()` gives them to a game that draws its own panel. Back and Escape don't close it: a press is the way out. Sized for a TV and for a phone held sideways.
 
 0.9 adds the lab's teams ([`docs/CONTROLLERS-AND-PLAYERS.md`](../../docs/CONTROLLERS-AND-PLAYERS.md), *Team*; controller-core 0.12). A team is an ordered group of players; the lab has no name for a player's place in it, only its order, so the game passes its words.
 

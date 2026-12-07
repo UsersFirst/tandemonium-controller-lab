@@ -19,6 +19,10 @@
 // place is taken, a controller's press makes no player: it stays Available.
 // On top of that we add mode selection, a join→ready gate, and per-controller
 // lightbar + rumble feedback (DualSense today).
+// Host (lab #196): the first player to join leads; only the host's controller
+// drives the mode menu (the lobby screen stays per player), and the host prompt
+// (<uf-host-prompt>) shows when the host's controller has been Unavailable for
+// 10 s or the host left.
 //
 // This is the seam that will become Tandemonium's real lobby. Fixing any
 // WebHID quirk belongs in packages/core, which flows here (workspace) and
@@ -508,7 +512,34 @@ manager.on((type, data) => {
   else if (type === 'controller-refused') flashConnectMsg('every place is taken');
   // A kept slot's controller became Unavailable or Available again: its card says so.
   else if (type === 'controller-availability-changed' && manager.playerControllerSlotOf(data.controller) && state.screen === 'lobby') render();
+  // Host (lab #196): the host prompt follows core; a press that took the role is not also a menu press.
+  else if (type === 'host-prompt-changed') syncHostPrompt();
+  else if (type === 'host-changed' && data.reason === 'prompt' && data.host) {
+    for (const s of data.host.playerControllerSlots) edge.delete(s.id);
+  }
 });
+
+// ── Host prompt (docs/CONTROLLERS-AND-PLAYERS.md, *Host*) ──
+// The host's controller has been Unavailable for 10 s, or the host left: the
+// prompt says connect it again, or press a button on any controller (core then
+// makes that controller's player the host). DONE dismisses it.
+const hostPromptEl = /** @type {any} */ ($('host-prompt'));
+/** The host the prompt is about: kept when core removed it (the 'left' case has no host). */
+let _promptWho = null;
+function syncHostPrompt() {
+  const prompt = manager.hostPrompt;
+  if (!hostPromptEl) return;
+  if (!prompt) { hostPromptEl.open = false; _promptWho = null; return; }
+  const host = prompt.host || _promptWho;
+  if (host) _promptWho = host;
+  const c = host && host.playerControllerSlots[0] ? host.playerControllerSlots[0].controller : null;
+  hostPromptEl.who = host ? `P${host.number}` : 'The host';
+  hostPromptEl.controller = c && c.kind === 'phone' ? 'phone' : 'controller';
+  hostPromptEl.reason = prompt.reason;
+  hostPromptEl.open = true;
+}
+manager.on('host-changed', ({ previous, host }) => { if (!host && previous) _promptWho = previous; });
+if (hostPromptEl) hostPromptEl.addEventListener('uf-host-prompt:done', () => { manager.dismissHostPrompt(); syncHostPrompt(); });
 // Entering the lobby: every slot that already exists (bound on the mode screen) is a player who has joined.
 function syncPlayers() {
   for (const s of manager.playerControllerSlots) playerJoined(s);
@@ -524,9 +555,14 @@ function primeOrEdges(slot, gp) {
   if (!edge.has(slot.id)) { edge.set(slot.id, btns(gp)); return null; }
   return edges(slot.id, gp);
 }
+// The mode menu is the game's menu: only the host's controller drives it (the
+// mouse too). Every slot is still primed, so a player who becomes the host
+// mid-screen does not act on a button already held. The lobby screen is a
+// per-player screen: each player readies and moves their own place.
 function driveMode(pads) {
   for (const s of manager.playerControllerSlots) {
     const e = primeOrEdges(s, s.effectiveGamepad(pads)); if (!e) continue;
+    if (!manager.isHostController(s.controller)) continue;
     if (e.a) { enterMode(MODES[modeIdx]); return; }
     if (e.up) setModeIdx(modeIdx - 1); else if (e.down) setModeIdx(modeIdx + 1);
   }
@@ -549,10 +585,12 @@ function driveLobby(pads) {
   if (start && allReady()) goLevel();
 }
 
-// Every family=auto button prompt follows P1's controller (core identity).
+// Every family=auto button prompt follows the host's controller (core identity),
+// else the first slot's.
 let _glyphKey = '';
 function syncGlyphFamily() {
-  const p1 = manager.playerControllerSlots[0];
+  const host = manager.host;
+  const p1 = (host && host.playerControllerSlots[0]) || manager.playerControllerSlots[0];
   const id = p1 ? manager.playerControllerSlotIdentity(p1) : null;
   const key = id ? id.glyphFamily + (id.swapAB ? '/swap' : '') : 'generic';
   if (key === _glyphKey) return;

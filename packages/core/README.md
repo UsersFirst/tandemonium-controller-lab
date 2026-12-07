@@ -145,6 +145,32 @@ mgr.on('controller-refused', ({ controller, reason }) => …);           // 'no-
 | `team.withinTeamLimit`, `player.withinPlayerLimit` | False for a team past `maxTeams` / a player past `maxPlayersPerTeam` after a limit was lowered. Worked out, not stored. |
 | `'player-added-to-team'`, `'player-removed-from-team'`, `'controller-refused'`, `'teams-configured'` | Team events, heard with `mgr.on`. |
 
+### Changed in 0.16.0
+
+Additive: **Host** (lab #196, `docs/CONTROLLERS-AND-PLAYERS.md`, *Host*). One player leads the game: the host's controller drives the game's menus (the keyboard and mouse drive them too; they are not lab controllers). The role is on the Player, so it survives that player's controller changing, and at most one player has it.
+
+- **Who is the host.** When there is no host, the next player to join becomes the host (`addPlayer`, `joinPlayerWithController`, or a press that binds a slot), so the first player to join is. The game can name another (`setHost`).
+- **It never passes on its own.** When the host's controller has been Unavailable for `hostPromptAfterUnavailableMs` (10 s, `HOST_PROMPT_AFTER_UNAVAILABLE_MS`, counted from the moment it became Unavailable, never from its last input), the **host prompt** shows: `'host-prompt-changed'` `{ shown: true, reason: 'unavailable' }`. The host's controller coming back ends it (`'returned'`) and nothing changes. Otherwise the first fresh button press on any controller (one bound to another player too) makes that controller's player the host (`'host-changed'` reason `'prompt'`); a controller in no slot is first bound to a new player by the free-place rule (a press refused because every team is full changes nothing). A button already held when the prompt shows is no press.
+- **The host leaving** (its last slot unbound, or the player removed) while other players stay shows the same prompt at the next frame (`reason: 'left'`). With no player left there is no prompt: the next player to join is the host. A game that removes the host and joins another player in one go shows no prompt.
+- **DONE** (`dismissHostPrompt()`) ends the prompt, or cancels it in the first 10 s: no press takes the role after that, and the prompt comes back only when the host's controller is Available again and is then lost again (or there is a new host).
+- Core reads presses on WebHID and Gamepad API controllers itself. A phone's buttons are the game's: the game calls `takeHostWithController(phone)` on its press. `takeHostOnPress: false` leaves every press to the game.
+
+| Name | What it does |
+|---|---|
+| `mgr.host` | The host (a `Player`), or `null`. |
+| `mgr.setHost(player)` | Names the host (`null` for nobody); ends the prompt. `false` for a player that is not one of `mgr.players`. |
+| `mgr.isHostController(controller)` | Should this controller drive the menus? `true` when a slot of the host holds it. |
+| `mgr.hostControllers()` | The controllers in the host's slots. |
+| `mgr.hostControllerUnavailableSince` | When the host's controller became Unavailable (frame time), or `null`. |
+| `mgr.hostPrompt` | `{ reason: 'unavailable' \| 'left', since, host }` while the prompt shows, else `null`. |
+| `mgr.dismissHostPrompt()` | DONE. |
+| `mgr.takeHostWithController(controller)` | A press core does not read (a phone's), while the prompt shows: that controller's player becomes the host. Returns it, or `null`. |
+| `mgr.hostPromptAfterUnavailableMs`, `mgr.takeHostOnPress` | Settings (options of the same name): 10 000 and `true`. |
+| `'host-changed'` | `{ host, previous, reason, controller? }`: `'joined'`, `'game'`, `'prompt'` (with the controller that pressed), `'removed'`. Sent after `'player-controller-slot-bound'` / `'-unbound'`. |
+| `'host-prompt-changed'` | `{ shown, reason, host }`: shown with `'unavailable'` or `'left'`; ended with `'returned'`, `'taken'`, `'dismissed'`, `'game'` or `'no-players'`. |
+
+The prompt only offers a way back: core unbinds nothing and keeps every slot as `unbindPlayerControllerSlotAfterUnavailableMs` says. Nothing changes for an app that reads none of this, apart from the two new events.
+
 ### Changed in 0.15.0
 
 Additive: **phone controllers.** A phone is a controller like any other (`docs/CONTROLLERS-AND-PLAYERS.md`, *Phones are controllers*), so it can hold a real PlayerControllerSlot. Core cannot find a phone (it reaches the game through the game's own relay), so the game adds it and says whether it is connected:

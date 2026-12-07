@@ -4,6 +4,7 @@
 // Maintained by tools/ui-kit/new-element.mjs — one entry per element.
 
 // uf:elements-imports
+import type { UfHostPrompt } from './elements/uf-host-prompt.js';
 import type { UfAchievementSheet } from './elements/uf-achievement-sheet.js';
 import type { UfAchievementDetail } from './elements/uf-achievement-detail.js';
 import type { UfAchievementGrid } from './elements/uf-achievement-grid.js';
@@ -32,6 +33,7 @@ import type { UfButton } from './elements/uf-button.js';
 declare global {
   interface HTMLElementTagNameMap {
     // uf:elements-map
+    'uf-host-prompt': UfHostPrompt;
     'uf-achievement-sheet': UfAchievementSheet;
     'uf-achievement-detail': UfAchievementDetail;
     'uf-achievement-grid': UfAchievementGrid;
