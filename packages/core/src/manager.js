@@ -487,7 +487,19 @@ export class Player {
     this.number = number;
     /** @type {PlayerControllerSlot[]} the slots that exist for this player */
     this.playerControllerSlots = [];
+    // Not enumerable: a team lists its players, so a log or a failed assertion
+    // that prints a player would otherwise walk the whole team.
+    Object.defineProperty(this, '_team', { value: null, writable: true });
   }
+
+  /**
+   * The team this player is in, or null (a player of the manager is always in
+   * one, unless an older claim… call made it when every team was full). Its
+   * order in the team is `player.team.players.indexOf(player)`: the lab has no
+   * name for it; a game maps it to its own words (Captain, Stoker).
+   * @returns {Team|null}
+   */
+  get team() { return this._team; }
 
   /**
    * @deprecated The older name, removed in step 8 of lab #176 (0.10). A player has no state; ask its slots.
@@ -500,6 +512,45 @@ export class Player {
     if (this._removed) return 'left';
     return this.playerControllerSlots.some((s) => s.exists && s.controller && s.controller.available) ? 'joined' : 'waiting';
   }
+}
+
+// ── Team ──
+
+/**
+ * An ordered group of players (docs/CONTROLLERS-AND-PLAYERS.md, *Team*). The
+ * manager makes `maxTeams` of them and keeps them: players joining and leaving
+ * don't make or remove teams. A team holds up to `maxPlayersPerTeam` players.
+ * A player's place in a team is its order in `players` and nothing else: when
+ * a player leaves, the players after it move up. Apps never construct one.
+ */
+export class Team {
+  /** @param {ControllerManager} mgr @param {number} number  1-based */
+  constructor(mgr, number) {
+    Object.defineProperty(this, '_mgr', { value: mgr });
+    Object.defineProperty(this, '_players', { value: [], writable: true });
+    /** @type {string} 'T1', 'T2', … */
+    this.id = `T${number}`;
+    /** @type {number} 1-based, its place in `mgr.teams` */
+    this.number = number;
+  }
+
+  /** The players, in order (index 0 first). A copy. @returns {Player[]} */
+  get players() { return this._players.slice(); }
+
+  /**
+   * True when the team takes no more players: it holds `maxPlayersPerTeam`
+   * (or more, after the limit was lowered), or it is past `maxTeams`.
+   */
+  get full() {
+    return this._players.length >= this._mgr.maxPlayersPerTeam || this.number > this._mgr.maxTeams;
+  }
+}
+
+/** A team limit from an option or a setter: a whole number, at least 0. */
+function teamLimit(n, fallback) {
+  if (n == null) return fallback;
+  const v = Math.floor(Number(n));
+  return Number.isFinite(v) ? Math.max(0, v) : (Number(n) === Infinity ? Infinity : fallback);
 }
 
 /** Mark a player the manager removed (for the older `participation`). Not enumerable. */
@@ -999,6 +1050,16 @@ export class ControllerManager {
      * @type {boolean}
      */
     this.removePlayerWhenLastPlayerControllerSlotUnbound = options.removePlayerWhenLastPlayerControllerSlotUnbound !== false;
+    // ── Teams (docs/CONTROLLERS-AND-PLAYERS.md, *Team*) ──
+    // How many teams, and how many players each holds. The lab counts players,
+    // not slots, and enforces both. Defaults: 2 teams of 2 players.
+    this._maxTeams = teamLimit(options.maxTeams, 2);
+    this._maxPlayersPerTeam = teamLimit(options.maxPlayersPerTeam, 2);
+    /** @type {Team[]} */
+    this._teams = [];
+    this._syncTeams();
+    /** Controller → when its press was last refused (the 'controller-refused' event, at most once a second). */
+    this._refusedAt = new Map();
     this._hidConnectHandler = null;
     this._hidDisconnectHandler = null;
   }
@@ -1049,6 +1110,13 @@ export class ControllerManager {
    *   'player-controller-slot-bound'     { slot }
    *   'player-controller-slot-unbound'   { slot, reason }
    *   'controller-availability-changed'  { controller, available, unavailableBecause }
+   *   'player-added-to-team'             { player, team }
+   *   'player-removed-from-team'         { player, team, reason }  reason 'player-removed' | 'moved'
+   *   'teams-configured'                 { maxTeams, maxPlayersPerTeam }
+   *   'teams-configuration-refused'      { maxTeams, maxPlayersPerTeam, reason, playersThatDoNotFit }
+   *   'controller-refused'               { controller, reason }    reason 'no-team-has-room': a press
+   *                                      would have made a player and every team is full; the
+   *                                      controller stays Available (at most once a second per controller)
    * `mgr.on((type, data) => …)` hears them all; `mgr.on(type, (data) => …)`
    * hears one. Returns a function that stops listening.
    * @param {string | ((type: string, data: object) => void)} typeOrFn
@@ -1107,23 +1175,30 @@ export class ControllerManager {
    * Make a player with no slots (a game that makes players itself, e.g. a
    * Discord Activity). `id` and `number` default to the lowest free player
    * number ('P1', 1); any other fields (name, colour, …) are copied onto the
-   * player. Returns null when a player already has that id.
-   * @param {{ id?: string, number?: number, [key: string]: any }} [props]
+   * player. The player joins `team` (a Team of `mgr.teams`, or its id) when
+   * given, else the team the default rule picks (see `teamForNewPlayer()`).
+   * Returns null when a player already has that id, or the team is full (or,
+   * with no team named, every team is full).
+   * @param {{ id?: string, number?: number, team?: Team|string, [key: string]: any }} [props]
    * @returns {Player|null}
    */
   addPlayer(props = {}) {
-    const { id, number, playerControllerSlots: _ignored, ...rest } = props || {};
+    const { id, number, team, playerControllerSlots: _ignored, ...rest } = props || {};
     const n = number != null ? number : this._freePlayerNumber();
     const pid = id != null ? String(id) : this._freePlayerId(n);
     if (this._players.some((p) => p.id === pid)) return null;
+    const t = team != null ? this._resolveTeam(team) : this.teamForNewPlayer();
+    if (!t || t.full) return null;
     const player = new Player(pid, n, rest);
     this._players.push(player);
+    this._addPlayerToTeam(player, t);
     return player;
   }
 
   /**
-   * Remove a player. Its slots are unbound first (reason 'game' unless given).
-   * Returns true when the player was one of `mgr.players`.
+   * Remove a player. Its slots are unbound first (reason 'game' unless given),
+   * then it leaves its team, and the players after it move up. Returns true
+   * when the player was one of `mgr.players`.
    * @param {Player|string} player  the player, or its id
    * @param {{ reason?: string, now?: number }} [opts]
    */
@@ -1131,9 +1206,154 @@ export class ControllerManager {
     const p = this._resolvePlayer(player);
     if (!p) return false;
     for (const slot of p.playerControllerSlots.slice()) this.unbindPlayerControllerSlot(slot, { reason, now });
+    if (!this._players.includes(p)) return true;   // its last slot took it (removePlayerWhenLastPlayerControllerSlotUnbound)
     this._players = this._players.filter((x) => x !== p);
+    this._removePlayerFromTeam(p, 'player-removed');
     markRemoved(p);
     return true;
+  }
+
+  // ── Teams ──
+
+  /**
+   * The teams, in order: `maxTeams` of them, each with its `players` in order.
+   * They exist as configured: a team with no players is still listed.
+   * @returns {Team[]}
+   */
+  get teams() { return this._teams.slice(); }
+
+  /**
+   * Setting: how many teams there are (default 2). Setting it is
+   * `configureTeams({ maxTeams })`: raising it makes the new teams, empty, at
+   * once; lowering it is refused (the value stays, with a console warning and
+   * 'teams-configuration-refused') while a player is in a team that would go.
+   */
+  get maxTeams() { return this._maxTeams; }
+  set maxTeams(n) { this._warnIfRefused(this.configureTeams({ maxTeams: n })); }
+
+  /**
+   * Setting: how many players each team holds (default 2). The lab counts
+   * players, not slots: a player with two controllers takes one place.
+   * Setting it is `configureTeams({ maxPlayersPerTeam })`: lowering it is
+   * refused while a team holds more players than the new size.
+   */
+  get maxPlayersPerTeam() { return this._maxPlayersPerTeam; }
+  set maxPlayersPerTeam(n) { this._warnIfRefused(this.configureTeams({ maxPlayersPerTeam: n })); }
+
+  /**
+   * Change the teams while the game runs (Tandemonium: 1 × 2 in its menus,
+   * 2 × 2 for Versus, back to 1 × 2 after). Either value may be left out.
+   *
+   * Growing always works: every player stays in its team at its order, and
+   * new teams appear empty. Shrinking works when every player still fits:
+   * teams past the new count are empty, and no team holds more players than
+   * the new size. Otherwise NOTHING changes: the result lists the players that
+   * would not fit, and the manager sends 'teams-configuration-refused'. The
+   * lab never moves or removes a player to make a configuration fit; the game
+   * does that (movePlayerToTeam, removePlayer) and calls again.
+   *
+   * @param {{ maxTeams?: number, maxPlayersPerTeam?: number }} [config]
+   * @returns {{ configured: boolean, reason: null | 'players-do-not-fit', playersThatDoNotFit: Player[] }}
+   */
+  configureTeams({ maxTeams, maxPlayersPerTeam } = {}) {
+    const teams = teamLimit(maxTeams, this._maxTeams);
+    const size = teamLimit(maxPlayersPerTeam, this._maxPlayersPerTeam);
+    const playersThatDoNotFit = [];
+    this._teams.forEach((team, i) => team._players.forEach((p, order) => {
+      if (i >= teams || order >= size) playersThatDoNotFit.push(p);
+    }));
+    if (playersThatDoNotFit.length) {
+      const result = { configured: false, reason: /** @type {'players-do-not-fit'} */ ('players-do-not-fit'), playersThatDoNotFit };
+      this._emitEvent('teams-configuration-refused', { maxTeams: teams, maxPlayersPerTeam: size, reason: result.reason, playersThatDoNotFit: playersThatDoNotFit.slice() });
+      return result;
+    }
+    const changed = teams !== this._maxTeams || size !== this._maxPlayersPerTeam;
+    this._maxTeams = teams;
+    this._maxPlayersPerTeam = size;
+    this._syncTeams();
+    if (changed) this._emitEvent('teams-configured', { maxTeams: teams, maxPlayersPerTeam: size });
+    return { configured: true, reason: null, playersThatDoNotFit: [] };
+  }
+
+  /** A setter has no return value: say so when the change was refused. */
+  _warnIfRefused(result) {
+    if (!result.configured) console.warn(`[manager] team configuration refused: ${result.playersThatDoNotFit.length} player(s) would not fit (${result.playersThatDoNotFit.map((p) => p.id).join(', ')}); move or remove them first, or call configureTeams() to read the result`);
+  }
+
+  /**
+   * The team a new player joins when the game names none: the first team with
+   * no players; otherwise the team with the fewest players that still has
+   * room (ties: the first such team). Null when every team is full.
+   * @returns {Team|null}
+   */
+  teamForNewPlayer() {
+    let best = null;
+    // The first empty team is also the first team with the fewest players.
+    for (const t of this._teams) if (!t.full && (!best || t._players.length < best._players.length)) best = t;
+    return best;
+  }
+
+  /**
+   * Move a player to a team (a Team of `mgr.teams`, or its id), at `order`
+   * in that team (default: last). The players after it in its old team move
+   * up. Moving within its own team changes only its order. Returns false when
+   * the player or the team is unknown, or the other team is full.
+   * @param {Player|string} player
+   * @param {Team|string} team
+   * @param {{ order?: number }} [opts]
+   */
+  movePlayerToTeam(player, team, { order } = {}) {
+    const p = this._resolvePlayer(player);
+    const t = this._resolveTeam(team);
+    if (!p || !t) return false;
+    if (p._team !== t && t.full) return false;
+    this._removePlayerFromTeam(p, 'moved');
+    this._addPlayerToTeam(p, t, order);
+    return true;
+  }
+
+  /** A Team of this manager, or its id ('T1'). @param {Team|string} team @returns {Team|null} */
+  _resolveTeam(team) {
+    if (typeof team === 'string') return this._teams.find((t) => t.id === team) || null;
+    return team && this._teams.includes(team) ? team : null;
+  }
+
+  /** Make teams up to maxTeams; drop the trailing empty ones past it (configureTeams has made sure they are empty). */
+  _syncTeams() {
+    const want = Number.isFinite(this._maxTeams) ? this._maxTeams : Math.max(this._teams.length, 1);
+    while (this._teams.length < want) this._teams.push(new Team(this, this._teams.length + 1));
+    while (this._teams.length > want && !this._teams[this._teams.length - 1]._players.length) this._teams.pop();
+  }
+
+  /** @param {Player} player @param {Team} team @param {number} [order] */
+  _addPlayerToTeam(player, team, order) {
+    const list = team._players;
+    const at = order == null ? list.length : Math.max(0, Math.min(list.length, Math.floor(order)));
+    list.splice(at, 0, player);
+    player._team = team;
+    this._emitEvent('player-added-to-team', { player, team });
+  }
+
+  /** The player leaves its team; the players after it move up. @param {Player} player @param {string} reason */
+  _removePlayerFromTeam(player, reason) {
+    const team = player._team;
+    if (!team) return;
+    team._players = team._players.filter((x) => x !== player);
+    player._team = null;
+    this._emitEvent('player-removed-from-team', { player, team, reason });
+    this._syncTeams();
+  }
+
+  /**
+   * A press on this controller would have made a player, and every team is
+   * full: it stays Available. Tell the game, at most once a second per controller.
+   */
+  _refusePress(controller, now) {
+    const key = controller || 'unknown';
+    const last = this._refusedAt.get(key);
+    if (last != null && now - last < 1000) return;
+    this._refusedAt.set(key, now);
+    this._emitEvent('controller-refused', { controller: controller || null, reason: 'no-team-has-room' });
   }
 
   /** @param {Player|string} player */
@@ -1177,6 +1397,10 @@ export class ControllerManager {
       const number = this._freePlayerNumber(this.slots.indexOf(slot) + 1);
       player = new Player(this._freePlayerId(number, slot.id), number);
       this._players.push(player);
+      // A press checked for room first. An older claim… call is never refused
+      // by teams: its player joins a team when one has room, else it has none.
+      const team = this.teamForNewPlayer();
+      if (team) this._addPlayerToTeam(player, team);
     }
     const pcs = new PlayerControllerSlot(slot, player, how, this._frameNow || performance.now());
     pcs._controller = this.unitForSlot(slot) || slot._pendingController || null;
@@ -1197,8 +1421,9 @@ export class ControllerManager {
     slot._unavailableSince = null;
     const p = pcs.player;
     p.playerControllerSlots = p.playerControllerSlots.filter((s) => s !== pcs);
-    if (!p.playerControllerSlots.length && this.removePlayerWhenLastPlayerControllerSlotUnbound) {
+    if (!p.playerControllerSlots.length && this.removePlayerWhenLastPlayerControllerSlotUnbound && this._players.includes(p)) {
       this._players = this._players.filter((x) => x !== p);
+      this._removePlayerFromTeam(p, 'player-removed');
       markRemoved(p);
     }
     return pcs;
@@ -1328,20 +1553,23 @@ export class ControllerManager {
 
   /**
    * The lobby's one step: make a player and bind its slot to this controller.
-   * Returns the player, or null when the slot is refused (no player is made).
+   * The player joins `team` when given (a Team of `mgr.teams`, or its id),
+   * else the team the default rule picks. Returns the player, or null when the
+   * slot is refused or there is no room in a team (no player is made).
    * @param {ControllerUnit} controller
-   * @param {{ how?: 'press' | 'qr' | 'code' }} [opts]
+   * @param {{ how?: 'press' | 'qr' | 'code', team?: Team|string }} [opts]
    * @returns {Player|null}
    */
-  joinPlayerWithController(controller, opts = {}) {
+  joinPlayerWithController(controller, { team, ...opts } = {}) {
     if (!controller || this.playerControllerSlotOf(controller)) return null;
     const free = this._freeSlotForPress();
     if (!free) return null;
     const number = this._freePlayerNumber(this.slots.indexOf(free) + 1);
-    const player = this.addPlayer({ number, id: this._freePlayerId(number, free.id) });
+    const player = this.addPlayer({ number, id: this._freePlayerId(number, free.id), ...(team != null ? { team } : {}) });
     if (!player) return null;
     if (this.bindPlayerControllerSlot(player, controller, opts)) return player;
     this._players = this._players.filter((p) => p !== player);
+    this._removePlayerFromTeam(player, 'player-removed');
     markRemoved(player);
     return null;
   }
@@ -2584,6 +2812,8 @@ export class ControllerManager {
       if (!gamepadHasButtonPress(gp) && !heldPress) continue;
       const unboundSlot = this._freeSlotForPress();
       if (!unboundSlot) break;
+      // The press would make a player: every team full → it stays Available.
+      if (!this.teamForNewPlayer()) { this._refusePress((info && info.unit) || this.unitForPad(gp.index), now); continue; }
       if (info) info.bindPress = false;
       const ident = ControllerRegistry.identifyFromGamepadId(gp.id);
       unboundSlot._bind(gp, {
@@ -2665,6 +2895,8 @@ export class ControllerManager {
       if (!unboundSlot) break;
       const unboundAt = this._unboundAtByPlayerControllerSlotId.get(unboundSlot.id);
       if (unboundAt != null && (now - unboundAt) < this.opts.reclaimCooldownMs) continue;
+      // The press would make a player: every team full → it stays Available.
+      if (!this.teamForNewPlayer()) { this._refusePress(unit || null, now); continue; }
       // Build a gamepad-shaped bind payload from the HID device's label.
       const pseudoPad = {
         index: -1,
@@ -2951,6 +3183,8 @@ export class ControllerManager {
       const row = {
         key: 's:' + s.id, kind: 'slot', slotId: s.id, gamepadIndex: s.gamepadIndex,
         state: 'joined', available: controller ? controller.available : s.connected, slotted: true, player: null, seat: null,
+        teamNumber: s._pcs && s._pcs.player.team ? s._pcs.player.team.number : null,
+        orderInTeam: s._pcs && s._pcs.player.team ? s._pcs.player.team._players.indexOf(s._pcs.player) : null,
         name: id.name, shortName: id.shortName, glyphFamily: id.glyphFamily, swapAB: id.swapAB,
         connection: connectionOf({ driver: s.driver, device: dev }),
         vendorId: dev ? dev.vendorId : (ControllerRegistry.parseGamepadVendorProduct(s.controllerLabel)?.vendorId ?? null),
@@ -3055,6 +3289,8 @@ export class ControllerManager {
  * @property {boolean} slotted  a PlayerControllerSlot exists for the controller
  * @property {number|null} player
  * @property {RosterSeat|null} seat
+ * @property {number|null} [teamNumber]  slot rows: the number of the player's team (1-based), or null
+ * @property {number|null} [orderInTeam]  slot rows: the player's order in its team (0 first), or null. A game maps it to its own words.
  * @property {string} name
  * @property {string} shortName
  * @property {import('./device-identity.js').GlyphFamily} glyphFamily

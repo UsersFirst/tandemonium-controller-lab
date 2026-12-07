@@ -22,7 +22,7 @@ Vendor-agnostic gamepad drivers, WebHID sensor fusion, and the `ControllerManage
 
 ## What it does
 
-`ControllerManager` keeps the controllers, the players and the PlayerControllerSlots that bind one to the other, up to a limit the game sets (`maxPlayerControllerSlots`). WebHID devices live in a separate pool; granting a device starts its own `SensorFusion` + synthetic-gamepad immediately, and a slot only takes ownership *when it is bound* (so "first to press" order is preserved). When the slot is unbound, the entry returns to the pool with fusion still running, so the next bind is seamless. See the original design in Tandemonium issues #222 / #224.
+`ControllerManager` keeps the controllers, the players, the teams the players are in, and the PlayerControllerSlots that bind a controller to a player, up to limits the game sets (`maxTeams`, `maxPlayersPerTeam`, `maxPlayerControllerSlots`). WebHID devices live in a separate pool; granting a device starts its own `SensorFusion` + synthetic-gamepad immediately, and a slot only takes ownership *when it is bound* (so "first to press" order is preserved). When the slot is unbound, the entry returns to the pool with fusion still running, so the next bind is seamless. See the original design in Tandemonium issues #222 / #224.
 
 `SensorFusion` keeps orientation, gravity, stillness detection, and bias-calibration state internal — replacing ~250 lines of duplicated gyro math that used to live inside each consumer. Its algorithms are derived from [JibbSmart/GamepadMotionHelpers](https://github.com/JibbSmart/GamepadMotionHelpers) by Julian "Jibb" Smart (MIT) and the [GyroWiki](http://gyrowiki.jibbsmart.com/) write-ups; see [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md) for the upstream license.
 
@@ -95,6 +95,52 @@ mgr.removePlayerWhenLastPlayerControllerSlotUnbound = false;              // a s
 **The time setting.** `unbindPlayerControllerSlotAfterUnavailableMs` as a number covers both ways a slotted controller becomes Unavailable (it stopped reporting, or it disconnected), and the slot is unbound with reason `'unavailable'` when the time runs out. `null`, the default, is the behaviour before this setting: a controller that stopped reporting follows the older yes/no `releaseSilentSeats` (default: unbound at once), and a disconnected controller's slot is kept until something unbinds it.
 
 **A controller that comes back.** If its slot still exists it plays on in the same slot for the same player, with no press, and there is no bound event. A browser gives a returning device a new handle, so `slot.controller` is then a new record of the same physical controller.
+
+## Teams (0.12)
+
+A **Team** is an ordered group of players ([`docs/CONTROLLERS-AND-PLAYERS.md`](../../docs/CONTROLLERS-AND-PLAYERS.md), *Team*). The manager makes `maxTeams` teams, each holding up to `maxPlayersPerTeam` players, and enforces both. It counts players, not slots: a player with two controllers takes one place. Defaults: **2 teams of 2 players**.
+
+```js
+const mgr = new ControllerManager({ maxPlayerControllerSlots: 4, maxTeams: 1, maxPlayersPerTeam: 4 });   // Energy Blade: one co-op team of four
+
+mgr.teams;                          // [Team { id: 'T1', number: 1, players: [p1, p2] }, …]: they exist as configured, empty ones too
+player.team;                        // its Team; its order is player.team.players.indexOf(player)
+mgr.teamForNewPlayer();             // the team the default rule picks, or null when every team is full
+mgr.addPlayer({ team: mgr.teams[1] });                     // the game names the team (Versus: the bike the player chose)
+mgr.joinPlayerWithController(controller, { team: 'T2' });  // a Team, or its id
+mgr.movePlayerToTeam(player, 'T1', { order: 0 });          // to another team, or to another order in its own
+
+mgr.on('player-added-to-team', ({ player, team }) => …);
+mgr.on('player-removed-from-team', ({ player, team, reason }) => …);   // 'player-removed' | 'moved'
+mgr.on('controller-refused', ({ controller, reason }) => …);           // 'no-team-has-room': it stays Available
+```
+
+- **The order is the place.** The lab has no name for a player's place in a team. A game maps the order to its own words: Tandemonium's index 0 is the Captain, index 1 the Stoker.
+- **Close the gap.** When a player leaves a team (removed, or moved), the players after it move up.
+- **Where a new player goes.** The first team with no players; otherwise the team with the fewest players that still has room (ties: the first such team). `addPlayer` and `joinPlayerWithController` take `team` to name it instead.
+- **Every team full.** A press that would make a player binds no slot: the controller stays Available, and the manager sends `'controller-refused'` (at most once a second per controller). `addPlayer` and `joinPlayerWithController` return `null`.
+- **With `maxPlayerControllerSlots`.** Both limits apply; whichever is reached first refuses. `maxPlayerControllerSlots` counts slots (a player with two controllers has two), the team limits count players. A manager made with only `slotIds` or `maxPlayerControllerSlots` gets 2 × 2: for four places or fewer that changes nothing. An app with more than four players sets the team limits (the lab's multi overlay: 1 × 16).
+- **A player with no slots keeps its place** (`removePlayerWhenLastPlayerControllerSlotUnbound: false`) and still counts. When the last slot takes the player (the lobby default, or the slot time after its controller became Unavailable), it leaves its team; the team event comes before `'player-controller-slot-unbound'`.
+- **Changing the teams while players exist** is `mgr.configureTeams({ maxTeams, maxPlayersPerTeam })` (Tandemonium: 1 × 2 in its menus, 2 × 2 for Versus). Growing always works: every player keeps its team and order, and new teams appear empty. Shrinking works only when every player still fits; otherwise nothing changes, the result is `{ configured: false, reason: 'players-do-not-fit', playersThatDoNotFit }` and the manager sends `'teams-configuration-refused'`. The lab never moves or removes a player to make a configuration fit: the game does (`movePlayerToTeam`, `removePlayer`) and calls again. Setting `maxTeams` or `maxPlayersPerTeam` is the same call; a refused set leaves the value as it was and logs a warning.
+- **The older API is never refused by teams.** `claimUnitForSlot`, `claimPadForSlot`, `claimHidDeviceForSlot`, `claimFirstAvailable` and `bindPlayerControllerSlot(slot, …)` with a pre-made `Slot` bind as before. The player they make joins a team when one has room; otherwise its `team` is `null`.
+- **Roster rows** of a slot carry `teamNumber` and `orderInTeam` (null on rows with no slot).
+
+| Name | What it does |
+|---|---|
+| `mgr.teams` | The teams, in order. Each has `id` (`'T1'`…), `number`, `players` (in order, a copy) and `full`. |
+| `mgr.maxTeams`, `mgr.maxPlayersPerTeam` | Settings (options of the same name): how many teams, how many players each holds. Defaults 2 and 2. |
+| `player.team` | The player's team, or `null`. |
+| `mgr.teamForNewPlayer()` | The team the default rule picks, or `null`. |
+| `mgr.addPlayer({ team })`, `mgr.joinPlayerWithController(controller, { team })` | Name the team. `null` when it is full. |
+| `mgr.movePlayerToTeam(player, team, { order })` | Moves a player; `false` when the other team is full. |
+| `mgr.configureTeams({ maxTeams, maxPlayersPerTeam })` | Changes the teams at runtime. Returns `{ configured, reason, playersThatDoNotFit }`; refused, changing nothing, when players would not fit. |
+| `'player-added-to-team'`, `'player-removed-from-team'`, `'controller-refused'`, `'teams-configured'`, `'teams-configuration-refused'` | Team events, heard with `mgr.on`. |
+
+### Changed in 0.12.0
+
+- New: teams (above), `Team` in the barrel and `./manager`.
+- `addPlayer` returns `null` when the team it would join is full (default: a fifth player). It returned `null` only for a taken id.
+- A press that would make a player is refused when every team is full, with `'controller-refused'`. With the defaults that is a fifth player; an app that makes more players by press sets the team limits.
 
 ### The older API
 
