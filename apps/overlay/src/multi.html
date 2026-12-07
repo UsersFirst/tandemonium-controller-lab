@@ -60,29 +60,29 @@
     min-height: 260px;
     transition: border-color 0.25s, box-shadow 0.25s, opacity 0.25s;
   }
-  .slot.claimed.p1 {
+  .slot.bound.p1 {
     border-color: rgba(80,150,255,0.45);
     box-shadow: 0 0 30px rgba(40,110,220,0.18) inset;
   }
-  .slot.claimed.p2 {
+  .slot.bound.p2 {
     border-color: rgba(255,90,90,0.45);
     box-shadow: 0 0 30px rgba(220,60,60,0.18) inset;
   }
-  .slot.claimed.p3 {
+  .slot.bound.p3 {
     border-color: rgba(90,220,120,0.45);
     box-shadow: 0 0 30px rgba(40,190,90,0.18) inset;
   }
-  .slot.claimed.p4 {
+  .slot.bound.p4 {
     border-color: rgba(200,120,255,0.45);
     box-shadow: 0 0 30px rgba(160,80,240,0.18) inset;
   }
-  .slot.empty { opacity: 0.75; }
+  .slot.unbound { opacity: 0.75; }
 
   /* Title-color accents mirror the border/lightbar per player */
-  .slot.claimed.p1 .slot-title { color: var(--uf-color-info); }
-  .slot.claimed.p2 .slot-title { color: #ff7a7a; }
-  .slot.claimed.p3 .slot-title { color: #7ae09a; }
-  .slot.claimed.p4 .slot-title { color: #c79dff; }
+  .slot.bound.p1 .slot-title { color: var(--uf-color-info); }
+  .slot.bound.p2 .slot-title { color: #ff7a7a; }
+  .slot.bound.p3 .slot-title { color: #7ae09a; }
+  .slot.bound.p4 .slot-title { color: #c79dff; }
 
   .slot-header {
     display: flex;
@@ -124,7 +124,7 @@
     width: 100% !important;
     height: 100% !important;
   }
-  .slot.empty .slot-canvas-wrap canvas { filter: grayscale(1) brightness(0.45); opacity: 0.55; }
+  .slot.unbound .slot-canvas-wrap canvas { filter: grayscale(1) brightness(0.45); opacity: 0.55; }
 
   .slot-footer {
     padding: 10px 18px 16px 18px;
@@ -142,7 +142,7 @@
     letter-spacing: 0.4px;
     color: #aab3c5;
   }
-  .slot.claimed .slot-prompt { color: #e4ebf7; }
+  .slot.bound .slot-prompt { color: #e4ebf7; }
   .slot-hint {
     font-size: 10px;
     color: var(--uf-color-fg-muted);
@@ -159,8 +159,8 @@
     50%      { opacity: 1.0; }
   }
 
-  /* Release ring: sits in the center of the slot, radial sweep via conic-gradient */
-  .release-ring {
+  /* Leave ring (the hold-to-unbind gesture): sits in the center of the slot, radial sweep via conic-gradient */
+  .leave-ring {
     position: absolute;
     top: 50%; left: 50%;
     width: 96px; height: 96px;
@@ -173,8 +173,8 @@
     opacity: 0;
     transition: opacity 0.15s;
   }
-  .release-ring.visible { opacity: 1; }
-  .release-label {
+  .leave-ring.visible { opacity: 1; }
+  .leave-label {
     position: absolute;
     top: 50%; left: 50%;
     transform: translate(-50%, -50%);
@@ -186,7 +186,7 @@
     opacity: 0;
     transition: opacity 0.15s;
   }
-  .release-ring.visible + .release-label { opacity: 1; }
+  .leave-ring.visible + .leave-label { opacity: 1; }
 
   .slot-actions {
     display: flex;
@@ -304,15 +304,15 @@
 </div>
 
 <template id="slot-template">
-  <div class="slot empty">
+  <div class="slot unbound">
     <div class="slot-header">
       <div class="slot-title"></div>
       <div class="slot-sub" data-role="sub"></div>
     </div>
     <div class="slot-canvas-wrap">
       <canvas data-role="canvas"></canvas>
-      <div class="release-ring" data-role="ring"></div>
-      <div class="release-label">Release</div>
+      <div class="leave-ring" data-role="ring"></div>
+      <div class="leave-label">Leave</div>
     </div>
     <div class="slot-footer">
       <div>

@@ -191,7 +191,7 @@ function deviceIdFor(device) {
 // device id / gamepad index — so the list can show ACTIVE vs idle AVAILABLE.
 const _everActive = new Set();
 
-// Per-unit serial/MAC inventory from the Electron main process (the renderer's
+// Per-controller serial/MAC inventory from the Electron main process (the renderer's
 // WebHID handle carries no serial). Populated as devices are paired/hotplugged;
 // a boot scan (select-hid-device with the full deviceList) fills it for
 // already-present devices. Matched to rows by vid:pid.
@@ -226,16 +226,16 @@ function armFirstGestureSerialScan() {
 // Match a handle to its main-process serial. Electron's main HIDDevice exposes
 // no `collections` (so a descriptor fingerprint is impossible there) — but the
 // renderer DOES know each handle's connection type. Unique vid:pid → 1:1. Two
-// identical-vid:pid units (a BT clone + a USB DS4) → disambiguate by transport:
-// a Bluetooth unit carries a MAC serial, a USB DS4 carries none.
+// identical-vid:pid controllers (a BT clone + a USB DS4) → disambiguate by transport:
+// a Bluetooth controller carries a MAC serial, a USB DS4 carries none.
 function serialForDevice(vp, connType) {
-  const units = vp ? _hidInventory.filter((u) => u.vendorId === vp.vendorId && u.productId === vp.productId) : [];
-  if (!units.length) return '';
-  if (units.length === 1) return units[0].serialNumber || '(no serial)';
-  const withSerial = units.filter((u) => u.serialNumber);
+  const found = vp ? _hidInventory.filter((u) => u.vendorId === vp.vendorId && u.productId === vp.productId) : [];
+  if (!found.length) return '';
+  if (found.length === 1) return found[0].serialNumber || '(no serial)';
+  const withSerial = found.filter((u) => u.serialNumber);
   if (connType === 'bluetooth' && withSerial.length === 1) return withSerial[0].serialNumber;
-  if (connType === 'usb' && units.some((u) => !u.serialNumber)) return '(USB — no serial)';
-  return units.map((u) => u.serialNumber || 'no serial').join(' / ');
+  if (connType === 'usb' && found.some((u) => !u.serialNumber)) return '(USB — no serial)';
+  return found.map((u) => u.serialNumber || 'no serial').join(' / ');
 }
 
 // App-layer calibration still owns variance-check + retry UX — on success
@@ -781,7 +781,7 @@ function detectInitialController() {
 /**
  * Check for a gamepad that was connected before event listeners were set up.
  * Triggers the full switchController flow including gyro auto-connect.
- * @returns {boolean} true if a gamepad was found and claimed
+ * @returns {boolean} true if a gamepad was found and taken
  */
 function checkForExistingGamepad() {
   const gamepads = navigator.getGamepads();
@@ -935,7 +935,7 @@ function onGamepadDisconnected(index) {
 
 // ── Last-used controller default (issue #104) ─────────────────────────────
 // Persist the last SELECTED pad's identity so the next launch can auto-select
-// it. Baseline identity is vid:pid (the browser can't see a per-unit serial —
+// it. Baseline identity is vid:pid (the browser can't see a per-controller serial —
 // an Electron serial refinement is a follow-up). On launch the remembered pad
 // gets a grace window to enumerate (BT/wireless are slow) before we fall back
 // to opening the AVAILABLE list.
@@ -952,9 +952,9 @@ function rememberLastUsed(device, connType) {
   if (!device) return;
   const vp = { vendorId: device.vendorId, productId: device.productId };
   const s = serialForDevice(vp, connType);
-  // Keep a serial only when it's unit-specific (a real MAC/serial) — drop the
+  // Keep a serial only when it's specific to one controller (a real MAC/serial) — drop the
   // '(no serial)' / '(USB — no serial)' / 'a / b' placeholders that don't pin one
-  // unit. Transport (conn) is ALWAYS kept: it distinguishes two same-model pads on
+  // controller. Transport (conn) is ALWAYS kept: it distinguishes two same-model pads on
   // different buses (BT clone vs USB DS4) even before any serial scan has run.
   const serial = (s && !s.startsWith('(') && !s.includes(' / ')) ? s : null;
   _lastUsed = { v: device.vendorId, p: device.productId, name: device.productName || '', conn: connType || null, serial };
@@ -1002,7 +1002,7 @@ function tryAdoptLastUsed(now) {
     const vpMatches = [...listManager._hidPool.values()].filter(
       (e) => e.hidActiveSince > 0 && e.device.vendorId === _lastUsed.v && e.device.productId === _lastUsed.p);
     if (!vpMatches.length) return;            // remembered pad not up yet — keep waiting
-    // Pick the exact UNIT among same-model pads: prefer a serial match (needs the
+    // Pick the exact CONTROLLER among same-model pads: prefer a serial match (needs the
     // main-process inventory, populated after a list/pair gesture), else the same
     // transport (distinguishes a BT clone from a USB DS4 on the same vid:pid),
     // else any same-model receiving pad.
@@ -1215,9 +1215,9 @@ async function finishGyroConnect(device) {
   // STATE reports — designate the same-vid:pid interface that IS receiving them.
   // Only reroute a SILENT handle, though: the 2026 Puck is a multi-receiver and
   // each paired body streams on its own interface, so a streaming handle is
-  // already its own unit. Rerouting a live handle to rx[0] would make selecting
+  // already its own controller. Rerouting a live handle to rx[0] would make selecting
   // the second controller silently snap back to the first (see the multi-Steam
-  // per-unit rollup below).
+  // per-controller rollup below).
   if (entry.driver?.constructor?.needsSiblingFanout && !(entry.hidActiveSince > 0)) {
     const rx = pool().filter((e) => forVp(e) && e.hidActiveSince > 0);
     if (rx.length) entry = rx[0];
@@ -1396,7 +1396,7 @@ function overlayControllerRows() {
     const d = entry.device;
     if (d === hidDevice) continue;   // the SELECTED device is now pooled too — shown as its own row above
     if (!isPresentableEntry(entry)) continue;   // hide idle Puck siblings (shared core filter)
-    const gk = 'dev:' + deviceIdFor(d);   // per-interface row (per-unit for the multi-receiver Puck)
+    const gk = 'dev:' + deviceIdFor(d);   // per-interface row (per-controller for the multi-receiver Puck)
     const a = _padActive(entry.synthetic);
     const g = groups.get(gk);
     if (g) { g.active = g.active || a; } else groups.set(gk, { device: d, entry, active: a });
