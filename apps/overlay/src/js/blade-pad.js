@@ -19,7 +19,7 @@
 // prompt only opens from a tap, and that tap is the Motion button.
 
 import {
-  COLORS, cssColor, RELAY_SEATS, SEND_MS, encodeFrame, encodeControl, parsePadLink, socketUrl, isSecret,
+  COLORS, cssColor, PHONE_CONTROLLER_NUMBERS, SEND_MS, encodeFrame, encodeControl, parsePadLink, socketUrl, phoneControllerRole, isSecret,
 } from './blade-net.js';
 import { phoneQuat, motionAim, pointerAim } from './blade-motion.js';
 
@@ -35,7 +35,7 @@ const link = parsePadLink(location.href);
 const store = link ? `blade.pad.${link.code}` : '';
 const S = {
   ws: null,
-  relaySeat: 0,         // the relay's seat number for this phone's connection
+  phoneControllerNumber: 0,         // the relay's phone controller number for this phone's connection
   hostHere: false,
   // This phone controller's place in the game:
   //   'available'  connected, not a player
@@ -69,17 +69,19 @@ function setStatus(text, kind = '') {
 function loadKey() {
   try {
     const v = JSON.parse(sessionStorage.getItem(store) || 'null');
-    if (v && RELAY_SEATS.includes(v.seat) && isSecret(v.key)) return v;   // `seat`: the relay's seat number
+    // Stored as { seat, key }: `seat` is this phone controller's number on the relay. The name is
+    // the one first stored; a tab that was open before a deploy still has it (lab #188).
+    if (v && PHONE_CONTROLLER_NUMBERS.includes(v.seat) && isSecret(v.key)) return { n: v.seat, key: v.key };
   } catch { /* none */ }
   return null;
 }
 
-/** The attempts in order: our own relay seat and key first, then the QR on each relay seat. */
+/** The attempts in order: our own phone controller number and key first, then the QR on each phone controller number. */
 function attempts() {
   const list = [];
   const own = loadKey();
-  if (own) list.push({ seat: own.seat, key: own.key });
-  if (link.secret) for (const seat of RELAY_SEATS) list.push({ seat, key: link.secret });
+  if (own) list.push(own);
+  if (link.secret) for (const n of PHONE_CONTROLLER_NUMBERS) list.push({ n, key: link.secret });
   return list;
 }
 
@@ -95,7 +97,7 @@ function connect() {
 function tryNext(list, i) {
   if (S.stopped) return;
   if (i >= list.length) {
-    // Every relay seat refused: four phones are connected, or the game made a new QR. Try again later.
+    // Every phone controller number refused: four phones are connected, or the game made a new QR. Try again later.
     setStatus('Not connected', 'bad');
     ui.msg.textContent = 'The game did not let this phone connect. Four phones may be connected already, or its QR changed: scan it again.';
     S.retry++;
@@ -103,15 +105,15 @@ function tryNext(list, i) {
     setTimeout(connect, Math.min(15000, 1000 * 2 ** Math.min(S.retry, 4)));
     return;
   }
-  const { seat, key } = list[i];
-  const ws = new WebSocket(socketUrl(link.code, `pad-${seat}`, key));
+  const { n, key } = list[i];
+  const ws = new WebSocket(socketUrl(link.code, phoneControllerRole(n), key));
   ws.binaryType = 'arraybuffer';
   let opened = false;
   let ping = 0;
   ws.onopen = () => {
     opened = true;
     S.ws = ws;
-    S.relaySeat = seat;
+    S.phoneControllerNumber = n;
     S.retry = 0;
     ui.msg.textContent = '';
     render();
@@ -145,7 +147,7 @@ function onMessage(data) {
     // From the game:
     case 'key':
       // We came in with the QR, so the game sees a phone controller it doesn't know.
-      if (isSecret(m.k)) try { sessionStorage.setItem(store, JSON.stringify({ seat: S.relaySeat, key: m.k })); } catch { /* private mode */ }
+      if (isSecret(m.k)) try { sessionStorage.setItem(store, JSON.stringify({ seat: S.phoneControllerNumber, key: m.k })); } catch { /* private mode */ }
       S.slot = 'available';
       S.player = 0;
       break;
