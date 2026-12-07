@@ -18,7 +18,7 @@ A phone is a Controller in `@usersfirst/controller-core`, and is modelled like a
 | The host side | Tandemonium `js/remote/phone-pad-host.js`; lab `apps/overlay/src/js/blade-net.js` (`PhoneHost`) | Two separate copies. Each holds the room, opens places to the QR and tracks which phones are there. |
 | A phone shaped like a controller | Tandemonium `js/remote/phone-entry.js` (`PhoneEntry`, `PhonePool`) | A standard-mapping synthetic gamepad built from the phone's held buttons, `identity.kind: 'phone'`, written to mirror core's `HidEntry`. |
 | Energy Blade | lab `apps/overlay` | Its own frame (`0x61`: yaw, pitch, lit, colour) on the same relay. Scanning the QR creates a player at once. |
-| The rooms packages | lab `packages/rooms`, `packages/rooms-relay` | A room of two players (`captain`, `stoker`) who send each other opaque bytes. No host, no phones. |
+| The rooms packages | lab `packages/rooms`, `packages/rooms-relay` | A room of two players, first and second (wire role strings `first` and `second` since rooms-relay 0.3), who send each other opaque bytes. No host, no phones. |
 
 So the phone already behaves like a controller in one game, and the relay already carries a second game's frames unread. What is missing is one home for it, and the controller states.
 

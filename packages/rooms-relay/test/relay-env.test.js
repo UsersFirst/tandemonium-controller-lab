@@ -22,17 +22,17 @@ test('room codes: the default is 4 to 16 of A-Z, 0-9 and "-"; a game narrows it 
 test('the Worker refuses a code outside the pattern before it reaches a room', async () => {
   const log = [];
   const env = { ROOM: rooms(log), ROOM_CODE_PATTERN: '^TNDM-[A-Z0-9]{4}$' };
-  assert.equal((await relay.fetch(req('https://relay/?room=ABCD&role=captain'), env)).status, 400);
-  assert.equal((await relay.fetch(req('https://relay/turn-credentials?room=ABCD&role=captain'), env)).status, 403);
+  assert.equal((await relay.fetch(req('https://relay/?room=ABCD&role=first'), env)).status, 400);
+  assert.equal((await relay.fetch(req('https://relay/turn-credentials?room=ABCD&role=first'), env)).status, 403);
   assert.deepEqual(log, []);
-  assert.equal((await relay.fetch(req('https://relay/?room=TNDM-AB2C&role=captain'), env)).status, 200);
+  assert.equal((await relay.fetch(req('https://relay/?room=TNDM-AB2C&role=first'), env)).status, 200);
   assert.deepEqual(log, ['TNDM-AB2C']);
 });
 
 test('ROOM_BINDING names the Durable Object binding (default ROOM)', async () => {
   const a = [], b = [];
-  await relay.fetch(req('https://relay/?room=ABCD&role=captain'), { ROOM: rooms(a) });
-  await relay.fetch(req('https://relay/?room=ABCD&role=captain'), { ROOM_BINDING: 'TANDEM_ROOM', TANDEM_ROOM: rooms(b), ROOM: null });
+  await relay.fetch(req('https://relay/?room=ABCD&role=first'), { ROOM: rooms(a) });
+  await relay.fetch(req('https://relay/?room=ABCD&role=first'), { ROOM_BINDING: 'TANDEM_ROOM', TANDEM_ROOM: rooms(b), ROOM: null });
   assert.deepEqual([a, b], [['ABCD'], ['ABCD']]);
 });
 

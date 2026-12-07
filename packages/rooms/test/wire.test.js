@@ -1,17 +1,18 @@
-// lab #176 step 5 · the move to Player / Controller words must not change anything the client
-// sends. One fixed session against a fake WebSocket and a fake fetch: the relay address it
-// dials, every frame it sends, and the TURN request it makes are compared with what
-// @usersfirst/rooms 0.2.2 sent for the same calls (recorded from 0.2.2 before the rename).
+// Wire version 2 (@usersfirst/rooms 0.4.0) pinned. One fixed session against a fake
+// WebSocket and a fake fetch: the relay address it dials, every frame it sends, and the TURN
+// request it makes, compared with what 0.4.0 sends. The role strings became 'first' /
+// 'second' (wire-roles.js) in this version; the 0.2.2 recording of wire version 1 is gone.
+// Any difference is a wire change: it needs a new wire version and a relay deployed with it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomTransport, P2PRoomTransport } from '../src/index.js';
 
 const EXPECTED = {
   dialled: [
-    'wss://relay.test/room?room=TNDM-AAAA&role=stoker&device=dev%2012345678&token=tok%2F1&name=Pete%20G',
+    'wss://relay.test/room?room=TNDM-AAAA&role=second&device=dev%2012345678&token=tok%2F1&name=Pete%20G',
   ],
   sent: [[4, 0], [4, 1], [9, 9, 9], [4, 2]],
-  turn: ['https://relay.test/turn-credentials?room=TNDM-AAAA&role=stoker&key=k9'],
+  turn: ['https://relay.test/turn-credentials?room=TNDM-AAAA&role=second&key=k9'],
   read: { pairProof: 'p.r.f', p2pKey: 'k9', partnerGuestKey: 'h_' + 'a'.repeat(22), partnerName: 'Sam' },
 };
 
@@ -33,9 +34,9 @@ async function play(Layer) {
     t._relayToken = 'tok/1';
     t._displayName = 'Pete G';
     t._attemptP2PUpgrade = () => {};
-    t.enterRoom('TNDM-AAAA', 'stoker');
+    t.enterRoom('TNDM-AAAA', 'second');
     t._relayWs.onopen();
-    t._relayWs.onmessage({ data: JSON.stringify({ type: 'partner-ready', role: 'captain', name: 'Sam', pair: 'p.r.f', p2p: 'k9', partnerGuest: 'h_' + 'a'.repeat(22) }) });
+    t._relayWs.onmessage({ data: JSON.stringify({ type: 'partner-ready', role: 'first', name: 'Sam', pair: 'p.r.f', p2p: 'k9', partnerGuest: 'h_' + 'a'.repeat(22) }) });
     intervals.find((i) => i.ms === 1000).fn();                       // the 1 s heartbeat
     t._relayWs.onmessage({ data: new Uint8Array([4, 0]).buffer });   // the partner's heartbeat: answer it
     t._send(new Uint8Array([9, 9, 9]));                              // a game frame goes out as it is
@@ -48,12 +49,12 @@ async function play(Layer) {
   } finally { Object.assign(globalThis, real); }
 }
 
-test('the relay client dials the same address and sends the same frames as 0.2.2', async () => {
+test('wire version 2: the relay client dials role=second and sends the pinned frames', async () => {
   const got = await play(RoomTransport);
   assert.deepEqual(got, { ...EXPECTED, turn: [] });
 });
 
-test('…and with the P2P layer on top, plus the same TURN request', async () => {
+test('…and with the P2P layer on top, plus the pinned TURN request', async () => {
   const got = await play(P2PRoomTransport);
   assert.deepEqual(got, EXPECTED);
 });

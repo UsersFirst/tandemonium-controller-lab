@@ -30,18 +30,18 @@ test('no options: a transport still constructs, with media off and heartbeat typ
 
 test('deviceId: sent to the relay as &device=, URL-encoded; absent or throwing means no parameter', () => {
   let t = transport({ deviceId: () => 'dev 1&x' });
-  t.enterRoom('ABCD', 'captain');
-  assert.match(sockets[0].url, /^wss:\/\/relay\.test\/room\?room=ABCD&role=captain&device=dev%201%26x$/);
+  t.enterRoom('ABCD', 'first');
+  assert.match(sockets[0].url, /^wss:\/\/relay\.test\/room\?room=ABCD&role=first&device=dev%201%26x$/);
   t.destroy();
 
   t = transport();
-  t.enterRoom('ABCD', 'stoker');
-  assert.equal(sockets[1].url, 'wss://relay.test/room?room=ABCD&role=stoker');
+  t.enterRoom('ABCD', 'second');
+  assert.equal(sockets[1].url, 'wss://relay.test/room?room=ABCD&role=second');
   t.destroy();
 
   t = transport({ deviceId: () => { throw new Error('storage blocked'); } });
-  t.enterRoom('ABCD', 'stoker');
-  assert.equal(sockets[2].url, 'wss://relay.test/room?room=ABCD&role=stoker');
+  t.enterRoom('ABCD', 'second');
+  assert.equal(sockets[2].url, 'wss://relay.test/room?room=ABCD&role=second');
   t.destroy();
 });
 
@@ -99,11 +99,11 @@ test('turnCredentialsUrl: without it the P2P upgrade uses the default STUN serve
     t.destroy();
 
     const t2 = new RoomTransport({ turnCredentialsUrl: 'https://relay.test/turn', deviceId: () => 'd1' });
-    t2.roomCode = 'ABCD'; t2.role = 'captain'; t2.p2pKey = 'room-key';
+    t2.roomCode = 'ABCD'; t2.role = 'first'; t2.p2pKey = 'room-key';
     let asked = null;
     globalThis.fetch = async (u) => { asked = u; return { json: async () => ({ iceServers: { urls: ['turn:t.test'], username: 'u', credential: 'c' } }) }; };
     const s2 = await t2._fetchIceServers();
-    assert.equal(asked, 'https://relay.test/turn?room=ABCD&role=captain&key=room-key', 'the proof is the room key, not the device id');
+    assert.equal(asked, 'https://relay.test/turn?room=ABCD&role=first&key=room-key', 'the proof is the room key, not the device id');
     assert.ok(s2.some((s) => JSON.stringify(s).includes('turn:t.test')));
     t2.destroy();
   } finally { globalThis.fetch = realFetch; }
@@ -117,7 +117,7 @@ test('onKeepalive: the 5-minute tick pings the relay with the heartbeat byte and
   try {
     const seen = [];
     const t = transport({ heartbeatType: 0x21, onKeepalive: (code) => { seen.push(code); throw new Error('a hook error is not ours'); } });
-    t.enterRoom('ABCD', 'captain');
+    t.enterRoom('ABCD', 'first');
     sockets[0].open();
     t._startRelayKeepalive();
     const tick = ticks.filter((x) => x.ms === 5 * 60 * 1000).pop();

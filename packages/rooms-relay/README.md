@@ -6,7 +6,7 @@ Lifted from Tandemonium's `worker/relay.js` (lab #137) with its behaviour unchan
 
 ## What it does
 
-- **Players.** A room has two players, one in each role (`captain`, `stoker`). A role's place in the room belongs to the first connection that enters in it: an account (a valid relay token) or, for a guest, the device it dialled from. While that player is connected, and for 10 minutes after it leaves, only that account or device may enter in that role again. Anyone else is told the room is full.
+- **Players.** A room has two players, first and second, one in each role (`first`, `second` on the wire: `src/wire-roles.js`, see *Wire version 2*). A role's place in the room belongs to the first connection that enters in it: an account (a valid relay token) or, for a guest, the device it dialled from. While that player is connected, and for 10 minutes after it leaves, only that account or device may enter in that role again. Anyone else is told the room is full.
 - **Frames.** Binary frames from one player go to the other, unread.
 - **Control messages** (JSON) to the client: `waiting` (with what the room remembers), `partner-ready` (with the partner's name, a pair proof and the room's P2P key), `disconnect`.
 - **Pair proof** (`room-proof.js`): with both players here the room signs who rode, for a game's score posts.
@@ -52,18 +52,28 @@ export default {
 | `ANALYTICS` | optional Analytics Engine dataset |
 | `RELAY_IP_LIMITER` | optional rate-limit binding, per IP |
 
+## Wire version 2 (0.3)
+
+The two role strings changed from wire version 1's to `first` and `second`: the room's first player (order 0, opens the room) and second player (order 1, dials it), the lab's words for a player's order (`docs/CONTROLLERS-AND-PLAYERS.md`). They are the constants in `src/wire-roles.js`, the one place they are written.
+
+- **Why these strings:** they are the lab's own words for order 0 and 1, lower case like the other wire words (`waiting`, `partner-ready`), name no game, and say which side dials (`second`). Every place a role travels or is stored uses them: the `role` query parameter (relay and TURN), the socket tags, the stored record's keys (`seats` and `meta.seen`), the PeerJS peer ids, `partner-ready`'s `role`, a relay token's `role`, and the pair proof's two fields.
+- **Not compatible with wire version 1** (rooms-relay ≤ 0.2, rooms ≤ 0.3). The relay, every client, and anything that issues relay tokens or reads pair proofs must deploy together; we are in playtest, so every player gets the new game at that deploy.
+- **Stored rooms:** a room's record lives at most 30 minutes after its last use. An entry stored under a wire-version-1 role is not read (`roomPlayersFromStorage()` and the room record keep only the two wire roles and `p2p`) and is dropped at the next write. At worst a player who was in a room before the deploy is not held for 10 minutes and its name is not shown in "waiting".
+- **Proofs and tokens:** a pair proof signed before the deploy names the old fields, so `partnerFromProof` returns null for it (a ride posted across the deploy has no partner). A relay token signed with an old role is refused as a mismatch; the client asks for a new one, as on any token refusal.
+- `orderOfWireRole(role)` / `wireRoleOfOrder(order)` map a role to its order and back.
+
 ## Words, and what 0.2 deprecates (lab #176)
 
 The relay uses the vocabulary of `docs/CONTROLLERS-AND-PLAYERS.md`. It knows **players** and the **role** each has in the room. It knows nothing about controllers. What 0.1 called a "seat" is a player's place in the room, in one role; its record is a `RoomPlayer`. "Pair" in "pair proof" means the two players who rode together, and stays.
 
-**Nothing on the wire or in storage changed in 0.2.** A 0.1 client talks to a 0.2 relay and a 0.2 relay reads the rooms a 0.1 relay stored. The retired words that are stored are kept there and mapped at the edge:
+**Nothing on the wire or in storage changed in 0.2** (0.3 then changed the role strings: *Wire version 2*). A 0.1 client talks to a 0.2 relay and a 0.2 relay reads the rooms a 0.1 relay stored. The retired words that are stored are kept there and mapped at the edge:
 
 | Stored (kept) | In JS from 0.2 | Mapped in |
 |---|---|---|
 | Durable Object storage key `seats` | `roomPlayers` | `Room._readRoomPlayers()`, `Room._writeRoomPlayers()` |
 | field `releasedAt` on each role's record | `leftAt` on a `RoomPlayer` | `roomPlayersFromStorage()` (storage → JS), `roomPlayersToStorage()` (JS → storage) |
 
-Unchanged, because none of them is a retired word: the query parameters (`room`, `role`, `device`, `token`, `name`, `key`), the path `/turn-credentials`, the message types (`waiting`, `partner-ready`, `disconnect`, `relay`, `room-full`) and their fields, the close codes and reasons (4009 `room-full`, 1000 `replaced`), the socket tags (`captain`, `stoker`), the storage key `meta`, and the pair proof's fields.
+Unchanged, because none of them is a retired word: the query parameters (`room`, `role`, `device`, `token`, `name`, `key`), the path `/turn-credentials`, the message types (`waiting`, `partner-ready`, `disconnect`, `relay`, `room-full`) and their fields, the close codes and reasons (4009 `room-full`, 1000 `replaced`), the storage key `meta`, and the pair proof's other fields.
 
 Older names, still exported and marked `@deprecated`. They are removed with the next major version:
 
@@ -76,10 +86,10 @@ The package's entry points (`.`, `./relay`, `./room-proof`) and the `Room` class
 
 ## Still to do (lab #137)
 
-- More than two players in a room, and role names other than `captain` and `stoker`.
+- More than two players in a room, and wire role strings other than the two in `src/wire-roles.js`.
 - Phone controllers in a room (lab #140, `docs/PHONE-CONTROLLER-PLAN.md`).
 - SandHands and the Discord Activities deploying this instead of their own relays.
 
 ## Tests
 
-`node --test` in this folder (no install): who may enter a room, room memory, close notices, each `env` setting, the older names beside the new ones, and `relay-wire-unchanged.test.js`, which plays one fixed room and compares every message, close code and stored record with what 0.1.2 produced (`test/fixtures/wire-0.1.2.json`).
+`node --test` in this folder (no install): who may enter a room, room memory, close notices, each `env` setting, the older names beside the new ones, and `relay-wire.test.js`, which plays one fixed room and pins wire version 2: every message, close code, socket tag and stored record against `test/fixtures/wire-0.3.0.json` (recorded once from 0.3.0; never re-record it to make a test pass), the role strings, and that an entry under another role is not read.

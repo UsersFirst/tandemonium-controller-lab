@@ -23,7 +23,7 @@ afterEach(() => { if (realWindow === undefined) delete globalThis.window; else g
 const ready = JSON.stringify({ type: 'partner-ready', p2p: 'k1' });
 function inRoom(t) {
   t._fallbackUrl = 'wss://relay.test/room';
-  t.enterRoom('ABCD', 'captain');
+  t.enterRoom('ABCD', 'first');
   sockets.at(-1).open();
   sockets.at(-1).onmessage({ data: ready });
   return t;
@@ -51,7 +51,7 @@ test('with P2P: both players ready starts the upgrade with the keyed peer id', a
   const t = inRoom(new P2PRoomTransport());
   await tick(); await tick();
   assert.equal(peers.length, 1);
-  assert.equal(peers[0].id, 'ABCD-k1-captain');
+  assert.equal(peers[0].id, 'ABCD-k1-first');
   assert.equal(t.transport, 'relay', 'still on the relay until the direct connection opens');
   t.destroy();
   assert.equal(peers[0].destroyed, true);

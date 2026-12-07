@@ -1,14 +1,18 @@
-// lab #176 step 5 · the rename to Player / Controller words must not change anything that
-// travels or is stored. This file plays one fixed room (fixed clock, fixed random bytes) and
-// compares every raw string the relay sends, every close code and reason, and the Durable
-// Object's stored record, with what rooms-relay 0.1.2 produced for the same calls. The
-// expected values (test/fixtures/wire-0.1.2.json) were recorded from 0.1.2 before the rename; do not regenerate them
-// from newer code.
+// Wire version 2 (rooms-relay 0.3.0) pinned. This file plays one fixed room (fixed clock,
+// fixed random bytes) and compares every raw string the relay sends, every close code and
+// reason, the socket tags, and the Durable Object's stored record, with
+// test/fixtures/wire-0.3.0.json. That file was recorded once from 0.3.0 (PRINT_WIRE=1) when
+// the role strings became 'first' / 'second' (wire-roles.js); it replaces the wire-0.1.2
+// recording of wire version 1. Any difference is a wire change: never re-record it to make
+// this test pass. A new wire version gets a new fixture, deliberately, and every client and
+// the relay deploy together.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../src/relay.js';
 import { signToken } from '../src/room-proof.js';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { roomPlayersFromStorage } from '../src/relay.js';
+import { WIRE_ROLES } from '../src/wire-roles.js';
 
 const SECRET = 'relay-secret';
 const NOW = 1_800_000_000_000;
@@ -52,21 +56,21 @@ async function play() {
     };
     const leave = async (ws) => { ws.readyState = 3; socks.splice(socks.indexOf(ws), 1); await r.webSocketClose(ws); };
 
-    const cap = (await dial('captain', { device: 'device-captain', name: 'Pete' })).sock;
+    const cap = (await dial('first', { device: 'device-first', name: 'Pete' })).sock;
     now += 1000;
-    const token = await signToken({ sub: 42, lid: 3, room: 'TNDM-ABCD', role: 'stoker' }, SECRET, 300);
-    const sto = (await dial('stoker', { device: 'device-stoker', name: 'Sam', token })).sock;
+    const token = await signToken({ sub: 42, lid: 3, room: 'TNDM-ABCD', role: 'second' }, SECRET, 300);
+    const sto = (await dial('second', { device: 'device-second', name: 'Sam', token })).sock;
     now += 1000;
     await r.webSocketMessage(sto, new Uint8Array([3, 1, 2]).buffer);
     await r.webSocketMessage(sto, '{"type":"relay","data":[9,8],"extra":1}');
-    const stranger = await dial('captain', { device: 'device-stranger' });
+    const stranger = await dial('first', { device: 'device-stranger' });
     now += 1000;
-    const redial = (await dial('captain', { device: 'device-captain' })).sock;   // replaces its own socket
+    const redial = (await dial('first', { device: 'device-first' })).sock;   // replaces its own socket
     now += 1000;
     await leave(sto);
     const afterLeave = structuredClone(Object.fromEntries(data));
     now += 60_000;
-    const held = await dial('stoker', { device: 'device-new-friend' });
+    const held = await dial('second', { device: 'device-new-friend' });
     const bad = await dial('spectator');
     return {
       log: log.map((e) => e.map((v) => (v instanceof ArrayBuffer ? Array.from(new Uint8Array(v)) : v))),
@@ -79,10 +83,31 @@ async function play() {
   }
 }
 
-/** Recorded from rooms-relay 0.1.2 (commit 1d797ee) with PRINT_WIRE=1, before any rename. */
-const EXPECTED = JSON.parse(readFileSync(new URL('./fixtures/wire-0.1.2.json', import.meta.url), 'utf8'));
+const FIXTURE = new URL('./fixtures/wire-0.3.0.json', import.meta.url);
+if (process.env.PRINT_WIRE) writeFileSync(FIXTURE, JSON.stringify(await play(), null, 1) + '\n');
+/** Recorded from rooms-relay 0.3.0 with PRINT_WIRE=1 (wire version 2). */
+const EXPECTED = JSON.parse(readFileSync(FIXTURE, 'utf8'));
 
-test('the wire and the stored record are byte for byte what rooms-relay 0.1.2 produced', async () => {
+test('wire version 2: the wire and the stored record are byte for byte the 0.3.0 recording', async () => {
   const got = await play();
   assert.deepEqual(got, EXPECTED);
+});
+
+test('wire version 2: the role strings are exactly "first" and "second" everywhere they travel or are stored', async () => {
+  assert.deepEqual([...WIRE_ROLES], ['first', 'second']);
+  const got = await play();
+  assert.deepEqual([...new Set(got.tags.map((t) => t[0]))].sort(), ['first', 'second']);
+  const roles = got.log.filter((e) => e[1] === 'send' && typeof e[2] === 'string' && e[2].includes('partner-ready')).map((e) => JSON.parse(e[2]).role);
+  assert.deepEqual([...new Set(roles)].sort(), ['first', 'second']);
+  for (const e of got.log) if (typeof e[2] === 'string' && e[2].includes('"pair"')) {
+    const proof = JSON.parse(Buffer.from(JSON.parse(e[2]).pair.split('.')[1], 'base64url').toString('utf8'));
+    assert.deepEqual(Object.keys(proof).filter((k) => !['typ', 'room', 'iat', 'exp'].includes(k)).sort(), ['first', 'second'], 'the pair proof names the two wire roles');
+  }
+  assert.deepEqual(Object.keys(got.stored.seats).sort(), ['first', 'p2p', 'second']);
+  assert.deepEqual(Object.keys(got.stored.meta.seen).sort(), ['first', 'second']);
+});
+
+test('wire version 2: a stored entry under any other role (wire version 1) is not read', () => {
+  const stored = { first: { device: 'd1', releasedAt: null }, p2p: 'k', legacyRole: { device: 'd2', releasedAt: null } };
+  assert.deepEqual(Object.keys(roomPlayersFromStorage(stored)).sort(), ['first', 'p2p']);
 });
