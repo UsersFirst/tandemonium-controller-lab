@@ -3,7 +3,7 @@
 // ============================================================
 //
 // poolDevice awaits driver init. At boot the host's autoPoolApprovedHid and
-// its connectHidForSlot('P1', { prompt: false }) can both reach the same
+// its connectHidDevice({ prompt: false }) can both reach the same
 // already-granted device inside that await. Before the fix each pooled it, so
 // one physical controller had two HidEntries and could seat as P1 and P2
 // (tandemonium #472, smoke:webhid).
@@ -20,26 +20,26 @@ async function withSlowConnect(m, fn) {
     connects++;
     await new Promise((r) => setTimeout(r, 30));
     const entry = { device, destroy() {} };
-    m._hidPool.set(device, entry);
+    m._hidEntriesWithoutSlot.set(device, entry);
     return entry;
   };
   await fn(() => connects);
 }
 
 test('two concurrent poolDevice calls for one device connect once and return the same entry', async () => {
-  const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
+  const m = new ControllerManager({ maxPlayerControllerSlots: 2 });
   const device = { vendorId: 0x054c, productId: 0x0ce6, productName: 'DualSense Wireless Controller', collections: [], opened: true, addEventListener() {}, removeEventListener() {} };
   await withSlowConnect(m, async (connects) => {
     const [a, b] = await Promise.all([m.poolDevice(device), m.poolDevice(device)]);
     assert.ok(a, 'pooled');
     assert.equal(a, b, 'both callers get the same entry');
     assert.equal(connects(), 1, 'the driver connected once');
-    assert.equal(m._hidPool.size, 1, 'one pool entry');
+    assert.equal(m._hidEntriesWithoutSlot.size, 1, 'one pool entry');
   });
 });
 
-test('connectHidForSlot racing autoPoolApprovedHid pools the device once', async () => {
-  const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
+test('connectHidDevice racing autoPoolApprovedHid pools the device once', async () => {
+  const m = new ControllerManager({ maxPlayerControllerSlots: 2 });
   const device = { vendorId: 0x054c, productId: 0x0ce6, productName: 'DualSense Wireless Controller', collections: [], opened: true, addEventListener() {}, removeEventListener() {} };
   const orig = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   Object.defineProperty(globalThis, 'navigator', {
@@ -48,10 +48,10 @@ test('connectHidForSlot racing autoPoolApprovedHid pools the device once', async
   });
   try {
     await withSlowConnect(m, async (connects) => {
-      await Promise.all([m.autoPoolApprovedHid(), m.connectHidForSlot('P1', { prompt: false })]);
+      await Promise.all([m.autoPoolApprovedHid(), m.connectHidDevice({ prompt: false })]);
       assert.equal(connects(), 1, 'one driver connect for one controller');
-      const held = [...m._hidPool.values()].filter((e) => e.device === device).length
-        + m.slots.filter((s) => s.hidDevice === device).length;
+      const held = [...m._hidEntriesWithoutSlot.values()].filter((e) => e.device === device).length
+        + m.playerControllerSlots.filter((s) => s.hidDevice === device).length;
       assert.equal(held, 1, 'the controller is held once (pool or slot), never twice');
     });
   } finally {

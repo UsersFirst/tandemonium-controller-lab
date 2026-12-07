@@ -3,7 +3,7 @@
 // ============================================================
 //
 // After a player leaves on purpose (the PS/Home hold, B in a lobby) the button
-// is often still down, so for reclaimCooldownMs a press from that controller
+// is often still down, so for rebindCooldownMs a press from that controller
 // binds no new slot. That is the cooldown's only job. When the game or the
 // slot-kept timer unbinds a slot whose controller went Unavailable, nothing is
 // holding a button, and the controller's first press back must bind a slot at
@@ -19,7 +19,7 @@ async function withRig(opts, fn) {
   try { await fn(rig); } finally { rig.dispose(); }
 }
 const TWO = { hid: [hidDevice.dualsenseUsb('ds-a'), hidDevice.dualsenseUsb('ds-b')] };
-const slotOf = (rig, key) => rig.mgr.playerControllerSlotOf(rig.mgr.unitForDevice(rig.hid.device(key)));
+const slotOf = (rig, key) => rig.mgr.playerControllerSlotOf(rig.mgr.controllerForHidDevice(rig.hid.device(key)));
 
 for (const reason of ['unavailable', 'duplicate', 'game']) {
   test(`unbound with reason '${reason}': the WebHID controller's next press binds a slot at once`, async () => {
@@ -31,7 +31,7 @@ for (const reason of ['unavailable', 'duplicate', 'game']) {
       rig.mgr.unbindPlayerControllerSlot(slot, { reason, now: t0 });
       rig.tick(100);
       rig.tapHid('ds-a', FACE_A.ds5Usb, 70).tick(50);
-      assert.ok(rig.now - t0 < rig.mgr.opts.reclaimCooldownMs, '(the press is inside reclaimCooldownMs)');
+      assert.ok(rig.now - t0 < rig.mgr.opts.rebindCooldownMs, '(the press is inside rebindCooldownMs)');
       assert.ok(slotOf(rig, 'ds-a'), 'bound again with no wait');
     });
   });
@@ -41,7 +41,7 @@ test("the game's default unbind of a Gamepad API pad: its next press binds a slo
   await withRig({}, (rig) => {
     const x = rig.pads.plug('switchpro');
     rig.tick(50);
-    rig.tapPad(x, 'A', 60).tick(rig.mgr.opts.twinClaimHoldMs + 50);
+    rig.tapPad(x, 'A', 60).tick(rig.mgr.opts.twinBindHoldMs + 50);
     const [slot] = rig.mgr.playerControllerSlots;
     rig.mgr.unbindPlayerControllerSlot(slot, { now: rig.now });
     rig.tick(50);
@@ -58,7 +58,7 @@ for (const reason of ['gesture', 'left']) {
       rig.tick(100);
       rig.tapHid('ds-a', FACE_A.ds5Usb, 70).tick(50);
       assert.equal(slotOf(rig, 'ds-a'), null, 'a press inside the cooldown binds nothing');
-      rig.tick(rig.mgr.opts.reclaimCooldownMs);
+      rig.tick(rig.mgr.opts.rebindCooldownMs);
       rig.tapHid('ds-a', FACE_A.ds5Usb, 70).tick(50);
       assert.ok(slotOf(rig, 'ds-a'), 'after the cooldown it binds');
     });
@@ -72,7 +72,7 @@ test('cooldown: true asks for the cooldown whatever the reason; cooldown: false 
     rig.tick(100);
     rig.tapHid('ds-a', FACE_A.ds5Usb, 70).tick(50);
     assert.equal(slotOf(rig, 'ds-a'), null, 'cooldown: true holds it off');
-    rig.tick(rig.mgr.opts.reclaimCooldownMs);
+    rig.tick(rig.mgr.opts.rebindCooldownMs);
     rig.tapHid('ds-a', FACE_A.ds5Usb, 70).tick(50);
     const slot = slotOf(rig, 'ds-a');
     assert.ok(slot);
@@ -95,12 +95,12 @@ test("one controller's cooldown never stops another controller's press binding t
   });
 });
 
-test('releaseSlotToPool (the older lobby leave) keeps its cooldown', async () => {
+test('unbindPlayerControllerSlot (the older lobby leave) keeps its cooldown', async () => {
   await withRig(TWO, (rig) => {
     rig.tapHid('ds-a', FACE_A.ds5Usb, 70).tick(100);
-    assert.equal(rig.mgr.releaseSlotToPool('P1', rig.now), true);
+    assert.equal(rig.unbind('P1'), true);
     rig.tick(100);
     rig.tapHid('ds-a', FACE_A.ds5Usb, 70).tick(50);
-    assert.equal(slotOf(rig, 'ds-a'), null, 'held off for reclaimCooldownMs');
+    assert.equal(slotOf(rig, 'ds-a'), null, 'held off for rebindCooldownMs');
   });
 });

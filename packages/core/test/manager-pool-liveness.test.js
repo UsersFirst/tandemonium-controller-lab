@@ -25,36 +25,36 @@ function fakeEntry(device, { pooledAt = 0, lastRawReportAt = 0 } = {}) {
 }
 
 test('evicts a pooled handle that never streams past the probation window', () => {
-  const m = new ControllerManager({ slotIds: ['P1'] });
+  const m = new ControllerManager({ maxPlayerControllerSlots: 1 });
   const d = dev(0x0ce6, 'DualSense Wireless Controller');
-  m._hidPool.set(d, fakeEntry(d, { pooledAt: 1000, lastRawReportAt: 0 }));
+  m._hidEntriesWithoutSlot.set(d, fakeEntry(d, { pooledAt: 1000, lastRawReportAt: 0 }));
   m.ingestFrame([], 1000 + m.opts.poolProbationMs + 100);
-  assert.equal(m._hidPool.has(d), false, 'silent phantom evicted');
+  assert.equal(m._hidEntriesWithoutSlot.has(d), false, 'silent phantom evicted');
 });
 
 test('keeps a pooled handle that has streamed a report', () => {
-  const m = new ControllerManager({ slotIds: ['P1'] });
+  const m = new ControllerManager({ maxPlayerControllerSlots: 1 });
   const d = dev(0x0ce6, 'DualSense Wireless Controller');
-  m._hidPool.set(d, fakeEntry(d, { pooledAt: 1000, lastRawReportAt: 1200 }));
+  m._hidEntriesWithoutSlot.set(d, fakeEntry(d, { pooledAt: 1000, lastRawReportAt: 1200 }));
   m.ingestFrame([], 1000 + m.opts.poolProbationMs + 100);
-  assert.equal(m._hidPool.has(d), true, 'present/streaming device kept');
+  assert.equal(m._hidEntriesWithoutSlot.has(d), true, 'present/streaming device kept');
 });
 
 test('keeps a freshly-pooled silent handle inside the grace window', () => {
-  const m = new ControllerManager({ slotIds: ['P1'] });
+  const m = new ControllerManager({ maxPlayerControllerSlots: 1 });
   const d = dev(0x09cc, 'Wireless Controller');
-  m._hidPool.set(d, fakeEntry(d, { pooledAt: 1000, lastRawReportAt: 0 }));
+  m._hidEntriesWithoutSlot.set(d, fakeEntry(d, { pooledAt: 1000, lastRawReportAt: 0 }));
   m.ingestFrame([], 1500);   // still inside probation
-  assert.equal(m._hidPool.has(d), true, 'not evicted before probation elapses');
+  assert.equal(m._hidEntriesWithoutSlot.has(d), true, 'not evicted before probation elapses');
 });
 
 test('test doubles without a numeric pooledAt are never swept', () => {
-  const m = new ControllerManager({ slotIds: ['P1'] });
+  const m = new ControllerManager({ maxPlayerControllerSlots: 1 });
   const d = dev(0x0ce6);
   const e = fakeEntry(d); delete e.pooledAt;   // legacy/minimal double
-  m._hidPool.set(d, e);
+  m._hidEntriesWithoutSlot.set(d, e);
   m.ingestFrame([], 999999);
-  assert.equal(m._hidPool.has(d), true, 'entries without pooledAt are left alone');
+  assert.equal(m._hidEntriesWithoutSlot.has(d), true, 'entries without pooledAt are left alone');
 });
 
 test('a fan-out (Steam Puck) interface is NOT evicted for silence — it waits for a body', () => {
@@ -64,11 +64,11 @@ test('a fan-out (Steam Puck) interface is NOT evicted for silence — it waits f
   // silence sweep. See [[multi-steam-controller]].
   class FanoutDriver {}
   FanoutDriver.needsSiblingFanout = true;
-  const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
+  const m = new ControllerManager({ maxPlayerControllerSlots: 2 });
   const puck = { vendorId: 0x28de, productId: 0x1304, productName: 'Steam Controller Puck' };
   const e = fakeEntry(puck, { pooledAt: 1000, lastRawReportAt: 0 }); // never streamed
   e.driver = new FanoutDriver();
-  m._hidPool.set(puck, e);
+  m._hidEntriesWithoutSlot.set(puck, e);
   m.ingestFrame([], 1000 + m.opts.poolProbationMs + 5000);   // well past probation
-  assert.equal(m._hidPool.has(puck), true, 'idle Puck interface kept, not swept as a phantom');
+  assert.equal(m._hidEntriesWithoutSlot.has(puck), true, 'idle Puck interface kept, not swept as a phantom');
 });

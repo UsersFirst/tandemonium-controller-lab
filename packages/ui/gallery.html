@@ -202,17 +202,6 @@
   </div>
 </section>
 
-<section id="uf-seat">
-  <h2>&lt;uf-seat&gt; · deprecated alias of &lt;uf-player-controller&gt; (same looks; <code>seat</code> = <code>position</code>)</h2>
-  <div class="states grid-150">
-    <div class="state"><uf-seat seat="First" state="open"></uf-seat><small>open · first</small></div>
-    <div class="state"><uf-seat seat="Second" tone="second" who="DualSense" dev="press A to ready" state="joined" badge="P2"></uf-seat><small>joined · second</small></div>
-    <div class="state"><uf-seat seat="First" tone="team-a" who="Steam Controller" dev="ready" state="ready" badge="P1"></uf-seat><small>ready · team-a</small></div>
-    <div class="state"><uf-seat seat="Second" tone="team-b" who="Xbox" dev="press A to ready" state="joined" badge="P4"></uf-seat><small>joined · team-b</small></div>
-    <div class="state"><uf-seat seat="Second" who="LOCKED" dev="solo" state="locked"></uf-seat><small>locked</small></div>
-  </div>
-</section>
-
 <section id="uf-chip">
   <h2>&lt;uf-chip&gt; · status tags</h2>
   <div class="states">
@@ -319,12 +308,12 @@
   // the older field for the same steps. The first strip and the list use the
   // kit's slot words; the second strip passes a game's own through `labels`.
   const rows = [
-    { key: 's:P1', name: 'Sony DualSense', shortName: 'DualSense', available: true, slotted: true, state: 'ready', player: 1, position: { team: 'a', role: 'first', label: 'P1', tone: 'team-a' }, glyphFamily: 'playstation', connection: 'bluetooth', active: true, detail: '054c:0ce6' },
-    { key: 's:P2', name: 'Steam Controller 2026 (via Puck)', shortName: 'Steam Controller', available: true, slotted: true, state: 'seated', player: 2, position: { team: 'b', role: 'first', label: 'P2', tone: 'team-b' }, glyphFamily: 'steam', connection: 'puck', active: false, detail: '28de:1304' },
-    { key: 's:P3', name: 'Nintendo Switch Pro', shortName: 'Switch Pro', available: false, slotted: true, state: 'joined', player: 3, position: null, glyphFamily: 'nintendo', connection: 'gamepad', active: false },
-    { key: 'g:3', name: 'GameSir Super Nova (DS4 mode)', shortName: 'Super Nova', available: true, slotted: false, state: 'connected', player: null, position: null, glyphFamily: 'playstation', connection: 'usb', active: false, detail: '054c:09cc' },
-    { key: 'g:4', name: 'Xbox Series X|S', shortName: 'Xbox Series', available: true, slotted: false, state: 'connected', player: null, position: null, glyphFamily: 'xbox', connection: 'gamepad', active: false },
-    { key: 'k', name: 'Keyboard', shortName: 'Keyboard', available: true, slotted: false, state: 'connected', player: null, position: null, glyphFamily: 'keyboard', connection: 'keyboard', active: false },
+    { key: 's:P1', name: 'Sony DualSense', shortName: 'DualSense', available: true, slotted: true, ready: true, player: 1, position: { team: 'a', role: 'first', label: 'P1', tone: 'team-a' }, glyphFamily: 'playstation', connection: 'bluetooth', active: true, detail: '054c:0ce6' },
+    { key: 's:P2', name: 'Steam Controller 2026 (via Puck)', shortName: 'Steam Controller', available: true, slotted: true, player: 2, position: { team: 'b', role: 'first', label: 'P2', tone: 'team-b' }, glyphFamily: 'steam', connection: 'puck', active: false, detail: '28de:1304' },
+    { key: 's:P3', name: 'Nintendo Switch Pro', shortName: 'Switch Pro', available: false, slotted: true, player: 3, position: null, glyphFamily: 'nintendo', connection: 'gamepad', active: false },
+    { key: 'g:3', name: 'GameSir Super Nova (DS4 mode)', shortName: 'Super Nova', available: true, slotted: false, player: null, position: null, glyphFamily: 'playstation', connection: 'usb', active: false, detail: '054c:09cc' },
+    { key: 'g:4', name: 'Xbox Series X|S', shortName: 'Xbox Series', available: true, slotted: false, player: null, position: null, glyphFamily: 'xbox', connection: 'gamepad', active: false },
+    { key: 'k', name: 'Keyboard', shortName: 'Keyboard', available: true, slotted: false, player: null, position: null, glyphFamily: 'keyboard', connection: 'keyboard', active: false },
   ];
   document.getElementById('demo-roster-strip').rows = rows;
   document.getElementById('demo-roster-full').rows = rows.map((r, i) => (i < 2 ? { ...r, position: { ...r.position, team: 'coop', label: i ? 'Second' : 'First', tone: i ? 'second' : 'first' } } : r));

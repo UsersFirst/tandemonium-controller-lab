@@ -1,9 +1,9 @@
 // ============================================================
-// ControllerManager — autoClaimSuspended
+// ControllerManager — bindPlayerControllerSlotOnPress off
 // ============================================================
 //
 // A seat-select screen wants to be the ONLY thing deciding who owns what.
-// Tandemonium's versus step has set `manager.autoClaimSuspended = true` since
+// Tandemonium's versus step has set `manager.bindPlayerControllerSlotOnPress = false` since
 // it was written, but the manager never read it: ingestFrame kept
 // activity-claiming pads into empty slots and binding pooled HID entries to
 // claimed slots by vid:pid. With two identical pads (two DualSenses, or two
@@ -17,6 +17,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { ControllerManager, makeSyntheticGamepad } from '../src/manager.js';
+import { slotIn, bindGamepadIn, bindHidIn } from './helpers.js';
 
 const DS_ID = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)';
 function makePad(index, id = DS_ID, { buttons = {} } = {}) {
@@ -38,52 +39,52 @@ function fakeEntry(device, { fresh = true } = {}) {
 // Two frames: the first records axis baselines, the second sees the press as fresh.
 function press(m, pads, t = 1000) { m.ingestFrame(pads, t); m.ingestFrame(pads, t + 16); }
 
-test('autoClaimSuspended: a press on an available Gamepad pad does NOT bind a slot; with it off, it does', () => {
-  const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
-  m.autoClaimSuspended = true;
+test('bindPlayerControllerSlotOnPress off: a press on an available Gamepad pad does NOT bind a slot; with it off, it does', () => {
+  const m = new ControllerManager({ maxPlayerControllerSlots: 2 });
+  m.bindPlayerControllerSlotOnPress = false;
   press(m, [makePad(0, DS_ID, { buttons: { 0: true } })]);
-  assert.equal(m.getSlot('P1').state, 'empty', 'no activity claim while suspended');
-  m.autoClaimSuspended = false;
+  assert.equal(slotIn(m, 'P1'), null, 'no activity claim while suspended');
+  m.bindPlayerControllerSlotOnPress = true;
   press(m, [makePad(0, DS_ID, { buttons: { 0: true } })], 2000);
-  assert.equal(m.getSlot('P1').state, 'claimed', 'activity claim resumes');
+  assert.ok(slotIn(m, 'P1'), 'activity claim resumes');
 });
 
-test('autoClaimSuspended: a pooled HID entry with fresh input neither binds an unbound slot nor attaches to a bound same-vid:pid slot', () => {
-  const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
+test('bindPlayerControllerSlotOnPress off: a pooled HID entry with fresh input neither binds an unbound slot nor attaches to a bound same-vid:pid slot', () => {
+  const m = new ControllerManager({ maxPlayerControllerSlots: 2 });
   // P1: a DualSense over the Gamepad API, explicitly seated (host).
-  assert.equal(m.claimPadForSlot('P1', makePad(0)), true);
-  assert.equal(m.getSlot('P1')._hidEntry, null);
+  assert.ok(bindGamepadIn(m, 'P1', makePad(0)));
+  assert.equal(slotIn(m, 'P1').hidDevice, null);
   // A SECOND DualSense arrives through WebHID (same vid:pid) and is pressed.
   const d2 = dev();
-  m._hidPool.set(d2, fakeEntry(d2));
-  m.autoClaimSuspended = true;
+  m._hidEntriesWithoutSlot.set(d2, fakeEntry(d2));
+  m.bindPlayerControllerSlotOnPress = false;
   press(m, [makePad(0)]);
-  assert.equal(m.getSlot('P1')._hidEntry, null, 'the second pad was NOT bound into the host slot');
-  assert.equal(m.getSlot('P2').state, 'empty', 'and was NOT auto-claimed into the empty seat');
-  assert.equal(m._hidPool.has(d2), true, 'it stays pooled — a candidate for the seat screen');
+  assert.equal(slotIn(m, 'P1').hidDevice, null, 'the second pad was NOT bound into the host slot');
+  assert.equal(slotIn(m, 'P2'), null, 'and was NOT auto-claimed into the empty seat');
+  assert.equal(m._hidEntriesWithoutSlot.has(d2), true, 'it stays pooled — a candidate for the seat screen');
 });
 
-test('autoClaimSuspended: explicit binds still work (the navigator screen is the one binding slots)', () => {
-  const m = new ControllerManager({ slotIds: ['P1', 'P2', 'P3'] });
-  m.autoClaimSuspended = true;
-  assert.equal(m.claimPadForSlot('P1', makePad(0)), true, 'explicit pad claim');
+test('bindPlayerControllerSlotOnPress off: explicit binds still work (the navigator screen is the one binding slots)', () => {
+  const m = new ControllerManager({ maxPlayerControllerSlots: 3 });
+  m.bindPlayerControllerSlotOnPress = false;
+  assert.ok(bindGamepadIn(m, 'P1', makePad(0)), 'explicit pad claim');
   const d2 = dev();
-  m._hidPool.set(d2, fakeEntry(d2));
-  const slot = m.claimHidDeviceForSlot('P2', d2);
+  m._hidEntriesWithoutSlot.set(d2, fakeEntry(d2));
+  const slot = bindHidIn(m, 'P2', d2);
   assert.ok(slot, 'explicit HID claim');
-  assert.equal(m.getSlot('P2').state, 'claimed');
-  assert.equal(m.getSlot('P2')._hidEntry?.device, d2, 'bound to the seat that claimed it');
+  assert.ok(slotIn(m, 'P2'));
+  assert.equal(slotIn(m, 'P2').hidDevice, d2, 'bound to the seat that claimed it');
   press(m, [makePad(0)], 3000);
-  assert.equal(m.getSlot('P1').gamepadIndex, 0, 'P1 keeps its pad across frames');
-  assert.equal(m.getSlot('P3').state, 'empty');
+  assert.equal(slotIn(m, 'P1').gamepadIndex, 0, 'P1 keeps its pad across frames');
+  assert.equal(slotIn(m, 'P3'), null);
 });
 
-test('autoClaimSuspended off (default): the vid:pid attach still happens — the behaviour the flag exists to stop', () => {
-  const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
-  assert.equal(m.claimPadForSlot('P1', makePad(0)), true);
+test('bindPlayerControllerSlotOnPress on (default): the vid:pid attach still happens — the behaviour the flag exists to stop', () => {
+  const m = new ControllerManager({ maxPlayerControllerSlots: 2 });
+  assert.ok(bindGamepadIn(m, 'P1', makePad(0)));
   const d2 = dev();
-  m._hidPool.set(d2, fakeEntry(d2));
+  m._hidEntriesWithoutSlot.set(d2, fakeEntry(d2));
   press(m, [makePad(0)]);
-  assert.equal(m.autoClaimSuspended, false);
-  assert.ok(m.getSlot('P1')._hidEntry, 'without the flag the same-vid:pid entry binds to P1 (documented, pre-existing)');
+  assert.equal(m.bindPlayerControllerSlotOnPress, true);
+  assert.ok(slotIn(m, 'P1').hidDevice, 'without the flag the same-vid:pid entry binds to P1 (documented, pre-existing)');
 });

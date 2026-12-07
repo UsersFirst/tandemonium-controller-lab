@@ -29,7 +29,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // ── WebHID pairing ──
   // Devices the renderer already holds (ControllerManager.heldHidDescriptors()).
-  // Call this immediately before a connectHidForSlot() that may prompt: the
+  // Call this immediately before a connectHidDevice() that may prompt: the
   // main-process picker feeds it to pickNewHidDevice() so the grant lands on a
   // controller we do NOT already have — which is what makes pairing a second
   // pad possible at all.

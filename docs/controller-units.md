@@ -2,7 +2,7 @@
 
 **Status:** shipped in `@usersfirst/controller-core` **0.7.0** (lab #141, hand-off from Tandemonium #607 / the #581 TV playtests).
 **Code:** `packages/core/src/units.js` (the unit record and platform helpers), `packages/core/src/manager.js` (`_reconcileUnits` and the bind, roster and presence paths).
-**Vocabulary:** players, controllers and PlayerControllerSlots, and the controller states games use, are in [CONTROLLERS-AND-PLAYERS.md](./CONTROLLERS-AND-PLAYERS.md). This document is about the layer under that model, as shipped in 0.7, and it keeps that layer's names in code font: a **unit** is a Controller (`ControllerUnit` in the code), and `unit.presence` is the record behind `controller.available` and `controller.unavailableBecause`:
+**Vocabulary:** players, controllers and PlayerControllerSlots, and the controller states games use, are in [CONTROLLERS-AND-PLAYERS.md](./CONTROLLERS-AND-PLAYERS.md). This document is about the layer under that model, as shipped in 0.7, and it keeps that layer's names in code font: a **unit** is a Controller (the class `Controller`; `ControllerUnit` until 0.14), and `unit.presence` was the record behind `controller.available` and `controller.unavailableBecause`:
 
 | `unit.presence` | In the model |
 |---|---|
@@ -11,7 +11,7 @@
 | `'silent'` | Unavailable, `stopped-reporting` |
 | `'gone'` | Unavailable, `disconnected` |
 
-"Slot" here is the manager's older `Slot` object (`mgr.slots`, `slot.state`), which the older API still uses. A PlayerControllerSlot (controller-core 0.11) exists only while a `Slot` is bound. The older names (`claimPadForSlot`, `releaseSilentSeats`, `slot.state === 'claimed'`, the `'released'` event) still work; that document's *Where the code is today* lists them.
+**The 0.7 names are gone since controller-core 0.14** (lab #176 step 8). The rules, platform facts and decisions on this page still hold, and the tests named below still run them; the API names it uses (`units()`, `unitFor…`, `claim…ForSlot`, `releaseSilentSeats`, `silentAfterMs`, `twinClaimHoldMs`, `autoClaimSuspended`, `unit.presence`, `slot.connected`, `slot.state`, `ingestFrame().why`, the `'presence'` and `'released'` events) are how 0.7 said it. Each one, with what to use now, is in the table *Older names, removed in step 8* of [CONTROLLERS-AND-PLAYERS.md](./CONTROLLERS-AND-PLAYERS.md). "Slot" here is the manager's pre-made place, which is private since 0.14; a PlayerControllerSlot exists only while a place is bound.
 **Tests:** `packages/core/test/units-acceptance.test.js` (the game's MC/IN cases), `units-bugs.test.js` (the #581 bug table), `units-api.test.js` (API and twin-rule edges), all on the fake-device rig in `packages/core/test/harness/`.
 
 ## 1. The problem

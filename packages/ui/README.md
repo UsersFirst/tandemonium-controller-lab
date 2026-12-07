@@ -10,7 +10,7 @@ Typed, build-free Web Components and design tokens shared by Tandemonium and the
 - `gallery.html` — every element in every state; captured by `npm run ui:screenboard -- --manifest ui-gallery`. Published at lab.housetandem.com/ui/gallery.html.
 - `test/browser.test.mjs` — the elements in headless Chrome (skips without puppeteer).
 
-## Elements (0.9)
+## Elements (0.10)
 
 | element | what it is |
 |---|---|
@@ -48,7 +48,7 @@ Typed, build-free Web Components and design tokens shared by Tandemonium and the
   ```
 
   Tandemonium passes Captain / Stoker as labels.
-- **Tones `first` / `second`** (and `--uf-color-first` / `--uf-color-second`) colour order 0 and 1 in a team. The older tone names and tokens from kit 0.8 and before still work with the same colours, deprecated, so a game built on them keeps its look.
+- **Tones `first` / `second`** (and `--uf-color-first` / `--uf-color-second`) colour order 0 and 1 in a team. The older tone names and tokens from kit 0.8 and before (`captain` / `stoker`) were removed in 0.10.
 - **`<uf-player-controller order="…">`**: the player's order in its lab team (0 first, `-1` when not said). `position` stays the game's word for it.
 - **`<uf-controller-roster>`** reads `teamNumber` and `orderInTeam` on a row (core 0.12 sends them on slot rows). The labels `places` and `teams` (lists of words) name them: the badge shows `places[orderInTeam]`, the list line `teams[teamNumber - 1] · places[orderInTeam]`. A row's own `position` still wins. With neither label set nothing changes. `positioned` and `takePosition` are unchanged: they are for a game that keeps positions of its own, picked after joining (Tandemonium's seats today).
 - **Past a lowered limit** (core's `team.withinTeamLimit` / `player.withinPlayerLimit` false): `<uf-team>` marks the player's element `data-beyond-limit` and shows `labels.beyondLimit` as its line when the game gives one (Tandemonium: 'watching'); the roster adds a `labels.beyondLimit` chip for a row with `withinLimits: false`. Nothing shows by default.
@@ -78,19 +78,23 @@ Typed, build-free Web Components and design tokens shared by Tandemonium and the
 - **The empty list** says "press a button on one, or connect it".
 - **`<uf-player-controller>`** is unchanged. Its `position` is the game's label, and its five `state` values are looks (open · candidate · joined · ready · locked), not states of a player. When a joined player's controller is Unavailable the app says so in `dev` or `hint`.
 
-### What changes for a page written for 0.6
+### Removed in 0.10.0 (lab #176 step 8)
 
-The roster's words, only once a page sends rows in the new shape (core 0.11's `controllerRoster()` rows carry `slotted`). Rows with only `state` keep 0.6's words and counting. A page that sends new rows and wants "seats taken", "seats full", "take a seat" and SEATED back sets `labels` as above (which also counts places by position, as 0.6 did). With those labels the list's chips read AVAILABLE, JOINED or SEATED (0.6: CONNECTED, JOINED, and JOINED + SEATED), plus READY. Everything else in this table still works:
+**Breaking: every older name is gone.** A page that still uses one shows an unknown tag or an unstyled row; nothing warns. Rows from controller-core 0.11 and later already have the new shape.
 
-| Deprecated (removed with the next major) | Use | Still works how |
-|---|---|---|
-| `<uf-seat>`, `UfSeat`, `@usersfirst/ui/elements/uf-seat` | `<uf-player-controller>`, `UfPlayerController`, `…/elements/uf-player-controller` | `UfSeat` is a thin subclass on the old tag: same attributes, properties and looks. |
-| `seat` attribute and property | `position` | Either name works on either tag. On `<uf-seat>` the reflected attribute is still `seat`. |
-| class names `uf-seat__role`, `__who`, `__dev`, `__badge`, `__check` | `uf-player-controller__position`, `__who`, `__dev`, `__badge`, `__check` | `<uf-seat>` prints both sets, so page CSS for `uf-seat …` still matches. `<uf-player-controller>` prints the new set only. |
-| keyframes `uf-seat-pop`, `uf-seat-bob` | `uf-player-controller-pop`, `-bob` | Both are defined. |
-| `uf-team.seats()` | `playerControllers()` | Same list (both tags). |
-| roster row `state` with no `slotted` | `slotted` (and `available`) | `connected` reads as no slot; the other three as slotted. |
-| roster row `seat` | `position` | Read when `position` is absent. |
+| Removed in 0.10 | Use |
+|---|---|
+| `<uf-seat>`, `UfSeat`, `@usersfirst/ui/elements/uf-seat` | `<uf-player-controller>`, `UfPlayerController`, `…/elements/uf-player-controller` |
+| `seat` attribute and property | `position` |
+| class names `uf-seat__role`, `__who`, `__dev`, `__badge`, `__check` | `uf-player-controller__position`, `__who`, `__dev`, `__badge`, `__check` |
+| keyframes `uf-seat-pop`, `uf-seat-bob` | `uf-player-controller-pop`, `-bob` |
+| `uf-team.seats()` | `playerControllers()` |
+| tones `captain` / `stoker`, tokens `--uf-color-captain` / `--uf-color-stoker` | `first` / `second`, `--uf-color-first` / `--uf-color-second` (the same colours) |
+| roster row `state` (`'connected'`, `'joined'`, `'seated'`, `'ready'`) | `slotted`, `available`, `position`, `ready` |
+| roster row `seat` | `position` |
+| the 0.6 words a roster gave rows with only `state` (CONNECTED, JOINED, SEATED, "seats taken") | set `roster.labels` |
+
+A page that wants "seats taken", "seats full", "take a seat" and SEATED sets `labels` as above.
 
 0.7 was the first step of the same move (the element `<uf-player-controller>`, `position`, `uf-team.playerControllers()`). Its roster row field `availability` followed an earlier draft of the model and is gone; it was never on `main`.
 

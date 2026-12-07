@@ -53,12 +53,6 @@
       "ops": []
     },
     {
-      "id": "uf-seat",
-      "title": "Gallery · <uf-seat>",
-      "clip": "#uf-seat",
-      "ops": []
-    },
-    {
       "id": "uf-chip",
       "title": "Gallery · <uf-chip>",
       "clip": "#uf-chip",

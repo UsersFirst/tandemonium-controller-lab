@@ -23,7 +23,7 @@ async function withRig(opts, fn) {
 }
 const recordMgr = (mgr) => { const log = []; mgr.on((type, data) => log.push([type, data])); return log; };
 const of = (log, type) => log.filter(([t]) => t === type).map(([, d]) => d);
-const pressA = (rig, pad) => rig.tapPad(pad, 'A', 60).tick(rig.mgr.opts.twinClaimHoldMs + 50);
+const pressA = (rig, pad) => rig.tapPad(pad, 'A', 60).tick(rig.mgr.opts.twinBindHoldMs + 50);
 /** Each team's players, by id. */
 const shape = (mgr) => mgr.teams.map((t) => t.players.map((p) => p.id));
 const MODELS = ['xbox', 'dualsense', 'switchpro', 'ds4', 'generic', 'ds4v1'];
@@ -113,14 +113,14 @@ test('addPlayer({ team }) and joinPlayerWithController(controller, { team }): th
     const x = rig.pads.plug('xbox');
     const y = rig.pads.plug('dualsense');
     rig.tick(50);
-    assert.equal(mgr.joinPlayerWithController(mgr.unitForPad(x), { team: t2 }), null, 'full team: no player, no slot');
+    assert.equal(mgr.joinPlayerWithController(mgr.controllerForGamepad(x), { team: t2 }), null, 'full team: no player, no slot');
     assert.deepEqual(mgr.playerControllerSlots, []);
-    const c = mgr.joinPlayerWithController(mgr.unitForPad(x), { team: t1, how: 'qr' });
+    const c = mgr.joinPlayerWithController(mgr.controllerForGamepad(x), { team: t1, how: 'qr' });
     assert.equal(c.team, t1);
     assert.equal(c.playerControllerSlots[0].how, 'qr');
-    const d = mgr.joinPlayerWithController(mgr.unitForPad(y));
+    const d = mgr.joinPlayerWithController(mgr.controllerForGamepad(y));
     assert.equal(d.team, t1, 'no team named: the default rule');
-    assert.equal(mgr.joinPlayerWithController(mgr.unitForPad(y)), null);
+    assert.equal(mgr.joinPlayerWithController(mgr.controllerForGamepad(y)), null);
   });
 });
 
@@ -186,11 +186,11 @@ test('removePlayerWhenLastPlayerControllerSlotUnbound false: the player keeps it
     const [a, b] = mgr.teams[0].players;
     mgr.unbindPlayerControllerSlot(a.playerControllerSlots[0], { now: rig.now });
     assert.deepEqual(mgr.teams[0].players, [a, b], 'a player with no slots keeps its order');
-    rig.tick(mgr.opts.reclaimCooldownMs + 100);
+    rig.tick(mgr.opts.rebindCooldownMs + 100);
     pressA(rig, z);
     assert.equal(mgr.playerControllerSlots.length, 1, 'the team is full of players: a press makes no third');
-    assert.equal(mgr.playerControllerSlotOf(mgr.unitForPad(z)), null, 'it stays Available');
-    assert.ok(mgr.bindPlayerControllerSlot(a, mgr.unitForPad(z)), 'the kept player binds another controller');
+    assert.equal(mgr.playerControllerSlotOf(mgr.controllerForGamepad(z)), null, 'it stays Available');
+    assert.ok(mgr.bindPlayerControllerSlot(a, mgr.controllerForGamepad(z)), 'the kept player binds another controller');
     mgr.removePlayer(a);
     assert.deepEqual(mgr.teams[0].players, [b]);
   });
@@ -216,7 +216,7 @@ test('a slot unbound after its controller was Unavailable too long: the player l
 
 test('every team full: a press binds no slot, the controller stays Available, and the game hears controller-refused', async () => {
   // The fake Gamepad API has four pads: three teams of one, and a fourth controller.
-  await withRig({ slots: ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'], manager: { maxTeams: 3, maxPlayersPerTeam: 1 } }, (rig) => {
+  await withRig({ slots: 6, manager: { maxTeams: 3, maxPlayersPerTeam: 1 } }, (rig) => {
     const mgr = rig.mgr;
     const pads = MODELS.slice(0, 4).map((m) => rig.pads.plug(m));
     rig.tick(50);
@@ -224,7 +224,7 @@ test('every team full: a press binds no slot, the controller stays Available, an
     assert.equal(mgr.players.length, 3);
     assert.deepEqual(mgr.teams.map((t) => t.players.length), [1, 1, 1]);
     const log = recordMgr(mgr);
-    const extra = mgr.unitForPad(pads[3]);
+    const extra = mgr.controllerForGamepad(pads[3]);
     pressA(rig, pads[3]);
     rig.tapPad(pads[3], 'A', 60).tick(100);
     assert.equal(mgr.playerControllerSlotOf(extra), null, 'no slot');
@@ -256,7 +256,7 @@ test('a WebHID press is refused the same way when every team is full', async () 
     const refused = of(log, 'controller-refused');
     assert.equal(refused.length, 1);
     assert.equal(refused[0].reason, 'no-team-has-room');
-    assert.equal(refused[0].controller, mgr.unitForDevice(rig.hid.device('body-1')));
+    assert.equal(refused[0].controller, mgr.controllerForHidDevice(rig.hid.device('body-1')));
   });
 });
 
@@ -268,17 +268,17 @@ test('the lab counts players, not slots: a player with two controllers takes one
     const [x, y, z] = MODELS.slice(0, 3).map((m) => rig.pads.plug(m));
     rig.tick(50);
     const ann = mgr.addPlayer();
-    mgr.bindPlayerControllerSlot(ann, mgr.unitForPad(x));
-    mgr.bindPlayerControllerSlot(ann, mgr.unitForPad(y));
+    mgr.bindPlayerControllerSlot(ann, mgr.controllerForGamepad(x));
+    mgr.bindPlayerControllerSlot(ann, mgr.controllerForGamepad(y));
     assert.equal(mgr.teams[0].full, false, 'one player, two slots');
-    assert.ok(mgr.joinPlayerWithController(mgr.unitForPad(z)));
+    assert.ok(mgr.joinPlayerWithController(mgr.controllerForGamepad(z)));
     assert.equal(mgr.teams[0].full, true);
   });
 });
 
 test('maxPlayerControllerSlots and the team limits both apply; the lower one wins', async () => {
   // Two slots, room for four players: the third press is refused by the slot limit (silently, as before).
-  await withRig({ slots: ['P1', 'P2'] }, (rig) => {
+  await withRig({ slots: 2 }, (rig) => {
     const mgr = rig.mgr;
     const log = recordMgr(mgr);
     const pads = MODELS.slice(0, 3).map((m) => rig.pads.plug(m));
@@ -288,7 +288,7 @@ test('maxPlayerControllerSlots and the team limits both apply; the lower one win
     assert.deepEqual(of(log, 'controller-refused'), [], 'the slot limit refuses as it always did');
   });
   // Six slots, room for 1 × 2 players: the third press is refused by the team limit.
-  await withRig({ slots: ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'], manager: { maxTeams: 1, maxPlayersPerTeam: 2 } }, (rig) => {
+  await withRig({ slots: 6, manager: { maxTeams: 1, maxPlayersPerTeam: 2 } }, (rig) => {
     const mgr = rig.mgr;
     const pads = MODELS.slice(0, 3).map((m) => rig.pads.plug(m));
     rig.tick(50);
@@ -336,7 +336,7 @@ test('runtime: limits govern joining, never removal: leaving Versus (2 × 2 → 
     assert.equal(mgr.addPlayer({ team: t2 }), null, 'not even by name');
     assert.equal(mgr.movePlayerToTeam(mgr.players[0], t2), false);
     pressA(rig, pads[3]);
-    assert.equal(mgr.playerControllerSlotOf(mgr.unitForPad(pads[3])), null);
+    assert.equal(mgr.playerControllerSlotOf(mgr.controllerForGamepad(pads[3])), null);
     assert.equal(of(log, 'controller-refused').length, 1);
 
     // Re-grow: team 2 is back within the limit with the same players in the same order.
@@ -393,25 +393,7 @@ test('runtime: a middle team past the limit that empties goes away; the others k
   void p1; void p3;
 });
 
-// ── The older API is never refused by teams ──
-
-test('older claim… calls bind as before; their player joins a team when one has room, else has none', async () => {
-  await withRig({ slots: ['P1', 'P2', 'P3'], manager: { maxTeams: 1, maxPlayersPerTeam: 1 } }, (rig) => {
-    const mgr = rig.mgr;
-    const [x, y] = MODELS.slice(0, 2).map((m) => rig.pads.plug(m));
-    rig.tick(50);
-    const snap = rig.pads.snapshot();
-    assert.equal(mgr.claimPadForSlot('P1', snap[x], snap), true);
-    assert.equal(mgr.claimPadForSlot('P2', snap[y], snap), true, 'not refused by teams');
-    const [a, b] = mgr.playerControllerSlots.map((s) => s.player);
-    assert.equal(a.team, mgr.teams[0]);
-    assert.equal(b.team, null, 'every team was full');
-    assert.deepEqual(mgr.players, [a, b]);
-    assert.equal(mgr.getSlot('P2').state, 'claimed');
-  });
-});
-
-test('a manager made only with slotIds (Tandemonium: four places) binds four presses, as before', async () => {
+test('a manager with four places (Tandemonium) and the default teams binds four presses', async () => {
   await withRig({}, (rig) => {
     const mgr = rig.mgr;
     const pads = MODELS.slice(0, 4).map((m) => rig.pads.plug(m));

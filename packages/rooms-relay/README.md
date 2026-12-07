@@ -80,12 +80,14 @@ The relay uses the vocabulary of `docs/CONTROLLERS-AND-PLAYERS.md`. It knows **p
 
 Unchanged, because none of them is a retired word: the query parameters (`room`, `role`, `device`, `token`, `name`, `key`), the path `/turn-credentials`, the message types (`waiting`, `partner-ready`, `disconnect`, `relay`, `room-full`) and their fields, the close codes and reasons (4009 `room-full`, 1000 `replaced`), the storage key `meta`, and the pair proof's other fields.
 
-Older names, still exported and marked `@deprecated`. They are removed with the next major version:
+Older names, removed in 0.4.0 (lab #176 step 8):
 
-| Older name | Use |
+| Removed | Use |
 |---|---|
-| `seatDecision(seat, open, who, now)` | `decideRoomPlayerEntry(roomPlayer, connected, who, now)`. The older one takes the record in its stored shape (`releasedAt`); the new one takes a `RoomPlayer` (`leftAt`). Same answers: `'owner'`, `'free'`, `'full'`. |
+| `seatDecision(seat, open, who, now)` | `decideRoomPlayerEntry(roomPlayer, connected, who, now)`. It takes a `RoomPlayer` (`leftAt`), not the stored record (`releasedAt`); `roomPlayersFromStorage()` maps one to the other. Same answers: `'owner'`, `'free'`, `'full'`. |
 | `SEAT_HOLD_MS` (`./room-proof`) | `ROOM_PLAYER_HOLD_MS`, the same value |
+
+0.4.0 changes nothing else: the wire (version 2), the stored records and the Worker's behaviour are those of 0.3.1.
 
 The package's entry points (`.`, `./relay`, `./room-proof`) and the `Room` class are as before.
 
@@ -97,4 +99,4 @@ The package's entry points (`.`, `./relay`, `./room-proof`) and the `Room` class
 
 ## Tests
 
-`node --test` in this folder (no install): who may enter a room, room memory, close notices, each `env` setting, the older names beside the new ones, and `relay-wire.test.js`, which plays one fixed room and pins wire version 2: every message, close code, socket tag and stored record against `test/fixtures/wire-0.3.0.json` (recorded once from 0.3.0; never re-record it to make a test pass; the one value 0.3.1 corrects is named in the test), the role strings, and that an entry under another role is not read.
+`node --test` in this folder (no install): who may enter a room, room memory, close notices, each `env` setting, that the older names are gone, and `relay-wire.test.js`, which plays one fixed room and pins wire version 2: every message, close code, socket tag and stored record against `test/fixtures/wire-0.3.0.json` (recorded once from 0.3.0; never re-record it to make a test pass; the one value 0.3.1 corrects is named in the test), the role strings, and that an entry under another role is not read.
