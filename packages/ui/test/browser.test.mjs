@@ -342,6 +342,38 @@ test('uf-seat (deprecated alias): still registered, same class body, same attrib
   assert.equal(r.created, 'Made/true');
 });
 
+test('uf-controller-roster: strip badges use the app label; full means seats full; dots patch without re-render', skip, async () => {
+  const r = await ev(async () => {
+    const el = document.createElement('uf-controller-roster'); el.capacity = 1; document.body.appendChild(el);
+    const rows = [
+      { key: 'a', shortName: 'DualSense', state: 'seated', player: 1, seat: { team: 'red', role: 'player', label: 'Driver', tone: 'team-b' }, glyphFamily: 'playstation', active: false },
+      { key: 'b', shortName: 'Xbox', state: 'connected', glyphFamily: 'xbox', active: false },
+    ];
+    el.rows = rows; await new Promise((r) => setTimeout(r, 0));
+    const out = { chips: el.querySelectorAll('.ucr-chip').length, badge: el.querySelector('.ucr-badge')?.textContent, tone: el.querySelector('.ucr-chip')?.dataset.tone,
+      full: el.full, spare: el.querySelectorAll('.ucr-chip')[1].textContent.includes('seats full'), head: el.querySelector('.ucr-head span')?.textContent };
+    const chip = el.querySelector('.ucr-chip');
+    el.rows = rows.map((x) => (x.key === 'b' ? { ...x, active: true } : x)); await new Promise((r) => setTimeout(r, 0));
+    out.sameNode = el.querySelector('.ucr-chip') === chip;
+    out.dotOn = el.querySelector('.ucr-dot[data-key="b"]').classList.contains('on');
+    el.variant = 'list'; el.selectable = true; await new Promise((r) => setTimeout(r, 0));
+    let picked = null; el.addEventListener('uf-controller-roster:select', (e) => { picked = e.detail.key; });
+    el.querySelector('.ucr-row[data-key="b"]').click();
+    out.picked = picked; out.focusables = el.focusables().length;
+    el.remove(); return out;
+  });
+  assert.equal(r.chips, 2);
+  assert.equal(r.badge, 'Driver', 'the badge prints the label the app supplies');
+  assert.equal(r.tone, 'team-b');
+  assert.equal(r.full, true);
+  assert.equal(r.spare, true);
+  assert.equal(r.head, '1 of 1 seats taken');
+  assert.equal(r.sameNode, true, 'an active-only change does not re-render');
+  assert.equal(r.dotOn, true);
+  assert.equal(r.picked, 'b');
+  assert.equal(r.focusables, 2);
+});
+
 test('uf-controller-roster (older row shape: state + seat, with a game\'s labels): strip badges use the app label; full means seats full; dots patch without re-render', skip, async () => {
   const r = await ev(async () => {
     const el = document.createElement('uf-controller-roster'); el.capacity = 1; document.body.appendChild(el);
@@ -376,7 +408,7 @@ test('uf-controller-roster (older row shape: state + seat, with a game\'s labels
   assert.equal(r.focusables, 2);
 });
 
-test('uf-controller-roster: rows say available and slotted; the default words are slot words; older state rows read the same', skip, async () => {
+test('uf-controller-roster: rows say available and slotted; the default words are slot words; older-shape rows keep the 0.6 words', skip, async () => {
   const r = await ev(async () => {
     const raf = () => new Promise((r) => setTimeout(r, 0));
     const el = document.createElement('uf-controller-roster'); el.variant = 'list'; el.capacity = 3; document.body.appendChild(el);
@@ -400,6 +432,7 @@ test('uf-controller-roster: rows say available and slotted; the default words ar
     ];
     el.rows = older; await raf();
     out.older = chips();
+    out.olderHead = el.querySelector('.ucr-head span')?.textContent; out.olderTaken = el.taken; out.olderLabels = el.labels.slots;
     // both on a row (what controller-core 0.11 sends): the same again
     el.rows = older.map((x, i) => ({ ...x, available: true, slotted: i < 3 })); await raf();
     out.both = chips();
@@ -414,8 +447,9 @@ test('uf-controller-roster: rows say available and slotted; the default words ar
     el.remove(); return out;
   });
   assert.deepEqual(r.fresh, ['SLOTTED:warn READY:accent', 'SLOTTED:warn', 'SLOTTED:warn', 'AVAILABLE:info']);
-  assert.deepEqual(r.older, r.fresh, 'state connected reads as no slot; joined / seated / ready as slotted');
-  assert.deepEqual(r.both, r.fresh);
+  assert.deepEqual(r.older, ['JOINED:warn READY:accent', 'JOINED:warn SEATED:neutral', 'JOINED:warn', 'CONNECTED:info'], 'older-shape rows with no labels: the 0.6 chips');
+  assert.deepEqual([r.olderHead, r.olderTaken, r.olderLabels], ['2 of 3 seats taken', 2, 'seats'], 'and the 0.6 counting: seated and ready rows');
+  assert.deepEqual(r.both, r.fresh, 'a row with a boolean slotted is the new shape: slot words');
   assert.equal(r.changed, 'SLOTTED:warn');
   assert.equal(r.taken, 3, 'every slotted row takes a slot, with a position or not');
   assert.equal(r.full, true);

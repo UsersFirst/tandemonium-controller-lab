@@ -40,7 +40,7 @@ Typed, build-free Web Components and design tokens shared by Tandemonium and the
 0.8 brings the kit to the model of [`docs/CONTROLLERS-AND-PLAYERS.md`](../../docs/CONTROLLERS-AND-PLAYERS.md) (lab #176): a controller is Available or Unavailable, a PlayerControllerSlot exists from bind to unbind, a player has no state, and a position belongs to the game.
 
 - **`<uf-controller-roster>` reads two row fields:** `available` (the controller's) and `slotted` (a slot exists for it). They are what controller-core 0.11's `controllerRoster()` sends. Rows in the older shape (`state: 'connected' | 'joined' | 'seated' | 'ready'`) are read as before: `connected` has no slot, the other three are slotted.
-- **Its default words are slot words:** "2 of 4 slots taken", "slots full", SLOTTED, AVAILABLE. Every slotted row takes a place.
+- **Its default words follow the rows' shape.** Rows in the new shape (a boolean `slotted`, as core 0.11 sends) get slot words: "2 of 4 slots taken", "slots full", SLOTTED, AVAILABLE, and every slotted row takes a place. Rows in the older shape only (`state` and no `slotted`) get exactly 0.6's words and counting: "1 of 2 seats taken" (seated and ready rows), "seats full", "joined · ✕ take a seat", and the list chips CONNECTED, JOINED, JOINED + SEATED, JOINED + READY. A page that hasn't moved sees no change. Setting `labels` replaces both defaults; `labels = null` goes back to them.
 - **A game passes its own words through `labels`:**
 
   ```js
@@ -63,7 +63,7 @@ Typed, build-free Web Components and design tokens shared by Tandemonium and the
 
 ### What changes for a page written for 0.6
 
-The roster's words. A page that wants "seats taken", "seats full", "take a seat" and SEATED back sets `labels` as above (which also counts places by position, as 0.6 did). With those labels the list's chips read AVAILABLE, JOINED or SEATED (0.6: CONNECTED, JOINED, and JOINED + SEATED), plus READY. Everything else in this table still works:
+The roster's words, only once a page sends rows in the new shape (core 0.11's `controllerRoster()` rows carry `slotted`). Rows with only `state` keep 0.6's words and counting. A page that sends new rows and wants "seats taken", "seats full", "take a seat" and SEATED back sets `labels` as above (which also counts places by position, as 0.6 did). With those labels the list's chips read AVAILABLE, JOINED or SEATED (0.6: CONNECTED, JOINED, and JOINED + SEATED), plus READY. Everything else in this table still works:
 
 | Deprecated (removed with the next major) | Use | Still works how |
 |---|---|---|
