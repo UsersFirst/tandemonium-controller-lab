@@ -3,12 +3,18 @@
 // ============================================================
 //
 // A controller-driven "player select" built on the controller-core
-// ControllerManager (docs/CONTROLLERS-AND-PLAYERS.md). The manager binds and
-// unbinds PlayerControllerSlots; this screen follows it:
-//   - press any button   → the manager binds a slot → the player has joined
-//   - hold PS/Home 2s    → the manager unbinds the slot → the player has left
+// ControllerManager (docs/CONTROLLERS-AND-PLAYERS.md). The manager makes
+// players and binds and unbinds their PlayerControllerSlots; this screen
+// follows its events:
+//   - press any button   → 'player-controller-slot-bound'   → the player has joined
+//   - hold PS/Home 2s    → 'player-controller-slot-unbound' → the player has left
+//   - the controller becomes Unavailable → the slot is kept for 30 s
+//     (UNAVAILABLE_SLOT_KEPT_MS, shared with the other lab apps) and its
+//     position says "Reconnecting…"; back in time, the same player plays on with
+//     no press; if not, the slot is unbound → the player has left
 // A joined player then takes one of this game's positions (Tandemonium's
 // Captain / Stoker, and a team in versus) with A, and steps out of it with B.
+// Positions are this app's own: the manager stores none.
 // On top of that we add mode selection, the positions per mode, a join→ready
 // gate, and per-controller lightbar + rumble feedback (DualSense today).
 //
@@ -17,21 +23,28 @@
 // into the game (sync-controller-core).
 // ============================================================
 
-import { ControllerManager, ControllerRegistry, MAX_CONTROLLERS, playerSlotIds } from '@usersfirst/controller-core';
-// The UI kit (uf-flow / uf-step / uf-button / uf-seat / uf-chip). Importing
-// registers the elements; lobby.html links tokens.css. Screen state now lives
-// in <uf-flow>, positions are <uf-seat> elements driven from `state` (the kit
-// renames that tag in lab #176 step 3), buttons are <uf-button>.
+import { ControllerManager, ControllerRegistry, MAX_CONTROLLERS } from '@usersfirst/controller-core';
+// The UI kit (uf-flow / uf-step / uf-button / uf-player-controller / uf-chip).
+// Importing registers the elements; lobby.html links tokens.css. Screen state
+// lives in <uf-flow>, positions are <uf-player-controller> elements driven
+// from `state`, buttons are <uf-button>.
 import { UfControllerGlyph } from '@usersfirst/ui';
+import { UNAVAILABLE_SLOT_KEPT_MS } from './slot-grace.js';
 
-// Pre-allocate a generous slot pool (shared core constant) so MORE controllers
-// than there are positions can be SLOTTED (their players joined) and wait for a
-// position to open — the modes cap positions at 4 (versus 2v2), but a 5th+ controller
-// should still be seen and queue, not silently do nothing (it had nowhere to go
-// with only 4 slots). Only bound slots cost anything.
-const SLOT_IDS = playerSlotIds();
-const manager = new ControllerManager({ slotIds: SLOT_IDS });
+// A generous slot limit (shared core constant) so MORE controllers than there
+// are positions can have a slot (their players joined) and wait for a position
+// to open — the modes cap positions at 4 (versus 2v2), but a 5th+ controller
+// should still be seen and queue, not silently do nothing.
+const manager = new ControllerManager({
+  maxPlayerControllerSlots: MAX_CONTROLLERS,
+  // A slot whose controller is Unavailable is kept for a while (its player keeps
+  // its position, shown "Reconnecting…"), then unbound so the position is free.
+  unbindPlayerControllerSlotAfterUnavailableMs: UNAVAILABLE_SLOT_KEPT_MS,
+});
 window.__manager = manager;
+
+// This app's words for the controller lists: its places are positions.
+const ROSTER_LABELS = { slots: 'positions', positioned: 'IN POSITION', takePosition: 'take a position' };
 
 /**
  * Tell the main-process HID picker what we already hold, so a device prompt
@@ -67,9 +80,9 @@ const state = {
   mode: null,
   positions: [], fill: [],
   occ: new Map(),        // positionId -> PlayerControllerSlot id (players in a position only)
-  byPlayerControllerSlot: new Map(),   // slot id -> { positionId: string|null, phase:'slotted'|'joined'|'ready', player }
-                         //   slotted = joined the lobby, no position yet · joined/ready = in a position (positionId set)
-  nextP: 1,
+  byPlayerControllerSlot: new Map(),   // slot id -> { positionId: string|null, phase:'no-position'|'in-position'|'ready', player }
+                         //   no-position = joined the lobby (a slot exists), no position yet · in-position/ready = positionId set
+                         //   player = the manager's player number (slot.player.number)
 };
 
 const position = (id) => state.positions.find((s) => s.id === id);
@@ -79,7 +92,9 @@ function nextOpen() { for (const id of state.fill) { const s = position(id); if 
 // ── hardware feedback (DualSense lightbar + rumble; others no-op) ──
 const RGB = { cap: { r:122, g:224, b:154 }, sto: { r:255, g:158, b:107 }, a: { r:110, g:168, b:255 }, b: { r:255, g:107, b:125 } };
 function positionRGB(positionId) { const s = position(positionId); if (!s) return RGB.cap; if (s.team) return RGB[s.team]; return s.kind === 'cap' ? RGB.cap : RGB.sto; }
-function driverOf(slotId) { const s = manager.getSlot(slotId); return s ? s.driver : null; }
+/** The PlayerControllerSlot with this id, while it exists. */
+function slotById(slotId) { return manager.playerControllerSlots.find((s) => s.id === slotId) || null; }
+function driverOf(slotId) { const s = slotById(slotId); return s ? s.driver : null; }
 function feedback(slotId, ready) {
   const d = driverOf(slotId); const L = state.byPlayerControllerSlot.get(slotId); if (!d || !L) return;
   const c = positionRGB(L.positionId); const k = ready ? 1 : 0.4;
@@ -102,8 +117,8 @@ function rumble(slotId, kind) {
   try { d.setRumble(0.6, 0.6, 110); if (kind === 'double') setTimeout(() => { try { d.setRumble(0.6, 0.6, 110); } catch (e) {} }, 150); } catch (e) {}
 }
 
-// Dim neutral lightbar = slotted (its player joined) but not in a position yet.
-function slottedFb(slotId) {
+// Dim neutral lightbar = its player joined (a slot exists) but has no position yet.
+function noPositionFb(slotId) {
   const d = driverOf(slotId); const L = state.byPlayerControllerSlot.get(slotId); if (!d || !L) return;
   const lb = { r: 34, g: 36, b: 44 };
   const pat = (d.constructor && d.constructor.PLAYER_LED_PATTERNS && d.constructor.PLAYER_LED_PATTERNS[L.player]) || 0;
@@ -114,34 +129,38 @@ function slottedFb(slotId) {
 }
 
 // ── player / position state machine ──
-// AVAILABLE (controller, no slot) → SLOTTED (its player joined, no position) →
-// IN A POSITION (Captain / Stoker: phase joined→ready). B steps out one level; A steps in.
-function playerJoined(slot) {                                // AVAILABLE → SLOTTED
+// The lobby's own steps for a player, on top of the manager's slot:
+//   no slot (the controller is Available, listed) → a slot exists, no position
+//   → in a position (Captain / Stoker) → ready. B steps out one level; A steps in.
+function playerJoined(slot) {                                // a slot was bound: its player joined
   if (state.byPlayerControllerSlot.has(slot.id)) return;
-  state.byPlayerControllerSlot.set(slot.id, { positionId: null, phase: 'slotted', player: state.nextP++ });
-  slottedFb(slot.id); rumble(slot.id, 'single'); render();
+  state.byPlayerControllerSlot.set(slot.id, { positionId: null, phase: 'no-position', player: slot.player.number });
+  noPositionFb(slot.id); rumble(slot.id, 'single'); render();
 }
-function takePosition(slotId) {                               // SLOTTED → IN A POSITION
-  const L = state.byPlayerControllerSlot.get(slotId); if (!L || L.phase !== 'slotted') return;
-  const s = nextOpen(); if (!s) return;                      // every position taken → stay slotted
-  state.occ.set(s.id, slotId); L.positionId = s.id; L.phase = 'joined';
+function takePosition(slotId) {                               // no position → in a position
+  const L = state.byPlayerControllerSlot.get(slotId); if (!L || L.phase !== 'no-position') return;
+  const s = nextOpen(); if (!s) return;                      // every position taken → stay without one
+  state.occ.set(s.id, slotId); L.positionId = s.id; L.phase = 'in-position';
   feedback(slotId, false); rumble(slotId, 'single'); render();
 }
-function leavePosition(slotId) {                              // IN A POSITION → SLOTTED
+function leavePosition(slotId) {                              // in a position → no position
   const L = state.byPlayerControllerSlot.get(slotId); if (!L || L.positionId == null) return;
-  state.occ.delete(L.positionId); L.positionId = null; L.phase = 'slotted';
-  slottedFb(slotId); render();
+  state.occ.delete(L.positionId); L.positionId = null; L.phase = 'no-position';
+  noPositionFb(slotId); render();
 }
-// (No voluntary SLOTTED→AVAILABLE via B: once joined, a player stays. The only
-// way back to AVAILABLE is the manager's PS/Home hold gesture or a disconnect,
-// both of which unbind the manager's slot → playerLeft below.)
-function playerLeft(slotId) {                                   // the manager unbound the slot (PS/Home hold or disconnect)
+// (B never unbinds the slot: once joined, a player stays. The slot is unbound
+// by the manager's PS/Home hold gesture, or when its controller has been
+// Unavailable for UNAVAILABLE_SLOT_KEPT_MS → playerLeft below.)
+function playerLeft(slot) {                                   // the manager unbound the slot
+  const slotId = slot.id;
   const L = state.byPlayerControllerSlot.get(slotId); if (!L) return;
   if (L.positionId != null) state.occ.delete(L.positionId);
-  state.byPlayerControllerSlot.delete(slotId); clearFb(slotId); render();
+  state.byPlayerControllerSlot.delete(slotId); edge.delete(slotId);
+  // The slot no longer gives its driver; the manager has already cleared the controller's lights.
+  render();
 }
-function readyUp(slotId) { const L = state.byPlayerControllerSlot.get(slotId); if (!L || L.phase !== 'joined') return; L.phase = 'ready'; feedback(slotId, true); rumble(slotId, 'double'); render(); }
-function unready(slotId) { const L = state.byPlayerControllerSlot.get(slotId); if (!L || L.phase !== 'ready') return; L.phase = 'joined'; feedback(slotId, false); render(); }
+function readyUp(slotId) { const L = state.byPlayerControllerSlot.get(slotId); if (!L || L.phase !== 'in-position') return; L.phase = 'ready'; feedback(slotId, true); rumble(slotId, 'double'); render(); }
+function unready(slotId) { const L = state.byPlayerControllerSlot.get(slotId); if (!L || L.phase !== 'ready') return; L.phase = 'in-position'; feedback(slotId, false); render(); }
 function switchTeam(slotId, dir) {
   const L = state.byPlayerControllerSlot.get(slotId); if (!L || L.positionId == null) return; const s = position(L.positionId); if (!s || !s.team) return;
   const other = s.team === 'a' ? 'b' : 'a';
@@ -204,11 +223,17 @@ function edges(slotId, gp) {
 // show the short name ("DualSense"); the Controllers panel shows the full one.
 function devName(slotId) { return manager.slotIdentity(slotId).shortName; }
 
+/** Is the controller of this slot Unavailable (the slot is kept for a while)? */
+function slotUnavailable(slotId) {
+  const pcs = manager.getSlot(slotId)?.playerControllerSlot;
+  return !!(pcs && pcs.controller && pcs.controller.available === false);
+}
+
 // What controllerRoster needs from the lobby: player number, position, ready.
 // The position is in this app's words (Tandemonium's captain / stoker, teams
 // a / b); core passes it through, and label / tone tell the roster UI what to
 // show. controller-core still calls this option `seatOf` and the field `seat`
-// (they are renamed with core, lab #176 step 2).
+// (older names, kept until the end of lab #176).
 function rosterInfoOf(slotId) {
   const L = state.byPlayerControllerSlot.get(slotId);
   if (!L) return null;
@@ -241,7 +266,7 @@ function setModeIdx(i) {
 }
 function enterMode(mode) {
   state.mode = mode; const m = makePositions(mode); state.positions = m.positions; state.fill = m.fill;
-  state.occ.clear(); state.byPlayerControllerSlot.clear(); state.nextP = 1;
+  state.occ.clear(); state.byPlayerControllerSlot.clear();
   const lobbyStep = /** @type {import('@usersfirst/ui').UfStep} */ ($('lobby'));
   // Plain titles that say where you are (House Tandem voice lives in the team box and hints).
   lobbyStep.prompt = mode === 'versus' ? 'Local versus' : mode === 'solo' ? 'Solo ride' : 'Local multiplayer';
@@ -269,7 +294,7 @@ function goLevel() {
 }
 
 // ── render ──
-// One <uf-seat> element per position, a pure function of state (the element owns its look).
+// One <uf-player-controller> element per position, a pure function of state (the element owns its look).
 // The confirm glyph for the controller in a slot (its own family, not P1's).
 function glyphFor(slotId, button = 'confirm') {
   const id = manager.slotIdentity(slotId);
@@ -277,19 +302,20 @@ function glyphFor(slotId, button = 'confirm') {
 }
 function cardHTML(s) {
   const tone = s.team ? (s.team === 'a' ? 'team-a' : 'team-b') : (s.kind === 'cap' ? 'captain' : 'stoker');
-  if (s.locked) return `<uf-seat seat="${s.role}" tone="${tone}" who="LOCKED" dev="solo" state="locked"></uf-seat>`;
+  if (s.locked) return `<uf-player-controller position="${s.role}" tone="${tone}" who="LOCKED" dev="solo" state="locked"></uf-player-controller>`;
   const slotId = state.occ.get(s.id);
   if (slotId) {
     const L = state.byPlayerControllerSlot.get(slotId); const rdy = L && L.phase === 'ready';
-    const hint = rdy ? 'ready' : `press ${glyphFor(slotId)} to ready`;
-    return `<uf-seat seat="${s.role}" tone="${tone}" who="${esc(devName(slotId))}" hint='${hint}' state="${rdy ? 'ready' : 'joined'}" badge="P${L ? L.player : '?'}"></uf-seat>`;
+    const hint = slotUnavailable(slotId) ? 'Reconnecting…' : rdy ? 'ready' : `press ${glyphFor(slotId)} to ready`;
+    return `<uf-player-controller position="${s.role}" tone="${tone}" who="${esc(devName(slotId))}" hint='${hint}' state="${rdy ? 'ready' : 'joined'}" badge="P${L ? L.player : '?'}"></uf-player-controller>`;
   }
-  return `<uf-seat seat="${s.role}" tone="${tone}" who="Open" dev="press a button on any controller" state="open" data-position="${s.id}"></uf-seat>`;
+  return `<uf-player-controller position="${s.role}" tone="${tone}" who="Open" dev="press a button on any controller" state="open" data-position="${s.id}"></uf-player-controller>`;
 }
-// Positions (uf-team + uf-seat elements) and, under them, every connected
-// controller (uf-controller-roster strip, rows from core's controllerRoster).
-// The strip shows every controller: slotted ones whose player is waiting for a
-// position, available ones that haven't pressed yet, and who is in which position.
+// Positions (uf-team + uf-player-controller elements) and, under them, every
+// connected controller (uf-controller-roster strip, rows from core's
+// controllerRoster). The strip shows every controller: ones with a slot whose
+// player has no position yet, Available ones that haven't pressed yet, and who
+// is in which position.
 function render() {
   const area = $('player-area');
   let html;
@@ -301,13 +327,15 @@ function render() {
   }
   const open = state.positions.filter((s) => !s.locked).length;
   area.innerHTML = html + `<uf-controller-roster id="player-roster" variant="strip" capacity="${open}"></uf-controller-roster>`;
+  /** @type {any} */ ($('player-roster')).labels = ROSTER_LABELS;
   updateRoster((navigator.getGamepads && navigator.getGamepads()) || []);
   updateCTA(); updateDebug();
 }
 // Cheap to call every frame: the element only re-renders when a row changes.
 function updateRoster(pads) {
   const el = /** @type {any} */ (document.getElementById('player-roster'));
-  if (el) el.rows = manager.controllerRoster(pads, { seatOf: rosterInfoOf });
+  // includeUnavailable: a kept slot whose controller disconnected is still listed (Unavailable).
+  if (el) el.rows = manager.controllerRoster(pads, { seatOf: rosterInfoOf, includeUnavailable: true });
 }
 function updateCTA() {
   const btn = /** @type {import('@usersfirst/ui').UfButton} */ ($('btn-choose-level')); const r = allReady();
@@ -317,7 +345,7 @@ function updateCTA() {
 }
 function updateDebug() {
   const el = $('debug'); if (!el) return;
-  const parts = manager.playerControllerSlots.filter((s) => s.connected).map((s) => {
+  const parts = manager.playerControllerSlots.map((s) => {
     const L = state.byPlayerControllerSlot.get(s.id); const d = s.driver;
     return `${s.id}:${devName(s.id).split(' ')[0]}${L ? '·' + L.phase : ''}[${d ? (d.connectionType || 'hid') : 'no-hid'}]`;
   });
@@ -329,13 +357,13 @@ function flashConnectMsg(m) { connectMsg = m; connectMsgUntil = performance.now(
 function updateControllerCount() {
   const el = $('ctrl-count'); if (!el) return;
   if (connectMsg && performance.now() < connectMsgUntil) { el.textContent = connectMsg; return; }
-  const slotted = manager.playerControllerSlots.filter((s) => s.connected).length;
-  // Count only usable pooled controllers — excludes idle Steam Puck receiver
-  // interfaces (shared core filter), same as the list.
-  const pooled = manager.presentablePoolEntries().length;
-  el.textContent = (slotted === 0 && pooled === 0)
+  const slotted = manager.playerControllerSlots.length;
+  // Available controllers no slot holds. (The manager lists no Unavailable
+  // controller unless a slot holds it, so idle Steam Puck interfaces aren't counted.)
+  const available = manager.controllers().filter((c) => c.available && !manager.playerControllerSlotOf(c)).length;
+  el.textContent = (slotted === 0 && available === 0)
     ? 'no controllers — press a button or Connect →'
-    : `${slotted} slotted${pooled ? ` · ${pooled} available` : ''}`;
+    : `${slotted} slotted${available ? ` · ${available} available` : ''}`;
 }
 // Approve/pool the next controller. requestDevice needs the click as its user
 // gesture; the Steam Controller is HID-only, so it can only be recognized after
@@ -353,21 +381,20 @@ function updateControllerCount() {
 const IS_ELECTRON = navigator.userAgent.includes('Electron');
 let _forceScanUntil = 0;
 async function connectController() {
-  const free = SLOT_IDS.find((id) => !manager.getSlot(id).connected) || SLOT_IDS[0];
   const before = manager._hidPool.size;
   flashConnectMsg('connecting…'); openCtrlPanel(true);
   try {
     let dev;
     if (!IS_ELECTRON) {
-      dev = await manager.connectHidForSlot(free, { prompt: true });
+      dev = await manager.connectHidForSlot(null, { prompt: true });    // no slot named: the controller is Available, a press binds one
     } else {
-      dev = await manager.connectHidForSlot(free, { prompt: false });   // cheap: pool an already-approved device
+      dev = await manager.connectHidForSlot(null, { prompt: false });   // cheap: pool an already-approved device
       if (!dev) {
         const nothingApprovedYet = manager._hidPool.size === 0;            // fresh profile — scan is justified
         const armed = performance.now() < _forceScanUntil;              // user clicked again to force it
         if (nothingApprovedYet || armed) {
           _forceScanUntil = 0;
-          dev = await manager.connectHidForSlot(free, { prompt: true }); // the (blocking) system HID scan
+          dev = await manager.connectHidForSlot(null, { prompt: true }); // the (blocking) system HID scan
         } else {
           const n = manager.presentablePoolEntries().length;
           _forceScanUntil = performance.now() + 5000;
@@ -385,7 +412,7 @@ async function connectController() {
   }
 }
 
-// ── controllers panel (available vs slotted, + live "in use" dot) ──
+// ── controllers panel (Available with no slot vs slotted, + live "in use" dot) ──
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // vid:pid string — the definitive identity, so a row that reads "DualSense" over
 // the Gamepad API vs its true WebHID handle is unambiguous.
@@ -416,18 +443,18 @@ function identityLine(vp, connType) {
   if (connType === 'usb' && found.some((u) => !u.serialNumber)) return '# no serial (USB)';
   return '⚠ ' + found.length + ' controllers — ' + found.map((u) => u.serialNumber || 'no-serial').join(' · ');
 }
-// The Controllers panel: core's controllerRoster (bound slots, pooled WebHID
-// entries with idle Puck siblings hidden, pads in no slot minus BT ghosts) shown
+// The Controllers panel: core's controllerRoster (slots that exist, pooled WebHID
+// entries with idle Puck interfaces hidden, pads in no slot minus BT ghosts) shown
 // by <uf-controller-roster variant="list">, with this app's diagnostics (position,
 // vid:pid, the raw HID string, the per-controller serial) on each row's detail line.
-// (`r.seat` and the 'seated' row state are core's current names for the position.)
+// (`r.seat` is core's older name for the position the app passes through.)
 function rosterSub(r) {
   if (r.seat) return `P${r.player ?? '?'} · ${r.seat.role === 'stoker' ? 'Stoker' : 'Captain'}${r.seat.team && r.seat.team !== 'coop' ? ` · team ${r.seat.team === 'a' ? 'blue' : 'red'}` : ''}`;
-  if (r.kind === 'slot') return r.player != null ? `P${r.player} · joined` : 'joined';
-  return r.kind === 'pool' ? 'WebHID · idle' : 'Gamepad · press a button';
+  if (r.slotted) return r.player != null ? `P${r.player} · no position yet` : 'no position yet';
+  return r.kind === 'pool' ? 'WebHID · press a button to join' : 'Gamepad · press a button to join';
 }
 function ctrlRows(pads) {
-  return manager.controllerRoster(pads, { seatOf: rosterInfoOf }).map((r) => {
+  return manager.controllerRoster(pads, { seatOf: rosterInfoOf, includeUnavailable: true }).map((r) => {
     const vp = r.vendorId != null ? { vendorId: r.vendorId, productId: r.productId } : null;
     // The list prints the position badge itself; rows in a position add only the player and team here.
     const lead = r.seat ? `P${r.player ?? '?'}${r.seat.team && r.seat.team !== 'coop' ? ` · team ${r.seat.team === 'a' ? 'blue' : 'red'}` : ''}` : rosterSub(r);
@@ -441,11 +468,11 @@ function renderCtrlPanel(pads) {
   const panel = $('ctrl-panel'); if (!panel || panel.hidden) return;
   const list = $('cp-list'); if (!list) return;
   let el = /** @type {any} */ (list.querySelector('uf-controller-roster'));
-  if (!el) { list.innerHTML = '<uf-controller-roster variant="list" heading="All controllers"></uf-controller-roster>'; el = list.firstElementChild; }
+  if (!el) { list.innerHTML = '<uf-controller-roster variant="list" heading="All controllers"></uf-controller-roster>'; el = list.firstElementChild; el.labels = ROSTER_LABELS; }
   const rows = ctrlRows(pads);
   el.rows = rows;
-  const n = (st) => rows.filter((r) => st.includes(r.state)).length;
-  const note = $('cp-note'); if (note) note.textContent = `${n(['joined', 'seated', 'ready'])} slotted · ${n(['connected'])} available · ${n(['seated'])} in a position · ${n(['ready'])} ready`;
+  const n = (f) => rows.filter(f).length;
+  const note = $('cp-note'); if (note) note.textContent = `${n((r) => r.slotted)} slotted · ${n((r) => !r.slotted)} available · ${n((r) => !!r.seat)} in a position · ${n((r) => r.state === 'ready')} ready`;
 }
 function openCtrlPanel(open) {
   const panel = $('ctrl-panel'); if (!panel) return;
@@ -466,41 +493,46 @@ function toggleCtrlPanel() {
 }
 
 // ── follow the manager (slot bound → player joined, slot unbound → player left) ──
+manager.on((type, data) => {
+  // A new slot means its player has joined the lobby; it is not put in a position.
+  if (type === 'player-controller-slot-bound') { if (state.screen === 'lobby') playerJoined(data.slot); }
+  else if (type === 'player-controller-slot-unbound') playerLeft(data.slot);
+  // A kept slot's controller became Unavailable or Available again: its position says so.
+  else if (type === 'controller-availability-changed' && manager.playerControllerSlotOf(data.controller) && state.screen === 'lobby') render();
+});
+// Entering the lobby: every slot that already exists (bound on the mode screen) is a player who has joined.
 function syncPlayers() {
-  // A newly bound manager slot means its player has joined; it is not put in a position.
-  for (const s of manager.playerControllerSlots) if (s.connected && !state.byPlayerControllerSlot.has(s.id)) playerJoined(s);
-  for (const id of [...state.byPlayerControllerSlot.keys()]) { const s = manager.getSlot(id); if (!s || !s.connected) playerLeft(id); }
+  for (const s of manager.playerControllerSlots) playerJoined(s);
 }
 
 // ── per-screen input drivers ──
-// Prime-and-skip: a slot with no edge history (just bound, or first frame on
-// a screen) records its current button state and takes no action this frame,
-// so the press that BOUND the slot can't also trigger select/ready.
+// Every slot that exists is read (a kept slot whose controller is Unavailable
+// gives no input until it is Available again). Prime-and-skip: a slot with no edge history (just bound, or
+// first frame on a screen) records its current button state and takes no
+// action this frame, so the press that BOUND the slot can't also trigger
+// select/ready.
 function primeOrEdges(slot, gp) {
   if (!edge.has(slot.id)) { edge.set(slot.id, btns(gp)); return null; }
   return edges(slot.id, gp);
 }
 function driveMode(pads) {
   for (const s of manager.playerControllerSlots) {
-    if (!s.connected) { edge.delete(s.id); continue; }
     const e = primeOrEdges(s, s.effectiveGamepad(pads)); if (!e) continue;
     if (e.a) { enterMode(MODES[modeIdx]); return; }
     if (e.up) setModeIdx(modeIdx - 1); else if (e.down) setModeIdx(modeIdx + 1);
   }
 }
 function driveLobby(pads) {
-  syncPlayers();
   let start = false;
   for (const s of manager.playerControllerSlots) {
-    if (!s.connected) { edge.delete(s.id); continue; }
     const L = state.byPlayerControllerSlot.get(s.id); if (!L) continue;
     const e = primeOrEdges(s, s.effectiveGamepad(pads)); if (!e) continue;
     if (e.start) start = true;
-    if (L.phase === 'slotted') {                 // joined, no position yet (it stays joined)
-      if (e.a) takePosition(s.id);                  // A takes a position; only a PS/Home hold unbinds the slot (→ AVAILABLE)
-    } else if (L.phase === 'joined') {          // in a position
+    if (L.phase === 'no-position') {            // joined, no position yet (it stays joined)
+      if (e.a) takePosition(s.id);                  // A takes a position; only a PS/Home hold unbinds the slot
+    } else if (L.phase === 'in-position') {     // in a position
       if (e.a) readyUp(s.id);
-      else if (e.b) leavePosition(s.id);            // step out of the position (still slotted)
+      else if (e.b) leavePosition(s.id);            // step out of the position (the slot stays)
       else if (e.left) switchTeam(s.id, -1);
       else if (e.right) switchTeam(s.id, 1);
       else if (e.up || e.down) switchRole(s.id);
@@ -515,7 +547,7 @@ function driveLobby(pads) {
 // Every family=auto button prompt follows P1's controller (core identity).
 let _glyphKey = '';
 function syncGlyphFamily() {
-  const p1 = manager.playerControllerSlots.find((s) => s.connected);
+  const p1 = manager.playerControllerSlots[0];
   const id = p1 ? manager.slotIdentity(p1) : null;
   const key = id ? id.glyphFamily + (id.swapAB ? '/swap' : '') : 'generic';
   if (key === _glyphKey) return;

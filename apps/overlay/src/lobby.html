@@ -35,7 +35,7 @@
   /* mode buttons: full-width two-line uf-buttons */
   #mode > uf-button { width: 100%; }
 
-  /* positions: <uf-team> boxes of <uf-seat> elements, then a <uf-controller-roster> strip of every controller (layout only here) */
+  /* positions: <uf-team> boxes of <uf-player-controller> elements, then a <uf-controller-roster> strip of every controller (layout only here) */
   .teams { display: flex; align-items: stretch; justify-content: center; gap: 14px; width: 100%; margin: 4px 0; }
   .teams > uf-team { flex: 1 1 0; }
   .vs { align-self: center; font: 800 var(--uf-size-lg)/1 inherit; opacity: .5; letter-spacing: 1px; }
@@ -76,7 +76,7 @@
 <div id="ctrl-panel" hidden>
   <div class="cp-head">CONTROLLERS <span id="cp-note"></span></div>
   <div id="cp-list"></div>
-  <div class="cp-legend"><uf-chip tone="info">CONNECTED</uf-chip> Available · <uf-chip tone="warn">JOINED</uf-chip> Slotted: pressed a button · <uf-chip>SEATED</uf-chip> in a position: Captain / Stoker · <uf-chip tone="accent">READY</uf-chip> locked in · <b class="cp-live">●</b> being used now</div>
+  <div class="cp-legend"><uf-chip tone="info">AVAILABLE</uf-chip> connected, no slot yet · <uf-chip tone="warn">SLOTTED</uf-chip> pressed a button: a player has joined · <uf-chip>IN POSITION</uf-chip> Captain / Stoker · <uf-chip tone="accent">READY</uf-chip> locked in · <b class="cp-live">●</b> being used now</div>
 </div>
 
 <div class="stage">
@@ -93,7 +93,7 @@
       <!-- STEP 2: unified player lobby (prompt + hint are set per mode by lobby-app.js) -->
       <uf-step id="lobby" prompt="Local multiplayer" hint="Press a button to join · <b>A</b> ready · <b>B</b> leave">
         <div id="player-area" style="width:100%"></div>
-        <uf-button size="sm" id="btn-connect">Connect a controller for gyro + lightbar (WebHID)…</uf-button>
+        <uf-button size="sm" id="btn-connect">Connect controller for gyro + lightbar (WebHID)…</uf-button>
         <uf-button size="lg" variant="accent" id="btn-choose-level" disabled>CHOOSE LEVEL</uf-button>
         <uf-button variant="ghost" size="sm" id="btn-back-mode">← Back</uf-button>
       </uf-step>

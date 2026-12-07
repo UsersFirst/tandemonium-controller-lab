@@ -97,8 +97,8 @@ Why not Lit / Preact / React: all want a build or a CDN import. Lit is the only 
 - `uf-chip` room code, `uf-seat` (now `uf-player-controller`) ×2 framing the video PiPs (who is in which seat on the bike, present or not), `uf-button` CTAs; every lobby back button on the kit; room `!important`s → 0.
 
 ### Shipped — lab kit 0.7: the players-and-controllers vocabulary (lab #176 step 3)
-- `<uf-seat>` is `<uf-player-controller>`: a player and its controller in a lobby. Its label attribute is `position` (was `seat`). The five states are unchanged; [UI-KIT-TV-COMPONENTS.md](UI-KIT-TV-COMPONENTS.md) §5 says how each maps to player participation and controller availability.
-- `<uf-controller-roster>` rows say `availability` (`'available'` or `'slotted'`); the list's chips read AVAILABLE and SLOTTED. `active` still means input in the last second.
+- `<uf-seat>` is `<uf-player-controller>`: a player and its controller in a lobby. Its label attribute is `position` (was `seat`). The five states are unchanged; they are looks, not states of a player. [UI-KIT-TV-COMPONENTS.md](UI-KIT-TV-COMPONENTS.md) §5 says how each maps to the model (a controller is Available or Unavailable; a PlayerControllerSlot exists or not).
+- (Kit 0.8, step 6) `<uf-controller-roster>` rows carry two separate facts: `available` (the controller is Available) and `slotted` (a PlayerControllerSlot exists for it). With rows in that shape the list's chips read AVAILABLE and SLOTTED by default, plus UNAVAILABLE for a slotted controller that is Unavailable, and a game passes its own words in `labels`. Rows with only the older `state` keep 0.6's words. `active` still means input in the last second. (0.7's row field `availability` followed an earlier draft of the model and is gone.)
 - Nothing older broke: `<uf-seat>`, `seat`, the `uf-seat__*` class names, `elements/uf-seat.js`, `UfSeat`, `uf-team.seats()` and roster rows with only `state` / `seat` all work as before, and are removed with the kit's next major. The full list is in UI-KIT-TV-COMPONENTS.md, *Names and deprecated aliases*.
 
 ### Next

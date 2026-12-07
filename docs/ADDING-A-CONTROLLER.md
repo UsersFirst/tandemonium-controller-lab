@@ -103,7 +103,7 @@ If the IMU offsets are **non-standard** (the analyzer flags this — it knows of
 ## 6 — Verify
 
 1. `npm --workspace @usersfirst/overlay run start`
-2. Plug in the controller, confirm:
+2. Connect the controller, confirm:
    - Spoof picker shows your new entry (if you added one to a multi-match vid:pid)
    - Wizard's step list reflects the entry's `features`
    - 3D model holds still at rest, tilts in the right direction, calibration stddev is single digits (not thousands)

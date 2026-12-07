@@ -124,9 +124,9 @@ test('active reflects input this frame', () => {
   assert.deepEqual(rows.map((r) => r.active), [true, false]);
 });
 
-// ── availability (0.10.1) ──
+// ── available and slotted (0.11.0) ──
 
-test('availability: a bound slot row is slotted; pooled entries and pads in no slot are available', () => {
+test('rows: a slot that exists is slotted; pooled entries and pads in no slot are not; all are available', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   const pads = [makePad(0, ID.dualsense), makePad(1, ID.switchPro)];
   bindP1(m, pads);
@@ -135,43 +135,60 @@ test('availability: a bound slot row is slotted; pooled entries and pads in no s
   m._hidPool.set(puck, { device: puck, driver: Object.assign(new FanoutDriver(), { connectionType: 'usb' }), hidActiveSince: 1, synthetic: null });
 
   const rows = m.controllerRoster(pads);
-  assert.deepEqual(rows.map((r) => [r.kind, r.availability]), [['slot', 'slotted'], ['pool', 'available'], ['pad', 'available']]);
-  assert.deepEqual(rows.map((r) => r.state), ['joined', 'connected', 'connected'], 'state is unchanged beside it');
+  assert.deepEqual(rows.map((r) => [r.kind, r.available, r.slotted]), [['slot', true, true], ['pool', true, false], ['pad', true, false]]);
+  assert.deepEqual(rows.map((r) => r.state), ['joined', 'connected', 'connected'], 'state is unchanged beside them');
+  assert.equal(rows.some((r) => 'availability' in r), false, 'the 0.10 field is gone');
 
-  // A position the app gives the player changes `state`, not `availability`.
+  // A position the app gives the player changes `state`, not `slotted`.
   const seated = m.controllerRoster(pads, { seatOf: () => ({ player: 1, seat: { team: 'red' }, ready: true }) });
-  assert.deepEqual([seated[0].state, seated[0].availability], ['ready', 'slotted']);
+  assert.deepEqual([seated[0].state, seated[0].slotted], ['ready', true]);
 });
 
-test('availability: the keyboard row is available until the app gives it a player or a seat', () => {
+test('rows: the keyboard row is available, and slotted once the app gives it a player or a seat', () => {
   const m = new ControllerManager({ slotIds: ['P1'] });
   let [k] = m.controllerRoster([], { keyboard: true });
-  assert.equal(k.availability, 'available');
+  assert.deepEqual([k.available, k.slotted], [true, false]);
   [k] = m.controllerRoster([], { keyboard: { player: 2 } });
-  assert.deepEqual([k.state, k.availability], ['connected', 'slotted']);
+  assert.deepEqual([k.state, k.available, k.slotted], ['connected', true, true]);
   [k] = m.controllerRoster([], { keyboard: { seat: { role: 'navigator' } } });
-  assert.deepEqual([k.state, k.availability], ['seated', 'slotted']);
+  assert.deepEqual([k.state, k.available, k.slotted], ['seated', true, true]);
 });
 
-test('availability: rows agree with controllerAvailability(); a silent slotted controller stays slotted with connected false', async () => {
+test('rows agree with the controllers; a slotted controller that stopped reporting stays, available false', async () => {
   const { makeRig, hidDevice, FACE_A } = await import('./harness/rig.js');
   const rig = await makeRig({ hid: [hidDevice.steamPuck('body-1'), hidDevice.steamPuck('body-2')], manager: { releaseSilentSeats: false } });
   try {
     const x = rig.pads.plug('xbox');
     rig.tapHid('body-1', FACE_A.steam, 60).tick(200);
     let rows = rig.roster();
-    assert.deepEqual(rows.map((r) => r.availability).sort(), ['available', 'available', 'slotted']);
+    assert.deepEqual(rows.map((r) => r.slotted).sort(), [false, false, true]);
     for (const r of rows) {
       const controller = rig.mgr.controllers().find((c) => c.key === r.unitKey);
-      assert.ok(controller, `row ${r.key} names a present controller`);
-      assert.equal(rig.mgr.controllerAvailability(controller), r.availability, `row ${r.key}`);
+      assert.ok(controller, `row ${r.key} names a controller`);
+      assert.equal(controller.available, r.available, `row ${r.key} available`);
+      assert.equal(!!rig.mgr.playerControllerSlotOf(controller), r.slotted, `row ${r.key} slotted`);
     }
-    assert.equal(rows.find((r) => r.gamepadIndex === x).availability, 'available');
+    assert.equal(rows.find((r) => r.gamepadIndex === x).slotted, false);
 
     rig.hid.silence('body-1', true);
     rig.tick(rig.mgr.opts.silentAfterMs + 500);
     rows = rig.roster();
     const p1 = rows.find((r) => r.slotId === 'P1');
-    assert.deepEqual([p1.availability, p1.connected], ['slotted', false], 'the slot keeps its binding; connected says it is silent');
+    assert.deepEqual([p1.slotted, p1.available, p1.connected], [true, false, false], 'the slot is kept; its controller is Unavailable');
+  } finally { rig.dispose(); }
+});
+
+test('rows: a slotted controller that is disconnected has a row only with includeUnavailable', async () => {
+  const { makeRig } = await import('./harness/rig.js');
+  const rig = await makeRig({});
+  try {
+    const x = rig.pads.plug('xbox');
+    rig.tick(50);
+    rig.tapPad(x, 'A', 60).tick(rig.mgr.opts.twinClaimHoldMs + 50);
+    rig.pads.unplug(x);
+    rig.tick(100);
+    assert.deepEqual(rig.roster(), [], 'older callers: no row, as before');
+    const rows = rig.mgr.controllerRoster(rig.pads.snapshot(), { includeUnavailable: true });
+    assert.deepEqual(rows.map((r) => [r.kind, r.slotId, r.slotted, r.available, r.connected, r.state]), [['slot', 'P1', true, false, false, 'joined']]);
   } finally { rig.dispose(); }
 });

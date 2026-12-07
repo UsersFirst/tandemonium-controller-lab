@@ -11,7 +11,7 @@
 // site is public. Sounds are synthesized in blade-audio.js.)
 //
 // Players (co-op, up to four, one team score):
-//  - Each gyro controller is a player (ControllerManager, four
+//  - Each gyro controller is a player (ControllerManager, at most four
 //    PlayerControllerSlots; a press on a controller binds a slot to it). Each
 //    calibrates on its own.
 //  - A phone that scans the "Phone as controller" QR is an Available phone
@@ -19,8 +19,11 @@
 //    press also sets straight ahead (blade-net.js: the phone-pad relay;
 //    blade-pad.html: the phone-as-controller page, Touch or Motion).
 //  The players are this page's own (blade-players.js): each Player holds
-//  playerControllerSlots, and a slot is bound to a gyro controller, a phone
-//  controller or the page itself. Input is read per player.
+//  playerControllerSlots, the slots that exist for it, and a slot binds it to
+//  a gyro controller, a phone controller or the page itself. Input is read
+//  per player. A controller that becomes Unavailable (switched off, out of
+//  range, a phone that locks) keeps its slot for BINDING_GRACE_MS; then the
+//  slot is unbound and its player is removed.
 //  - With no controller and no phone, the page itself is the one player:
 //    mouse, touch or this phone's motion (below).
 //  With more than one player they stand in a row, seen from behind, and the
@@ -65,7 +68,7 @@ import {
 } from '@usersfirst/controller-core/swing';
 import { BladeAudio } from './blade-audio.js';
 import { COLORS, cssColor, MAX_PLAYERS, STALE_MS, BINDING_GRACE_MS, PhoneHost } from './blade-net.js';
-import { PlayerTable, controllerAvailability, participation } from './blade-players.js';
+import { PlayerTable } from './blade-players.js';
 import { phoneQuat, motionAim, pointerAim, aimRotation } from './blade-motion.js';
 import '../lib/ui/elements/uf-qr.js';
 
@@ -94,7 +97,6 @@ const MODES = [
   { id: 'training', name: 'Training · 60 s' },
   { id: 'endless', name: 'Endless' },
 ];
-const SLOT_IDS = ['p1', 'p2', 'p3', 'p4'];
 const PLAYER_LIGHTBARS = [   // the manager's defaults per PlayerControllerSlot, put back when we leave
   { r: 0, g: 64, b: 255 }, { r: 255, g: 0, b: 32 }, { r: 0, g: 200, b: 64 }, { r: 255, g: 0, b: 200 },
 ];
@@ -467,7 +469,7 @@ function poseHilt(rig, r) {
  */
 class Player {
   constructor() {
-    /** @type {{player: Player, controller: any, binding: {how: string, boundAt: number}|null, connected: boolean}[]} set by the PlayerTable */
+    /** @type {{player: Player, controller: any, how: string, boundAt: number}[]} the slots that exist for this player (blade-players.js) */
     this.playerControllerSlots = [];
     this.rig = takeRig();
     this.offsetX = 0;
@@ -485,7 +487,7 @@ class Player {
 
   /** The controller of one kind among this player's slots, or null. */
   controllerOfKind(kind) {
-    for (const s of this.playerControllerSlots) if (s.binding && s.controller.kind === kind) return s.controller;
+    for (const s of this.playerControllerSlots) if (s.controller.kind === kind) return s.controller;
     return null;
   }
   /** Its gyro controller (a Pad), if it has one. */
@@ -497,9 +499,12 @@ class Player {
 }
 
 /** The page itself as a controller: mouse, touch or this phone's motion. It plays while nobody else does. */
-const screenController = { kind: 'local', presence: 'present', playerControllerSlot: null };
+const screenController = { kind: 'local', available: true, playerControllerSlot: null };
 
-/** Who is playing: a controller joins (its slot is bound) and its player leaves when the slot is unbound. */
+/** An Available phone controller no slot holds: it can press Join. */
+const canJoin = (c) => c.available && !c.playerControllerSlot;
+
+/** Who is playing: a controller joins (a slot is bound) and its player is removed when the slot is unbound. */
 const table = new PlayerTable({
   max: MAX_PLAYERS,
   screen: screenController,
@@ -555,25 +560,32 @@ function layoutPlayers() {
   // Available phone controllers show whether Join can work.
   if (toldFull !== table.full) {
     toldFull = table.full;
-    for (const ph of phones.values()) if (controllerAvailability(ph) === 'available') tellPhone(ph);
+    for (const ph of phones.values()) if (canJoin(ph)) tellPhone(ph);
   }
 }
 
 // ============================================================
-// Controllers (one Pad per PlayerControllerSlot of the manager)
+// Controllers (one Pad per PlayerControllerSlot of the manager, while it exists)
 // ============================================================
 
-const manager = new ControllerManager({ slotIds: SLOT_IDS });
+const manager = new ControllerManager({
+  maxPlayerControllerSlots: MAX_PLAYERS,
+  // One grace for every kind of controller: an Unavailable controller (it
+  // stopped reporting, or disconnected) keeps its slot this long, the same as
+  // a phone that locks. Then the manager unbinds the slot.
+  unbindPlayerControllerSlotAfterUnavailableMs: BINDING_GRACE_MS,
+});
 
 class Pad {
-  constructor(slot, index) {
+  /** @param {import('@usersfirst/controller-core').PlayerControllerSlot} slot */
+  constructor(slot) {
     this.kind = 'pad';
     /** The manager's PlayerControllerSlot for this controller (controller-core). */
     this.coreSlot = slot;
-    this.index = index;
-    /** This page's PlayerControllerSlot it is in, or null (blade-players.js). */
+    this.index = slot.player.number - 1;
+    /** This page's PlayerControllerSlot that holds it, or null (blade-players.js). */
     this.playerControllerSlot = null;
-    this.session = false;     // the slot is bound to a gyro controller
+    this.session = false;     // its player is in the game (the controller has a gyro)
     this.grip = null;         // fusion orientation in the "point at the screen" pose
     this.yawOffset = 0;
     this.controllerKey = null;
@@ -602,12 +614,13 @@ class Pad {
     this.driftDegPerMin = 0;
     this.recenteredAt = 0;
     this.lightbarSent = null;
-    slot.on((s, reason, data) => { if (reason === 'hid-report' && data) this.onReport(data); });
+    slot.on((s, event, data) => { if (event === 'hid-report' && data) this.onReport(data); });
   }
 
-  get ready() { return this.coreSlot.connected && !!this.coreSlot.fusion; }
-  get presence() { return this.coreSlot.connected ? 'present' : 'gone'; }
-  /** The player whose slot it is in, or null. */
+  /** Is the controller Available? (controller-core decides: it reported in the last few seconds.) */
+  get available() { const c = this.coreSlot.controller; return c ? c.available : true; }
+  get ready() { return this.coreSlot.exists && this.available && !!this.coreSlot.fusion; }
+  /** The player whose slot holds it, or null. */
   get player() { return this.playerControllerSlot ? this.playerControllerSlot.player : null; }
   get calibrating() { return this.session && this.flow !== 'play'; }
 
@@ -652,7 +665,23 @@ class Pad {
     }
   }
 }
-const pads = manager.playerControllerSlots.map((slot, i) => new Pad(slot, i));
+/** @type {Pad[]} one per PlayerControllerSlot of the manager that exists */
+const pads = [];
+manager.on((type, data) => {
+  if (type === 'player-controller-slot-bound') pads.push(new Pad(data.slot));
+  else if (type === 'player-controller-slot-unbound') {
+    const i = pads.findIndex((p) => p.coreSlot === data.slot);
+    if (i >= 0) endPad(pads.splice(i, 1)[0], data.reason);
+  } else if (type === 'controller-availability-changed') {
+    const slot = manager.playerControllerSlotOf(data.controller);
+    const pad = slot && pads.find((p) => p.coreSlot === slot);
+    const p = pad && pad.player;
+    if (!p) return;
+    if (data.available) flashHint(`Player ${p.number}'s controller is Available again.`);
+    else { pad.pending.length = 0; flashHint(`Player ${p.number}'s controller is Unavailable. Its slot is kept for ${Math.round(BINDING_GRACE_MS / 1000)} s.`, 3000); }
+    renderJoin();
+  }
+});
 const sessionPads = () => pads.filter((p) => p.session);
 const firstPad = () => pads.find((p) => p.session) || null;
 window.__blade = { manager, pads, table, get phones() { return phones; }, get players() { return players; }, get state() { return S; }, setInputMode: (m) => setInputMode(m) };   // DevTools
@@ -666,8 +695,9 @@ function fusionQuat(f) { const o = f.orientation; return { x: o.x, y: o.y, z: o.
 /**
  * Phone controllers, by the relay's seat number (its connection number for the
  * phone, 1..4: not a player number). A phone that scanned the QR is here and
- * Available; it is Slotted once it pressed Join.
- * @type {Map<number, {kind: 'phone', relaySeat: number, presence: 'present'|'gone', playerControllerSlot: any, lit: boolean, lastAt: number, pending: {t: number, r: object}[], color: number|null}>}
+ * Available; a slot holds it once it pressed Join. A phone that locks or
+ * leaves the page is an Unavailable controller.
+ * @type {Map<number, {kind: 'phone', relaySeat: number, available: boolean, playerControllerSlot: any, lit: boolean, lastAt: number, pending: {t: number, r: object}[], color: number|null}>}
  */
 const phones = new Map();
 
@@ -678,33 +708,31 @@ function tellPhone(ph) {
 }
 
 const phoneHost = new PhoneHost({
-  // Scanned the QR and connected (or came back): present. A new one is Available.
+  // Scanned the QR and connected (or came back): Available.
   onConnected: (relaySeat) => {
     let ph = phones.get(relaySeat);
     if (!ph) {
-      ph = { kind: 'phone', relaySeat, presence: 'present', playerControllerSlot: null, lit: false, lastAt: 0, pending: [], color: null };
+      ph = { kind: 'phone', relaySeat, available: true, playerControllerSlot: null, lit: false, lastAt: 0, pending: [], color: null };
       phones.set(relaySeat, ph);
     }
-    ph.presence = 'present';
-    table.refreshConnected();
+    ph.available = true;
     const p = table.playerOf(ph);
-    tellPhone(ph);   // a slot that kept its binding: the same player, no new Join press
-    if (p) flashHint(`Player ${p.number}'s phone controller is back.`);
+    tellPhone(ph);   // its slot was kept: the same player, no new Join press
+    if (p) flashHint(`Player ${p.number}'s phone controller is Available again.`);
     renderJoin();
   },
-  // Locked, or left the page: gone for now. Its slot keeps its binding for the grace.
+  // Locked, or left the page: Unavailable. Its slot is kept for the grace.
   onDisconnected: (relaySeat) => {
     const ph = phones.get(relaySeat);
     if (!ph) return;
-    ph.presence = 'gone';
+    ph.available = false;
     ph.lit = false;
     ph.pending = [];
-    table.refreshConnected();
     const p = table.playerOf(ph);
-    if (p) flashHint(`Player ${p.number}'s phone controller disconnected. Its place is kept for ${Math.round(BINDING_GRACE_MS / 1000)} s.`, 3000);
+    if (p) flashHint(`Player ${p.number}'s phone controller is Unavailable. Its slot is kept for ${Math.round(BINDING_GRACE_MS / 1000)} s.`, 3000);
     renderJoin();
   },
-  // The grace ran out: unbind its slot (its player leaves) and forget the controller.
+  // The grace ran out: unbind its slot (its player is removed) and forget the controller.
   onGone: (relaySeat) => {
     const ph = phones.get(relaySeat);
     if (!ph) return;
@@ -712,7 +740,7 @@ const phoneHost = new PhoneHost({
     const p = table.playerOf(ph);
     if (p) {
       const n = p.number;
-      table.unbindController(ph, { reason: 'gone' });
+      table.unbindController(ph, { reason: 'unavailable' });
       flashHint(`Player ${n} left.`);
     }
     renderJoin();
@@ -721,7 +749,7 @@ const phoneHost = new PhoneHost({
     const ph = phones.get(relaySeat);
     if (!ph) return;
     if (op === 'join') {
-      if (table.playerOf(ph)) { tellPhone(ph); return; }   // already slotted: say so again
+      if (table.playerOf(ph)) { tellPhone(ph); return; }   // a slot already holds it: say so again
       const p = table.joinPlayerWithController(ph, { how: 'press', now: performance.now() });
       if (!p) { phoneHost.send(relaySeat, { type: 'full' }); return; }   // four players: it stays Available
       ph.color = null;
@@ -732,10 +760,10 @@ const phoneHost = new PhoneHost({
       const p = table.playerOf(ph);
       if (p) {
         const n = p.number;
-        table.unbindController(ph, { reason: 'left' });
+        table.unbindController(ph, { reason: 'gesture' });
         flashHint(`Player ${n} left.`);
       }
-      tellPhone(ph);   // Available again
+      tellPhone(ph);   // no slot holds it now
     }
     renderJoin();
   },
@@ -782,14 +810,14 @@ function renderJoin() {
     li.append(sw, text);
     return li;
   };
-  // Players (their controllers are Slotted), then the phone controllers that are Available.
+  // Players (a slot holds each one's controller), then the Available phone controllers no slot holds.
   const rows = players.map((p) => {
     const name = p.phone ? 'phone controller' : p.pad ? (p.pad.coreSlot.hidDevice?.productName || 'controller') : 'this screen';
-    const state = p.local ? '' : participation(p) === 'waiting' ? ' · reconnecting' : ' · Slotted';
+    const state = p.local ? '' : p.playerControllerSlots.some((s) => s.controller.available) ? ' · Slotted' : ' · Unavailable';
     return row(COLORS[p.colorIdx].hex, `Player ${p.number}: ${name}${state}`);
   });
   for (const ph of phones.values()) {
-    if (controllerAvailability(ph) === 'available') rows.push(row(null, full ? 'Phone controller · Available · the game has four players' : 'Phone controller · Available · press Join on the phone'));
+    if (canJoin(ph)) rows.push(row(null, full ? 'Phone controller · Available · the game has four players' : 'Phone controller · Available · press Join on the phone'));
   }
   ui.joinPlayers.replaceChildren(...rows);
 }
@@ -1116,7 +1144,7 @@ function renderFlow(now) {
   const local = localMode();
   const solo = playerCount() === 1;
   ui.input.textContent = inputLabel();
-  ui.connect.hidden = !navigator.hid || !pads.some((p) => !p.coreSlot.bound) || (!local && playerCount() >= MAX_PLAYERS);
+  ui.connect.hidden = !navigator.hid || manager.playerControllerSlots.length >= manager.maxPlayerControllerSlots || (!local && playerCount() >= MAX_PLAYERS);
   if (navigator.hid) ui.connect.textContent = sessionPads().length ? 'Add controller' : 'Connect controller';
   ui.inputSeg.hidden = !local || !MOTION_POSSIBLE;
   ui.recenter.hidden = !(solo && (players[0].pad || (local && S.inputMode === 'motion')));
@@ -1451,9 +1479,9 @@ ui.connect.addEventListener('click', () => {
   audio.unlock(); updateSoundChip();
   const api = window.electronAPI;
   if (api && typeof api.setHeldHidDevices === 'function') { try { api.setHeldHidDevices(manager.heldHidDescriptors()); } catch {} }
-  const free = pads.find((p) => !p.coreSlot.bound);
-  if (!free) { flashHint('There is no room for another controller.'); return; }
-  manager.connectHidForSlot(free.coreSlot.id).catch((err) => flashHint(`Couldn't connect: ${err.message}`, 4000));
+  if (manager.playerControllerSlots.length >= manager.maxPlayerControllerSlots) { flashHint('There is no room for another controller.'); return; }
+  // No slot is named: the controller is Available, and a press on it binds a slot.
+  manager.connectHidForSlot(null).catch((err) => flashHint(`Couldn't connect: ${err.message}`, 4000));
 });
 function updateSoundChip() {
   const on = audio.ready;
@@ -1497,7 +1525,7 @@ function renderDebug(now) {
     `reports    ${pad ? pad.reportTimes.length : '-'} Hz   age ${pad?.lastReportAt ? (now - pad.lastReportAt).toFixed(1) : '-'} ms`,
     `drift      ${pad ? pad.driftDegPerMin.toFixed(2) : '-'} °/min at rest   recentered ${pad?.recenteredAt ? ((now - pad.recenteredAt) / 1000).toFixed(0) + ' s ago' : 'never'}`,
     `bias       ${f ? `${f.bias.x.toFixed(1)}, ${f.bias.y.toFixed(1)}, ${f.bias.z.toFixed(1)} raw` : '-'}`,
-    `phones     ${phones.size} (${[...phones.values()].filter((ph) => controllerAvailability(ph) === 'available').length} available)   relay ${phoneHost.status}${phoneHost.code ? ` · ${phoneHost.code}` : ''}`,
+    `phones     ${phones.size} (${[...phones.values()].filter(canJoin).length} available)   relay ${phoneHost.status}${phoneHost.code ? ` · ${phoneHost.code}` : ''}`,
     `targets    ${targets.length}   hits ${S.hits}   missed ${S.misses}`,
     `${S.recording ? `REC ${((now - S.recording.startedAt) / 1000).toFixed(1)} s  ${S.recording.samples.length} samples` : 'T: record a 10 s IMU trace'}`,
   ];
@@ -1510,14 +1538,27 @@ function renderDebug(now) {
 
 let lastFrame = performance.now();
 
-/** Controllers that just became ready or went away. */
+/** The manager unbound a Pad's slot (or its gyro went away): unbind ours, and its player is removed. */
+function endPad(pad, reason = 'game') {
+  if (!pad.session) return;
+  pad.session = false;
+  pad.grip = null;
+  pad.flow = 'play';
+  pad.pending.length = 0;
+  table.unbindController(pad, { reason });
+  if (!table.count) stopRun();
+  renderJoin();
+}
+
+/** Gyro controllers whose slot was just bound (their players join), or whose gyro went away. */
 function syncPads() {
-  for (const pad of pads) {
+  for (const pad of [...pads]) {
     if (pad.ready && !pad.session) {
       // The manager just bound a slot to a gyro controller (a press): its player joins here.
       if (!table.joinPlayerWithController(pad, { how: 'press', now: performance.now() })) {
         // Four players already: unbind the manager's slot, so the controller stays Available.
-        manager.unbindPlayerControllerSlot(pad.coreSlot, { reason: 'game' });
+        // The press that bound it is still down: hold that controller off for the cooldown.
+        manager.unbindPlayerControllerSlot(pad.coreSlot, { reason: 'game', cooldown: true });
         flashHint('The game has four players.');
         continue;
       }
@@ -1529,19 +1570,12 @@ function syncPads() {
       beginFlow(pad);
       // The manager sets the player colour when it binds the slot; put the blade colour back after it.
       setTimeout(() => { pad.lightbarSent = null; syncLightbar(pad); }, 700);
-    } else if (!pad.ready && pad.session && !(pad.coreSlot.bound && !pad.coreSlot.connected)) {
-      // The manager unbound the slot: unbind ours, and its player leaves.
-      // (A slot that keeps its binding while its controller is gone keeps its player.)
-      pad.session = false;
-      pad.grip = null;
-      pad.flow = 'play';
-      pad.pending.length = 0;
-      table.unbindController(pad, { reason: 'gone' });
-      if (!table.count) stopRun();
+    } else if (pad.session && pad.available && !pad.coreSlot.fusion) {
+      // The controller is Available but its gyro is gone (its WebHID side closed): its player can't play.
+      // (An Unavailable controller keeps its slot, and so its player, until the manager unbinds it.)
+      endPad(pad, 'game');
     }
   }
-  // A controller that is gone for now: its slot keeps its binding, not connected.
-  if (table.refreshConnected()) renderJoin();
 }
 
 /** This frame's held rotation from one of a player's controllers, the samples since the last frame, and whether it wants light. */
@@ -1574,7 +1608,7 @@ function readController(c, p, now, dt) {
     r = ph.pending[ph.pending.length - 1].r;
     ph.pending = [];
   }
-  const want = ph.presence === 'present' && ph.lit && now - ph.lastAt < STALE_MS;
+  const want = ph.available && ph.lit && now - ph.lastAt < STALE_MS;
   return { r, samples, want, canLight: S.flow === 'play' };
 }
 
@@ -1585,7 +1619,6 @@ function readController(c, p, now, dt) {
 function readPlayer(p, now, dt) {
   let best = null;
   for (const slot of p.playerControllerSlots) {
-    if (!slot.binding) continue;
     const input = readController(slot.controller, p, now, dt);
     if (!best || (input.samples.length && !best.samples.length)) best = input;
   }
@@ -1694,7 +1727,7 @@ function renderHud(now) {
   if (now < _hintUntil) return;
   const local = localMode();
   const room = manager.presentablePoolEntries().length && playerCount() < MAX_PLAYERS;
-  const phoneWaiting = !table.full && [...phones.values()].some((ph) => controllerAvailability(ph) === 'available');
+  const phoneWaiting = !table.full && [...phones.values()].some(canJoin);
   let h;
   if (playerCount() > 1) {
     h = room ? 'Controller found: press ✕ on it to join · ' : '';

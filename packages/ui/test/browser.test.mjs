@@ -342,7 +342,7 @@ test('uf-seat (deprecated alias): still registered, same class body, same attrib
   assert.equal(r.created, 'Made/true');
 });
 
-test('uf-controller-roster (older row shape: state + seat): strip badges use the app label; full means seats full; dots patch without re-render', skip, async () => {
+test('uf-controller-roster: strip badges use the app label; full means seats full; dots patch without re-render', skip, async () => {
   const r = await ev(async () => {
     const el = document.createElement('uf-controller-roster'); el.capacity = 1; document.body.appendChild(el);
     const rows = [
@@ -374,21 +374,56 @@ test('uf-controller-roster (older row shape: state + seat): strip badges use the
   assert.equal(r.focusables, 2);
 });
 
-test('uf-controller-roster: rows say availability (Available / Slotted); active stays recent input; older state rows read the same', skip, async () => {
+test('uf-controller-roster (older row shape: state + seat, with a game\'s labels): strip badges use the app label; full means seats full; dots patch without re-render', skip, async () => {
+  const r = await ev(async () => {
+    const el = document.createElement('uf-controller-roster'); el.capacity = 1; document.body.appendChild(el);
+    // A game with seats (Tandemonium): its own words, and places counted by position.
+    el.labels = { slots: 'seats', slotted: 'JOINED', positioned: 'SEATED', takePosition: 'take a seat' };
+    const rows = [
+      { key: 'a', shortName: 'DualSense', state: 'seated', player: 1, seat: { team: 'red', role: 'player', label: 'Driver', tone: 'team-b' }, glyphFamily: 'playstation', active: false },
+      { key: 'b', shortName: 'Xbox', state: 'connected', glyphFamily: 'xbox', active: false },
+    ];
+    el.rows = rows; await new Promise((r) => setTimeout(r, 0));
+    const out = { chips: el.querySelectorAll('.ucr-chip').length, badge: el.querySelector('.ucr-badge')?.textContent, tone: el.querySelector('.ucr-chip')?.dataset.tone,
+      full: el.full, spare: el.querySelectorAll('.ucr-chip')[1].textContent.includes('seats full'), head: el.querySelector('.ucr-head span')?.textContent };
+    const chip = el.querySelector('.ucr-chip');
+    el.rows = rows.map((x) => (x.key === 'b' ? { ...x, active: true } : x)); await new Promise((r) => setTimeout(r, 0));
+    out.sameNode = el.querySelector('.ucr-chip') === chip;
+    out.dotOn = el.querySelector('.ucr-dot[data-key="b"]').classList.contains('on');
+    el.variant = 'list'; el.selectable = true; await new Promise((r) => setTimeout(r, 0));
+    let picked = null; el.addEventListener('uf-controller-roster:select', (e) => { picked = e.detail.key; });
+    el.querySelector('.ucr-row[data-key="b"]').click();
+    out.picked = picked; out.focusables = el.focusables().length;
+    el.remove(); return out;
+  });
+  assert.equal(r.chips, 2);
+  assert.equal(r.badge, 'Driver', 'the badge prints the label the app supplies');
+  assert.equal(r.tone, 'team-b');
+  assert.equal(r.full, true);
+  assert.equal(r.spare, true);
+  assert.equal(r.head, '1 of 1 seats taken');
+  assert.equal(r.sameNode, true, 'an active-only change does not re-render');
+  assert.equal(r.dotOn, true);
+  assert.equal(r.picked, 'b');
+  assert.equal(r.focusables, 2);
+});
+
+test('uf-controller-roster: rows say available and slotted; the default words are slot words; older-shape rows keep the 0.6 words', skip, async () => {
   const r = await ev(async () => {
     const raf = () => new Promise((r) => setTimeout(r, 0));
-    const el = document.createElement('uf-controller-roster'); el.variant = 'list'; el.capacity = 2; document.body.appendChild(el);
+    const el = document.createElement('uf-controller-roster'); el.variant = 'list'; el.capacity = 3; document.body.appendChild(el);
     const chips = () => Array.from(el.querySelectorAll('.ucr-row')).map((row) => Array.from(row.querySelectorAll('uf-chip')).map((c) => c.textContent.trim() + ':' + c.getAttribute('tone')).join(' '));
     const fresh = [
-      { key: 'a', name: 'DualSense', availability: 'slotted', player: 1, position: { label: 'Driver', tone: 'team-b' }, ready: true, active: false },
-      { key: 'b', name: 'Steam Controller', availability: 'slotted', player: 2, position: { label: 'Gunner', tone: 'team-a' }, active: false },
-      { key: 'c', name: 'Switch Pro', availability: 'slotted', player: 3, active: false },
-      { key: 'd', name: 'Xbox', availability: 'available', active: true },
+      { key: 'a', name: 'DualSense', available: true, slotted: true, player: 1, position: { label: 'Driver', tone: 'team-b' }, ready: true, active: false },
+      { key: 'b', name: 'Steam Controller', available: true, slotted: true, player: 2, position: { label: 'Gunner', tone: 'team-a' }, active: false },
+      { key: 'c', name: 'Switch Pro', available: true, slotted: true, player: 3, active: false },
+      { key: 'd', name: 'Xbox', available: true, slotted: false, active: true },
     ];
     el.rows = fresh; await raf();
     const out = { fresh: chips(), taken: el.taken, full: el.full, head: el.querySelector('.ucr-head span')?.textContent,
       small: Array.from(el.querySelectorAll('.ucr-row small')).map((s) => s.textContent).join(','),
-      availableIsActive: el.querySelector('.ucr-dot[data-key="d"]').classList.contains('on'), slottedIsIdle: !el.querySelector('.ucr-dot[data-key="a"]').classList.contains('on') };
+      availableIsActive: el.querySelector('.ucr-dot[data-key="d"]').classList.contains('on'), slottedIsIdle: !el.querySelector('.ucr-dot[data-key="a"]').classList.contains('on'),
+      text: el.textContent };
     const older = [
       { key: 'a', name: 'DualSense', state: 'ready', player: 1, seat: { label: 'Driver', tone: 'team-b' }, active: false },
       { key: 'b', name: 'Steam Controller', state: 'seated', player: 2, seat: { label: 'Gunner', tone: 'team-a' }, active: false },
@@ -397,32 +432,97 @@ test('uf-controller-roster: rows say availability (Available / Slotted); active 
     ];
     el.rows = older; await raf();
     out.older = chips();
-    // both on a row (what controller-core sends once it supplies availability): the same again
-    el.rows = older.map((x, i) => ({ ...x, availability: i < 3 ? 'slotted' : 'available' })); await raf();
+    out.olderHead = el.querySelector('.ucr-head span')?.textContent; out.olderTaken = el.taken; out.olderLabels = el.labels.slots;
+    // both on a row (what controller-core 0.11 sends): the same again
+    el.rows = older.map((x, i) => ({ ...x, available: true, slotted: i < 3 })); await raf();
     out.both = chips();
-    // availability changing alone re-renders the row
-    el.rows = fresh.map((x) => (x.key === 'd' ? { ...x, availability: 'slotted' } : x)); await raf();
+    // slotted changing alone re-renders the row
+    el.rows = fresh.map((x) => (x.key === 'd' ? { ...x, slotted: true } : x)); await raf();
     out.changed = chips()[3];
     el.variant = 'strip'; el.rows = fresh; await raf();
     const strip = Array.from(el.querySelectorAll('.ucr-chip'));
     out.strip = strip.map((c) => (c.querySelector('.ucr-badge')?.textContent || '-') + '/' + (c.dataset.tone || '-')).join(' ');
     out.stripReady = strip[0].textContent.includes('ready');
-    out.stripSpare = strip[3].textContent.includes('seats full');
+    out.stripSpare = strip[3].textContent.includes('slots full');
     el.remove(); return out;
   });
-  assert.deepEqual(r.fresh, ['SLOTTED:warn READY:accent', 'SLOTTED:warn SEATED:neutral', 'SLOTTED:warn', 'AVAILABLE:info']);
-  assert.deepEqual(r.older, r.fresh, 'state connected reads as Available; joined / seated / ready as Slotted');
-  assert.deepEqual(r.both, r.fresh);
+  assert.deepEqual(r.fresh, ['SLOTTED:warn READY:accent', 'SLOTTED:warn', 'SLOTTED:warn', 'AVAILABLE:info']);
+  assert.deepEqual(r.older, ['JOINED:warn READY:accent', 'JOINED:warn SEATED:neutral', 'JOINED:warn', 'CONNECTED:info'], 'older-shape rows with no labels: the 0.6 chips');
+  assert.deepEqual([r.olderHead, r.olderTaken, r.olderLabels], ['2 of 3 seats taken', 2, 'seats'], 'and the 0.6 counting: seated and ready rows');
+  assert.deepEqual(r.both, r.fresh, 'a row with a boolean slotted is the new shape: slot words');
   assert.equal(r.changed, 'SLOTTED:warn');
-  assert.equal(r.taken, 2);
+  assert.equal(r.taken, 3, 'every slotted row takes a slot, with a position or not');
   assert.equal(r.full, true);
-  assert.equal(r.head, '2 of 2 seats taken');
+  assert.equal(r.head, '3 of 3 slots taken');
+  assert.equal(/seat/i.test(r.text), false, 'the kit says nothing about seats by default');
   assert.equal(r.small, 'Driver,Gunner,P3');
-  assert.equal(r.availableIsActive, true, 'an Available controller can be active (recent input)');
-  assert.equal(r.slottedIsIdle, true, 'and a Slotted one can be idle');
-  assert.equal(r.strip, 'Driver/team-b Gunner/team-a -/- -/-');
+  assert.equal(r.availableIsActive, true, 'a controller with no slot can be active (recent input)');
+  assert.equal(r.slottedIsIdle, true, 'and a slotted one can be idle');
+  assert.equal(r.strip, 'Driver/team-b Gunner/team-a P3/accent -/-');
   assert.equal(r.stripReady, true);
   assert.equal(r.stripSpare, true);
+});
+
+test('uf-controller-roster: labels are the game\'s words; takePosition counts places by position', skip, async () => {
+  const r = await ev(async () => {
+    const raf = () => new Promise((r) => setTimeout(r, 0));
+    const el = document.createElement('uf-controller-roster'); el.variant = 'list'; el.capacity = 2; document.body.appendChild(el);
+    const chips = () => Array.from(el.querySelectorAll('.ucr-row')).map((row) => Array.from(row.querySelectorAll('uf-chip')).map((c) => c.textContent.trim()).join(' '));
+    const rows = [
+      { key: 'a', name: 'DualSense', shortName: 'DualSense', available: true, slotted: true, player: 1, position: { label: 'Captain', tone: 'captain' }, ready: true },
+      { key: 'b', name: 'Steam Controller', shortName: 'Steam', available: true, slotted: true, player: 2, glyphFamily: 'steam' },
+      { key: 'c', name: 'Xbox', shortName: 'Xbox', available: true, slotted: false },
+    ];
+    el.rows = rows; await raf();
+    const out = { defaults: { ...el.labels }, slotHead: el.querySelector('.ucr-head span')?.textContent, slotChips: chips() };
+    el.labels = { slots: 'seats', slotted: 'JOINED', positioned: 'SEATED', takePosition: 'take a seat' }; await raf();
+    out.seatHead = el.querySelector('.ucr-head span')?.textContent; out.seatChips = chips(); out.taken = el.taken; out.full = el.full;
+    el.variant = 'strip'; await raf();
+    out.strip = Array.from(el.querySelectorAll('.ucr-chip')).map((c) => c.textContent.replace(/\s+/g, ' ').trim());
+    el.labels = null; await raf();
+    out.reset = el.querySelector('.ucr-head span')?.textContent;
+    el.remove(); return out;
+  });
+  assert.deepEqual(r.defaults, { slots: 'slots', slotted: 'SLOTTED', available: 'AVAILABLE', positioned: '', ready: 'READY', unavailable: 'Unavailable', takePosition: '' });
+  assert.equal(r.slotHead, '2 of 2 slots taken');
+  assert.deepEqual(r.slotChips, ['SLOTTED READY', 'SLOTTED', 'AVAILABLE']);
+  assert.equal(r.seatHead, '1 of 2 seats taken', 'only the player with a position has taken a seat');
+  assert.deepEqual(r.seatChips, ['SEATED READY', 'JOINED', 'AVAILABLE']);
+  assert.deepEqual([r.taken, r.full], [1, false]);
+  assert.equal(r.strip[0], 'CaptainDualSenseready');
+  assert.match(r.strip[1], /^Steamjoined · .*take a seat$/);
+  assert.match(r.strip[2], /^Xboxpress .*to join$/);
+  assert.equal(r.reset, '2 of 2 slots taken', 'null goes back to the slot words');
+});
+
+test('uf-controller-roster: a slotted row whose controller is Unavailable says so; the empty list says connect', skip, async () => {
+  const r = await ev(async () => {
+    const raf = () => new Promise((r) => setTimeout(r, 0));
+    const el = document.createElement('uf-controller-roster'); el.variant = 'list'; document.body.appendChild(el);
+    await raf();
+    const out = { empty: el.querySelector('.ucr-empty')?.textContent };
+    const rows = [
+      { key: 'a', name: 'Steam Controller', shortName: 'Steam', available: false, slotted: true, player: 1 },
+      { key: 'b', name: 'DualSense', shortName: 'DualSense', available: true, slotted: true, player: 2 },
+    ];
+    el.rows = rows; await raf();
+    out.list = Array.from(el.querySelectorAll('.ucr-row')).map((row) => Array.from(row.querySelectorAll('uf-chip')).map((c) => c.textContent.trim() + ':' + c.getAttribute('tone')).join(' '));
+    out.listClass = Array.from(el.querySelectorAll('.ucr-row')).map((row) => row.classList.contains('ucr-unavailable'));
+    el.variant = 'strip'; await raf();
+    out.strip = Array.from(el.querySelectorAll('.ucr-chip')).map((c) => c.textContent.replace(/\s+/g, ' ').trim());
+    // Available again: the row re-renders without the word.
+    el.rows = rows.map((x) => ({ ...x, available: true })); await raf();
+    out.back = Array.from(el.querySelectorAll('.ucr-chip')).map((c) => c.textContent.replace(/\s+/g, ' ').trim());
+    el.labels = { unavailable: 'Phone locked' }; el.rows = rows; await raf();
+    out.own = el.querySelector('.ucr-off')?.textContent;
+    el.remove(); return out;
+  });
+  assert.equal(r.empty, 'No controllers yet: press a button on one, or connect it.');
+  assert.deepEqual(r.list, ['SLOTTED:warn UNAVAILABLE:danger', 'SLOTTED:warn']);
+  assert.deepEqual(r.listClass, [true, false]);
+  assert.deepEqual(r.strip, ['P1SteamUnavailable', 'P2DualSense']);
+  assert.deepEqual(r.back, ['P1Steam', 'P2DualSense']);
+  assert.equal(r.own, 'Phone locked');
 });
 
 test('uf-sheet: children move into the card; Esc closes with a reason; attachFocus scopes and restores', skip, async () => {
