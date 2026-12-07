@@ -1,6 +1,6 @@
 # Controllers and players
 
-**Status:** the model and vocabulary for the lab and every House Tandem game (lab #174, refactor plan #176). The model is the first half of this page. controller-core 0.14, the UI kit 1.0 and the lab's apps follow it and have only these names; *Where the code is today* says what matches, and lists the older names that were removed.
+**Status:** the model and vocabulary for the lab and every House Tandem game (lab #174, refactor plan #176). The model is the first half of this page. controller-core 0.14, the UI kit 0.10 and the lab's apps follow it and have only these names; *Where the code is today* says what matches, and lists the older names that were removed.
 
 ## The model
 
@@ -275,7 +275,7 @@ Events are heard with `mgr.on((type, data) => …)` or `mgr.on(type, fn)`.
 
 ## Where the code is today
 
-controller-core 0.14, the UI kit 1.0, rooms-relay 1.0 and the lab's own apps follow the model, and have no older name left (lab #176 step 8).
+controller-core 0.14, the UI kit 0.10, rooms-relay 0.4 and the lab's own apps follow the model, and have no older name left (lab #176 step 8).
 
 **What matches**
 
@@ -301,7 +301,7 @@ controller-core 0.14, the UI kit 1.0, rooms-relay 1.0 and the lab's own apps fol
 - `unbindPlayerControllerSlotAfterUnavailableMs`: Not set (`null`, the default), the manager keeps the rule it always had: a slot that holds its controller's WebHID source is unbound at once when that controller stops reporting (switched off), and every other slot is kept, a disconnected controller's too. `{ stoppedReporting: 0, disconnected: Infinity }` does the same for those slots and also unbinds a slot that does not hold the WebHID source.
 - The manager keeps its slots in `maxPlayerControllerSlots` pre-made places (a private class, `Place`). No app sees one.
 
-**Older names, removed in step 8 (core 0.14, UI kit 1.0, rooms-relay 1.0)**
+**Older names, removed in step 8 (core 0.14, UI kit 0.10, rooms-relay 0.4)**
 
 None of these exists any more. The right column is what to use.
 

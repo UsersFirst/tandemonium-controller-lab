@@ -10,7 +10,7 @@ Typed, build-free Web Components and design tokens shared by Tandemonium and the
 - `gallery.html` — every element in every state; captured by `npm run ui:screenboard -- --manifest ui-gallery`. Published at lab.housetandem.com/ui/gallery.html.
 - `test/browser.test.mjs` — the elements in headless Chrome (skips without puppeteer).
 
-## Elements (1.0)
+## Elements (0.10)
 
 | element | what it is |
 |---|---|
@@ -48,7 +48,7 @@ Typed, build-free Web Components and design tokens shared by Tandemonium and the
   ```
 
   Tandemonium passes Captain / Stoker as labels.
-- **Tones `first` / `second`** (and `--uf-color-first` / `--uf-color-second`) colour order 0 and 1 in a team. The older tone names and tokens from kit 0.8 and before (`captain` / `stoker`) were removed in 1.0.
+- **Tones `first` / `second`** (and `--uf-color-first` / `--uf-color-second`) colour order 0 and 1 in a team. The older tone names and tokens from kit 0.8 and before (`captain` / `stoker`) were removed in 0.10.
 - **`<uf-player-controller order="…">`**: the player's order in its lab team (0 first, `-1` when not said). `position` stays the game's word for it.
 - **`<uf-controller-roster>`** reads `teamNumber` and `orderInTeam` on a row (core 0.12 sends them on slot rows). The labels `places` and `teams` (lists of words) name them: the badge shows `places[orderInTeam]`, the list line `teams[teamNumber - 1] · places[orderInTeam]`. A row's own `position` still wins. With neither label set nothing changes. `positioned` and `takePosition` are unchanged: they are for a game that keeps positions of its own, picked after joining (Tandemonium's seats today).
 - **Past a lowered limit** (core's `team.withinTeamLimit` / `player.withinPlayerLimit` false): `<uf-team>` marks the player's element `data-beyond-limit` and shows `labels.beyondLimit` as its line when the game gives one (Tandemonium: 'watching'); the roster adds a `labels.beyondLimit` chip for a row with `withinLimits: false`. Nothing shows by default.
@@ -78,11 +78,11 @@ Typed, build-free Web Components and design tokens shared by Tandemonium and the
 - **The empty list** says "press a button on one, or connect it".
 - **`<uf-player-controller>`** is unchanged. Its `position` is the game's label, and its five `state` values are looks (open · candidate · joined · ready · locked), not states of a player. When a joined player's controller is Unavailable the app says so in `dev` or `hint`.
 
-### Removed in 1.0.0 (lab #176 step 8)
+### Removed in 0.10.0 (lab #176 step 8)
 
 **Breaking: every older name is gone.** A page that still uses one shows an unknown tag or an unstyled row; nothing warns. Rows from controller-core 0.11 and later already have the new shape.
 
-| Removed in 1.0 | Use |
+| Removed in 0.10 | Use |
 |---|---|
 | `<uf-seat>`, `UfSeat`, `@usersfirst/ui/elements/uf-seat` | `<uf-player-controller>`, `UfPlayerController`, `…/elements/uf-player-controller` |
 | `seat` attribute and property | `position` |

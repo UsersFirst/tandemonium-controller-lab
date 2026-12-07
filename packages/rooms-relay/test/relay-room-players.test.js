@@ -2,7 +2,7 @@
 // held by the account or device that took it (and for ROOM_PLAYER_HOLD_MS after it leaves);
 // anyone else is told the room is full. A relay token must be genuine. Both players here = a
 // pair proof and a P2P key for the two of them. TURN credentials only for a player in the room.
-// (lab #176: the older names seatDecision and SEAT_HOLD_MS are gone since 1.0; see the last tests.)
+// (lab #176: the older names seatDecision and SEAT_HOLD_MS are gone since 0.4; see the last tests.)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room as TandemRoom, decideRoomPlayerEntry, roomPlayersFromStorage, roomPlayersToStorage, isRoomCode, cleanDevice } from '../src/relay.js';
@@ -168,7 +168,7 @@ test('TURN credentials: only for a player in the room; bad room codes are refuse
   assert.equal(res.status, 403, 'no room: no credentials');
 });
 
-// ── lab #176: the older names are gone (1.0), and the stored record ──
+// ── lab #176: the older names are gone (0.4), and the stored record ──
 
 test('the older names are gone: no seatDecision, no SEAT_HOLD_MS', () => {
   assert.equal('seatDecision' in relayModule, false);

@@ -80,14 +80,14 @@ The relay uses the vocabulary of `docs/CONTROLLERS-AND-PLAYERS.md`. It knows **p
 
 Unchanged, because none of them is a retired word: the query parameters (`room`, `role`, `device`, `token`, `name`, `key`), the path `/turn-credentials`, the message types (`waiting`, `partner-ready`, `disconnect`, `relay`, `room-full`) and their fields, the close codes and reasons (4009 `room-full`, 1000 `replaced`), the storage key `meta`, and the pair proof's other fields.
 
-Older names, removed in 1.0.0 (lab #176 step 8):
+Older names, removed in 0.4.0 (lab #176 step 8):
 
 | Removed | Use |
 |---|---|
 | `seatDecision(seat, open, who, now)` | `decideRoomPlayerEntry(roomPlayer, connected, who, now)`. It takes a `RoomPlayer` (`leftAt`), not the stored record (`releasedAt`); `roomPlayersFromStorage()` maps one to the other. Same answers: `'owner'`, `'free'`, `'full'`. |
 | `SEAT_HOLD_MS` (`./room-proof`) | `ROOM_PLAYER_HOLD_MS`, the same value |
 
-1.0.0 changes nothing else: the wire (version 2), the stored records and the Worker's behaviour are those of 0.3.1.
+0.4.0 changes nothing else: the wire (version 2), the stored records and the Worker's behaviour are those of 0.3.1.
 
 The package's entry points (`.`, `./relay`, `./room-proof`) and the `Room` class are as before.
 

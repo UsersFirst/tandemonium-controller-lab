@@ -4,7 +4,7 @@ Status: proposal, 2026-10-20. Nothing here is built yet.
 Source: the Tandemonium desktop/TV review ([petegordon/Tandemonium#428](https://github.com/petegordon/Tandemonium/issues/428), mockups on draft PR [#429](https://github.com/petegordon/Tandemonium/pull/429), `scripts/ui-audit/layouts/` rounds 1–5).
 Builds on: [UI-DESIGN-SYSTEM-PLAN.md](UI-DESIGN-SYSTEM-PLAN.md) (D1–D4, "Next" item 5: `uf-card` / `uf-sheet` "when the second use appears").
 
-**Names (ui 0.8, lab #176):** this document uses the vocabulary of [CONTROLLERS-AND-PLAYERS.md](CONTROLLERS-AND-PLAYERS.md). The lobby element is `<uf-player-controller>` (it was `<uf-seat>`, removed in ui 1.0), its label attribute is `position` (was `seat`), and the roster says a controller is **Available** (no slot yet) or **Slotted** (a PlayerControllerSlot binds it to a player); its older words were CONNECTED and JOINED. A slotted controller that is Unavailable says so. "Seat" is left only where it is Tandemonium's own word for a place on the bike, or the name of something in the game's code. See *Names and deprecated aliases* at the end.
+**Names (ui 0.8, lab #176):** this document uses the vocabulary of [CONTROLLERS-AND-PLAYERS.md](CONTROLLERS-AND-PLAYERS.md). The lobby element is `<uf-player-controller>` (it was `<uf-seat>`, removed in ui 0.10), its label attribute is `position` (was `seat`), and the roster says a controller is **Available** (no slot yet) or **Slotted** (a PlayerControllerSlot binds it to a player); its older words were CONNECTED and JOINED. A slotted controller that is Unavailable says so. "Seat" is left only where it is Tandemonium's own word for a place on the bike, or the name of something in the game's code. See *Names and deprecated aliases* at the end.
 
 The review settled on one TV/desktop lobby layout:
 - The painting is a fixed panel on the right, with the wordmark on it.
@@ -197,7 +197,7 @@ One element, two densities, fed by core's `controllerRoster()`.
   - A 1080p desk monitor gets the TV sizes too. That's accepted: one look on every large screen.
   - The game's `--ls` scaling (`calc(N * var(--ls))`, from 1.8px at 1080p) then goes away screen by screen.
 - **`--uf-stage-inset`:** the width reserved for an art panel (Tandemonium: 535px). Sheets, the bar and the stage all respect it.
-- Existing tones cover a team's places: `--uf-color-first`, `-second`, `-team-a`, `-team-b` (the kit 0.8 names of the first two were removed in ui 1.0). `uf-team tone="coop"` uses the first place's colour for its frame.
+- Existing tones cover a team's places: `--uf-color-first`, `-second`, `-team-a`, `-team-b` (the kit 0.8 names of the first two were removed in ui 0.10). `uf-team tone="coop"` uses the first place's colour for its frame.
 
 ## Kit 0.4 (added 2026-10-20): room, Garage, end of ride
 
@@ -274,11 +274,11 @@ Core field names (`shortName`, `glyphFamily`, `connection`) stay short, because 
 6. **No game vocabulary in shared packages.** Core's roster types a position's `team` / `role` as the app's own strings (passed through, with optional `label` / `tone` for display), not one game's place names. Fixed in #125.
 7. **Rooms, join codes and phone as controller move into the lab** after the UI step (section above). Supersedes the earlier "stays in Tandemonium" line.
 
-## Names (ui 0.7), and the older names removed in ui 1.0 (lab #176)
+## Names (ui 0.7), and the older names removed in ui 0.10 (lab #176)
 
-The kit moved to the vocabulary of [CONTROLLERS-AND-PLAYERS.md](CONTROLLERS-AND-PLAYERS.md) in 0.7 and kept every older name as an alias until 1.0. In 1.0 (lab #176, step 8) the older names were removed:
+The kit moved to the vocabulary of [CONTROLLERS-AND-PLAYERS.md](CONTROLLERS-AND-PLAYERS.md) in 0.7 and kept every older name as an alias until 0.10. In 0.10 (lab #176, step 8) the older names were removed:
 
-| Name | Older name, removed in 1.0 | Where |
+| Name | Older name, removed in 0.10 | Where |
 |---|---|---|
 | `<uf-player-controller>`, class `UfPlayerController`, `elements/uf-player-controller.js` | `<uf-seat>`, class `UfSeat`, `elements/uf-seat.js` | the lobby element |
 | attribute and property `position` | `seat` | `uf-player-controller` |

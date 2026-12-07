@@ -328,7 +328,7 @@ test('uf-player-controller: position labels the place; the older seat attribute 
   assert.equal(r.states, 'open,candidate,joined,ready,locked', 'the five states are unchanged');
 });
 
-test('<uf-seat>, UfSeat and uf-team.seats() are gone (ui 1.0)', skip, async () => {
+test('<uf-seat>, UfSeat and uf-team.seats() are gone (ui 0.10)', skip, async () => {
   const r = await ev(async () => {
     const raf = () => new Promise((r) => setTimeout(r, 0));
     const kit = await import('/packages/ui/src/index.js');
