@@ -88,7 +88,7 @@ test('MC-12 · two Puck bodies + an idle receiver interface: two slots, no cross
   });
 });
 
-test('MC-16 · co-op, two Puck bodies: the stoker stands up (B) and A binds its slot again to its own body', async () => {
+test('MC-16 · co-op, two Puck bodies: the second player stands up (B) and A binds its slot again to its own body', async () => {
   await withRig({ hid: [hidDevice.steamPuck('body-1'), hidDevice.steamPuck('body-2'), hidDevice.puckIdleSibling('puck-idle')] }, (rig) => {
     rig.tapHid('body-1', FACE_A.steam, 60).tick(300);
     rig.tapHid('body-2', FACE_A.steam, 60).tick(300);

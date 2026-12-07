@@ -1,0 +1,137 @@
+{
+ "log": [
+  [
+   "server1",
+   "send",
+   "{\"type\":\"waiting\",\"fresh\":true,\"lastUsedAt\":null,\"partnerSeenAt\":null,\"partnerName\":null}"
+  ],
+  [
+   "server2",
+   "send",
+   "{\"type\":\"partner-ready\",\"role\":\"first\",\"name\":\"Pete\",\"pair\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJwYWlyIiwicm9vbSI6IlRORE0tQUJDRCIsImZpcnN0Ijp7ImciOiJoX1B3c2FadXJXMktVRm40S0ZITDJDeHAifSwic2Vjb25kIjp7InUiOiI0MiIsImwiOjN9LCJpYXQiOjE4MDAwMDAwMDEsImV4cCI6MTgwMDAyMTYwMX0.zTT63Hi4_nFGqTmpPBNAEYkOr4fT5SNg4b3IZX4TrHg\",\"p2p\":\"070707070707070707070707\",\"partnerGuest\":\"h_PwsaZurW2KUFn4KFHL2Cxp\"}"
+  ],
+  [
+   "server1",
+   "send",
+   "{\"type\":\"partner-ready\",\"role\":\"second\",\"name\":\"Sam\",\"pair\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJwYWlyIiwicm9vbSI6IlRORE0tQUJDRCIsImZpcnN0Ijp7ImciOiJoX1B3c2FadXJXMktVRm40S0ZITDJDeHAifSwic2Vjb25kIjp7InUiOiI0MiIsImwiOjN9LCJpYXQiOjE4MDAwMDAwMDEsImV4cCI6MTgwMDAyMTYwMX0.zTT63Hi4_nFGqTmpPBNAEYkOr4fT5SNg4b3IZX4TrHg\",\"p2p\":\"070707070707070707070707\",\"partnerGuest\":null}"
+  ],
+  [
+   "server1",
+   "send",
+   [
+    3,
+    1,
+    2
+   ]
+  ],
+  [
+   "server1",
+   "send",
+   "{\"type\":\"relay\",\"data\":[9,8]}"
+  ],
+  [
+   "server3",
+   "send",
+   "{\"type\":\"room-full\"}"
+  ],
+  [
+   "server3",
+   "close",
+   4009,
+   "room-full"
+  ],
+  [
+   "server1",
+   "close",
+   1000,
+   "replaced"
+  ],
+  [
+   "server4",
+   "send",
+   "{\"type\":\"partner-ready\",\"role\":\"second\",\"name\":\"Sam\",\"pair\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJwYWlyIiwicm9vbSI6IlRORE0tQUJDRCIsImZpcnN0Ijp7ImciOiJoX1B3c2FadXJXMktVRm40S0ZITDJDeHAifSwic2Vjb25kIjp7InUiOiI0MiIsImwiOjN9LCJpYXQiOjE4MDAwMDAwMDMsImV4cCI6MTgwMDAyMTYwM30.Unn2KwN2guzmb6iD0JvHzVz8XZCbcZLmEkWUDpe0mAY\",\"p2p\":\"070707070707070707070707\",\"partnerGuest\":null}"
+  ],
+  [
+   "server2",
+   "send",
+   "{\"type\":\"partner-ready\",\"role\":\"first\",\"name\":null,\"pair\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXAiOiJwYWlyIiwicm9vbSI6IlRORE0tQUJDRCIsImZpcnN0Ijp7ImciOiJoX1B3c2FadXJXMktVRm40S0ZITDJDeHAifSwic2Vjb25kIjp7InUiOiI0MiIsImwiOjN9LCJpYXQiOjE4MDAwMDAwMDMsImV4cCI6MTgwMDAyMTYwM30.Unn2KwN2guzmb6iD0JvHzVz8XZCbcZLmEkWUDpe0mAY\",\"p2p\":\"070707070707070707070707\",\"partnerGuest\":\"h_PwsaZurW2KUFn4KFHL2Cxp\"}"
+  ],
+  [
+   "server1",
+   "send",
+   "{\"type\":\"disconnect\",\"role\":\"second\"}"
+  ],
+  [
+   "server4",
+   "send",
+   "{\"type\":\"disconnect\",\"role\":\"second\"}"
+  ],
+  [
+   "server5",
+   "send",
+   "{\"type\":\"room-full\"}"
+  ],
+  [
+   "server5",
+   "close",
+   4009,
+   "room-full"
+  ]
+ ],
+ "tags": [
+  [
+   "first"
+  ],
+  [
+   "second"
+  ],
+  [
+   "first"
+  ]
+ ],
+ "statuses": [
+  101,
+  101,
+  400
+ ],
+ "joined": [
+  true,
+  true,
+  false,
+  true,
+  false
+ ],
+ "stored": {
+  "seats": {
+   "first": {
+    "sub": null,
+    "lid": null,
+    "device": "device-first",
+    "gk": "h_PwsaZurW2KUFn4KFHL2Cxp",
+    "releasedAt": null
+   },
+   "p2p": "070707070707070707070707",
+   "second": {
+    "sub": "42",
+    "lid": 3,
+    "device": "device-second",
+    "gk": null,
+    "releasedAt": 1800000004000
+   }
+  },
+  "meta": {
+   "createdAt": 1800000000000,
+   "lastUsedAt": 1800000004000,
+   "seen": {
+    "first": {
+     "at": 1800000003000,
+     "name": "Pete"
+    },
+    "second": {
+     "at": 1800000004000,
+     "name": "Sam"
+    }
+   }
+  }
+ }
+}

@@ -69,7 +69,7 @@ test('bug 4 · Steam\'s "Xbox" twin of a slotted Steam Controller, revealed only
   await withRig({ hid: [hidDevice.steamPuck('body-1'), hidDevice.steamPuck('body-2')], steam: [{ index: 0, handle: '100', type: '14' }, { index: 1, handle: '101', type: '14' }] }, (rig) => {
     rig.tapHid('body-1', FACE_A.steam, 60).tick(200);
     rig.tapHid('body-2', FACE_A.steam, 60).tick(200);
-    assert.equal(rig.slot('P2').hid, 'body-2', '(setup) body 2 is the stoker');
+    assert.equal(rig.slot('P2').hid, 'body-2', '(setup) body 2 is the second player');
     const twin = rig.pads.plug('xbox', { hidden: true });
     rig.hid.hold('body-2', FACE_A.steam, true); rig.tick(10);
     rig.pads.hold(twin, 'A', true); rig.tick(80);

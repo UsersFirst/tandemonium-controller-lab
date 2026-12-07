@@ -62,31 +62,31 @@ test('decideRoomPlayerEntry: owner by account or device; held while connected or
 
 test('a stranger can\'t take or listen to a held place: "room-full", closed, nothing of the room sent', async () => {
   const R = room();
-  const cap = (await R.dial('captain', { device: 'device-captain', name: 'Pete' })).joined;
-  const sto = (await R.dial('stoker', { device: 'device-stoker', name: 'Sam' })).joined;
+  const cap = (await R.dial('first', { device: 'device-first', name: 'Pete' })).joined;
+  const sto = (await R.dial('second', { device: 'device-second', name: 'Sam' })).joined;
   assert.ok(cap && sto);
-  for (const role of ['captain', 'stoker']) {
+  for (const role of ['first', 'second']) {
     const before = R.socks.length;
     const res = await R.r.fetch({ url: 'https://relay/?' + new URLSearchParams({ room: 'TNDM-ABCD', role, device: 'device-stranger' }) });
     assert.equal(R.socks.length, before, 'not let in');
     assert.equal(res.status, 101);
   }
-  assert.equal(cap.readyState, 1, 'the captain was not replaced');
+  assert.equal(cap.readyState, 1, 'the first was not replaced');
   assert.equal(sto.readyState, 1);
   await R.r.webSocketMessage(cap, 'secret ride data');
   // no device at all is a stranger too
-  assert.equal((await R.dial('stoker')).joined, null);
+  assert.equal((await R.dial('second')).joined, null);
 });
 
 test('the player gets its place back: a re-dial from the same device, or the same account from another device', async () => {
   const R = room();
-  await R.dial('captain', { device: 'device-captain' });
-  const t = await relayToken('42', 'stoker');
-  const sto1 = (await R.dial('stoker', { device: 'device-phone', token: t })).joined;
-  const sto2 = (await R.dial('stoker', { device: 'device-phone' })).joined;          // its own re-dial
+  await R.dial('first', { device: 'device-first' });
+  const t = await relayToken('42', 'second');
+  const sto1 = (await R.dial('second', { device: 'device-phone', token: t })).joined;
+  const sto2 = (await R.dial('second', { device: 'device-phone' })).joined;          // its own re-dial
   assert.ok(sto2, 'same device: let in (replaces its old socket)');
   await R.leave(sto2);
-  const sto3 = (await R.dial('stoker', { device: 'device-laptop', token: await relayToken('42', 'stoker') })).joined;
+  const sto3 = (await R.dial('second', { device: 'device-laptop', token: await relayToken('42', 'second') })).joined;
   assert.ok(sto3, 'same account, another device');
   assert.ok(sto1);
 });
@@ -95,14 +95,14 @@ test('a place left empty stays its player\'s for a while, then is free for someo
   const realNow = Date.now; let now = 50_000_000; Date.now = () => now;
   try {
     const R = room();
-    const cap = (await R.dial('captain', { device: 'device-captain' })).joined;
-    const sto = (await R.dial('stoker', { device: 'device-stoker' })).joined;
+    const cap = (await R.dial('first', { device: 'device-first' })).joined;
+    const sto = (await R.dial('second', { device: 'device-second' })).joined;
     const key1 = cap.sent.find((m) => m.type === 'partner-ready').p2p;
     await R.leave(sto);
     now += 60_000;
-    assert.equal((await R.dial('stoker', { device: 'device-new-friend' })).joined, null, 'still held');
+    assert.equal((await R.dial('second', { device: 'device-new-friend' })).joined, null, 'still held');
     now += ROOM_PLAYER_HOLD_MS;
-    const friend = (await R.dial('stoker', { device: 'device-new-friend' })).joined;
+    const friend = (await R.dial('second', { device: 'device-new-friend' })).joined;
     assert.ok(friend, 'free after the hold');
     const key2 = friend.sent.find((m) => m.type === 'partner-ready').p2p;
     assert.ok(key1 && key2 && key1 !== key2, 'a new player means a new P2P key');
@@ -111,28 +111,28 @@ test('a place left empty stays its player\'s for a while, then is free for someo
 
 test('a relay token must be genuine and for this room and role (an expired one still names its account)', async () => {
   const R = room();
-  assert.equal((await R.dial('captain', { device: 'device-captain', token: 'not.a.token' })).res.status, 403);
-  assert.equal((await R.dial('captain', { device: 'device-captain', token: await relayToken('1', 'captain', 'TNDM-ABCD', 'other') })).res.status, 403);
-  assert.equal((await R.dial('captain', { device: 'device-captain', token: await relayToken('1', 'stoker') })).res.status, 403);
-  assert.equal((await R.dial('captain', { device: 'device-captain', token: await relayToken('1', 'captain', 'TNDM-ZZZZ') })).res.status, 403);
-  const expired = await signToken({ sub: '1', room: 'TNDM-ABCD', role: 'captain' }, SECRET, -60);
-  assert.ok((await R.dial('captain', { device: 'device-captain', token: expired })).joined, 'a ride outlasts the 5-minute token');
+  assert.equal((await R.dial('first', { device: 'device-first', token: 'not.a.token' })).res.status, 403);
+  assert.equal((await R.dial('first', { device: 'device-first', token: await relayToken('1', 'first', 'TNDM-ABCD', 'other') })).res.status, 403);
+  assert.equal((await R.dial('first', { device: 'device-first', token: await relayToken('1', 'second') })).res.status, 403);
+  assert.equal((await R.dial('first', { device: 'device-first', token: await relayToken('1', 'first', 'TNDM-ZZZZ') })).res.status, 403);
+  const expired = await signToken({ sub: '1', room: 'TNDM-ABCD', role: 'first' }, SECRET, -60);
+  assert.ok((await R.dial('first', { device: 'device-first', token: expired })).joined, 'a ride outlasts the 5-minute token');
 });
 
 test('both players here: each gets a pair proof naming the two of them (a guest by guest key, never device id)', async () => {
   const R = room();
-  const cap = (await R.dial('captain', { device: 'device-captain', token: await relayToken('7', 'captain') })).joined;
-  const sto = (await R.dial('stoker', { device: 'device-guest-1' })).joined;
+  const cap = (await R.dial('first', { device: 'device-first', token: await relayToken('7', 'first') })).joined;
+  const sto = (await R.dial('second', { device: 'device-guest-1' })).joined;
   const toCap = cap.sent.find((m) => m.type === 'partner-ready');
   const toSto = sto.sent.find((m) => m.type === 'partner-ready');
   assert.equal(toCap.pair, toSto.pair);
   assert.equal(toCap.p2p, toSto.p2p);
   const gk = await guestKey(SECRET, 'device-guest-1');
-  assert.equal(toCap.partnerGuest, gk, 'the captain learns the guest partner\'s key');
-  assert.equal(toSto.partnerGuest, null, 'the captain is signed in: no guest key');
+  assert.equal(toCap.partnerGuest, gk, 'the first learns the guest partner\'s key');
+  assert.equal(toSto.partnerGuest, null, 'the first is signed in: no guest key');
   assert.ok(!JSON.stringify([...cap.sent, ...sto.sent]).includes('device-guest-1'), 'device ids never reach the other player');
-  assert.deepEqual(await partnerFromProof(SECRET, toCap.pair, '7', 'captain'), { role: 'stoker', guestKey: gk });
-  assert.equal(await partnerFromProof(SECRET, toCap.pair, '8', 'captain'), null, 'only for the player it names');
+  assert.deepEqual(await partnerFromProof(SECRET, toCap.pair, '7', 'first'), { role: 'second', guestKey: gk });
+  assert.equal(await partnerFromProof(SECRET, toCap.pair, '8', 'first'), null, 'only for the player it names');
 });
 
 test('TURN credentials: only for a player in the room; bad room codes are refused at the door', async () => {
@@ -142,18 +142,18 @@ test('TURN credentials: only for a player in the room; bad room codes are refuse
   let sentBody = null;
   globalThis.fetch = async (_u, init) => { minted++; sentBody = init.body; return { ok: true, text: async () => '{"iceServers":{"urls":["turn:x"]}}' }; };
   try {
-    const cap = (await R.dial('captain', { device: 'device-captain' })).joined;
+    const cap = (await R.dial('first', { device: 'device-first' })).joined;
     const turn = (q) => R.r.fetch({ url: 'https://relay/turn-credentials?' + new URLSearchParams({ room: 'TNDM-ABCD', ...q }) });
-    assert.equal((await turn({ role: 'captain', device: 'device-captain' })).status, 403, 'no partner yet: nothing to connect to');
-    assert.equal((await turn({ role: 'captain', key: '' })).status, 403);
+    assert.equal((await turn({ role: 'first', device: 'device-first' })).status, 403, 'no partner yet: nothing to connect to');
+    assert.equal((await turn({ role: 'first', key: '' })).status, 403);
     assert.equal(minted, 0);
-    await R.dial('stoker', { device: 'device-stoker' });
+    await R.dial('second', { device: 'device-second' });
     const key = cap.sent.find((m) => m.type === 'partner-ready').p2p;
-    assert.equal((await turn({ role: 'captain', device: 'device-captain' })).status, 403, 'a device id is not the proof');
-    assert.equal((await turn({ role: 'captain', key: 'f'.repeat(key.length) })).status, 403);
+    assert.equal((await turn({ role: 'first', device: 'device-first' })).status, 403, 'a device id is not the proof');
+    assert.equal((await turn({ role: 'first', key: 'f'.repeat(key.length) })).status, 403);
     assert.equal((await turn({ role: 'spectator', key })).status, 403);
     assert.equal(minted, 0);
-    const ok = await turn({ role: 'captain', key });
+    const ok = await turn({ role: 'first', key });
     assert.equal(ok.status, 200);
     assert.equal(minted, 1);
     assert.equal(JSON.parse(sentBody).ttl, 3600, 'credentials last an hour');
@@ -175,7 +175,7 @@ test('the older names still work: seatDecision takes the stored shape (releasedA
   const who = [{}, { device: 'dev-aaaaaaaa' }, { sub: '7', device: 'other-device' }, { device: 'dev-bbbbbbbb' }];
   const records = [null, seat, { ...seat, releasedAt: now - 1000 }, { ...seat, releasedAt: now - SEAT_HOLD_MS - 1 }];
   for (const stored of records) for (const open of [true, false]) for (const w of who) {
-    const roomPlayer = stored ? roomPlayersFromStorage({ captain: stored }).captain : null;
+    const roomPlayer = stored ? roomPlayersFromStorage({ first: stored }).first : null;
     assert.equal(seatDecision(stored, open, w, now), decideRoomPlayerEntry(roomPlayer, open, w, now));
   }
   assert.equal(seatDecision(seat, true, { device: 'dev-bbbbbbbb' }, now), 'full');
@@ -185,13 +185,13 @@ test('the older names still work: seatDecision takes the stored shape (releasedA
 
 test('the stored record keeps its 0.1 names: key "seats", field "releasedAt"; JS reads leftAt; the mapping goes both ways', async () => {
   const stored = {
-    captain: { sub: null, lid: null, device: 'device-captain', gk: 'h_x', releasedAt: null },
+    first: { sub: null, lid: null, device: 'device-first', gk: 'h_x', releasedAt: null },
     p2p: 'abc',
-    stoker: { sub: '42', lid: 3, device: 'device-stoker', gk: null, releasedAt: 123 },
+    second: { sub: '42', lid: 3, device: 'device-second', gk: null, releasedAt: 123 },
   };
   const roomPlayers = roomPlayersFromStorage(stored);
-  assert.equal(roomPlayers.stoker.leftAt, 123);
-  assert.ok(!('releasedAt' in roomPlayers.stoker) && !('leftAt' in stored.stoker));
+  assert.equal(roomPlayers.second.leftAt, 123);
+  assert.ok(!('releasedAt' in roomPlayers.second) && !('leftAt' in stored.second));
   assert.equal(roomPlayers.p2p, 'abc');
   assert.deepEqual(roomPlayersToStorage(roomPlayers), stored);
   assert.equal(JSON.stringify(roomPlayersToStorage(roomPlayers)), JSON.stringify(stored), 'the same fields in the same order');
@@ -201,11 +201,11 @@ test('the stored record keeps its 0.1 names: key "seats", field "releasedAt"; JS
   const realNow = Date.now; let now = 50_000_000; Date.now = () => now;
   try {
     const R = room();
-    R.data.set('seats', { stoker: { sub: null, lid: null, device: 'device-stoker', gk: null, releasedAt: now - 60_000 }, p2p: 'k' });
-    assert.equal((await R.dial('stoker', { device: 'device-new-friend' })).joined, null, 'held: read from releasedAt');
-    assert.ok((await R.dial('stoker', { device: 'device-stoker' })).joined, 'its own player comes back');
-    assert.deepEqual(Object.keys(R.data.get('seats').stoker), ['sub', 'lid', 'device', 'gk', 'releasedAt']);
-    assert.equal(R.data.get('seats').stoker.releasedAt, null);
+    R.data.set('seats', { second: { sub: null, lid: null, device: 'device-second', gk: null, releasedAt: now - 60_000 }, p2p: 'k' });
+    assert.equal((await R.dial('second', { device: 'device-new-friend' })).joined, null, 'held: read from releasedAt');
+    assert.ok((await R.dial('second', { device: 'device-second' })).joined, 'its own player comes back');
+    assert.deepEqual(Object.keys(R.data.get('seats').second), ['sub', 'lid', 'device', 'gk', 'releasedAt']);
+    assert.equal(R.data.get('seats').second.releasedAt, null);
     assert.ok(!R.data.has('roomPlayers'), 'no new storage key');
   } finally { Date.now = realNow; }
 });

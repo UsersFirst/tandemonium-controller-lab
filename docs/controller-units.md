@@ -139,7 +139,7 @@ ControllerUnit
 | 1 | DualSense listed, ✕ never binds a slot to it in versus | two bind paths (the game's Steam snapshot, since deleted) | one bind path per unit; Steam is evidence fed in, not a bind path; `claimUnitForSlot` | `bug 1` |
 | 2 | DualSense connected after launch: the join card is the frozen Gamepad entry, ✕ only in the WebHID synthetic | two sources, no unit | linked pad + WebHID = one unit; `unit.frame()` reads the synthetic | `bug 2`, `MC-19` |
 | 3 | Slotted DualSense listed twice | two sources, no unit | roster lists units; a linked pad is never its own row | `bug 3` |
-| 4 | Steam's "Xbox" twin shows, flickers, takes the stoker's slot; the rank match breaks because of F1 | no twin model | press mirror (rank only as evidence); twins are never listed and never bind a slot | `bug 4`, `MC-17` |
+| 4 | Steam's "Xbox" twin shows, flickers, takes the second player's slot; the rank match breaks because of F1 | no twin model | press mirror (rank only as evidence); twins are never listed and never bind a slot | `bug 4`, `MC-17` |
 | 5 | Quick taps: twin JOINED, twice became P1 | twin late (F2) + no history for entries in a slot | history for all entries, `twinWindowMs`, pending hold, a slot bound to a twin is moved or unbound | `bug 5`, `bug 5b`, `MC-18` |
 | 6 | DualSense switched on later: seen, presses seen, never P1 | HID bind skipped for a same-name pad in no slot, which was frozen: deadlock | skip removed; the unit binds a slot from whichever source pressed | `bug 6`, `MC-19` |
 | 7 | Steam Controllers switched off stay JOINED, holding P1 | no presence | `silent` presence, `slot.connected`, `releaseSilentSeats` | `bug 7`, `MC-20` |

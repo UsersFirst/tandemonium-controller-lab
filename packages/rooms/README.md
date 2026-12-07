@@ -58,8 +58,18 @@ Every option has a default, so `new RoomTransport()` works (it needs `_fallbackU
 
 ## What is still Tandemonium-shaped
 
-- A room has two players, whose roles are named `captain` and `stoker` on the wire, and `stoker` is the side that dials.
+- A room has two players, first and second; the second player is the side that dials. Their roles on the wire are `WIRE_ROLE_FIRST` and `WIRE_ROLE_SECOND` (`src/wire-roles.js`, see *Wire version 2*).
 - The JSON control messages (`waiting`, `partner-ready`, `disconnect`, room info) are the ones `@usersfirst/rooms-relay` sends.
+
+## Wire version 2 (0.4)
+
+The two role strings changed from wire version 1's to `first` and `second`: the room's first player (order 0, opens the room) and second player (order 1, dials it), the lab's words for a player's order (`docs/CONTROLLERS-AND-PLAYERS.md`). They are the constants in `src/wire-roles.js`, the one place they are written.
+
+- **Why these strings:** they are the lab's own words for order 0 and 1, lower case like the other wire words (`waiting`, `partner-ready`), name no game, and say which side dials (`second`). Every place a role travels or is stored uses them: the `role` query parameter (relay and TURN), the socket tags, the stored record's keys (`seats` and `meta.seen`), the PeerJS peer ids, `partner-ready`'s `role`, a relay token's `role`, and the pair proof's two fields.
+- **Not compatible with wire version 1** (rooms ≤ 0.3, rooms-relay ≤ 0.2). The relay, every client, and anything that issues relay tokens or reads pair proofs must deploy together; we are in playtest, so every player gets the new game at that deploy.
+- **Stored rooms:** a room's record lives at most 30 minutes after its last use. An entry stored under a wire-version-1 role is not read (`roomPlayersFromStorage()` and the room record keep only the two wire roles and `p2p`) and is dropped at the next write. At worst a player who was in a room before the deploy is not held for 10 minutes and its name is not shown in "waiting".
+- **Proofs and tokens:** a pair proof signed before the deploy names the old fields, so `partnerFromProof` returns null for it (a ride posted across the deploy has no partner). A relay token signed with an old role is refused as a mismatch; the client asks for a new one, as on any token refusal.
+- `orderOfWireRole(role)` / `wireRoleOfOrder(order)` map a role to its order and back; the package exports them with the constants.
 
 ## Words, and what 0.3 changes (lab #176)
 
@@ -67,10 +77,10 @@ The package uses the vocabulary of `docs/CONTROLLERS-AND-PLAYERS.md`. A room car
 
 0.3 is a wording release:
 
-- **Nothing on the wire changed.** The relay address and its query parameters (`room`, `role`, `device`, `token`, `name`), the TURN request (`room`, `role`, `key`), the heartbeat frames, the PeerJS ids and the messages read (`waiting`, `partner-ready`, `disconnect`, `relay`, close reasons `room-full` and `replaced`) are as in 0.2. A 0.3 client works with a 0.1 or 0.2 relay and the other way round.
+- **Nothing on the wire changed in 0.3** (0.4 then changed the role strings: *Wire version 2*). The relay address and its query parameters (`room`, `role`, `device`, `token`, `name`), the TURN request (`room`, `role`, `key`), the heartbeat frames, the PeerJS ids and the messages read (`waiting`, `partner-ready`, `disconnect`, `relay`, close reasons `room-full` and `replaced`) are as in 0.2. A 0.3 client works with a 0.1 or 0.2 relay and the other way round.
 - **No public name changed, so nothing is deprecated here.** No option, method, property or callback of 0.2 used a retired word (seat, claim, release, orphan, pair for bind, remote for a phone). "Seat" was only in comments and test names, where it now reads "player" or "this player's place in the room". The deprecated names are in `@usersfirst/rooms-relay` 0.2 (`seatDecision`, `SEAT_HOLD_MS`).
 - Words that look retired and are not: `pairProof` is the relay's proof of the two players who rode together (wire field `pair`), not "pair a controller"; `onRemoteStream` and `_playRemoteAudio` are WebRTC's remote media stream, not a phone; `_releaseDirect` lets go of a peer connection.
 
 ## Tests
 
-`node --test` in this folder (no install): the relay socket lifecycle (run against the relay alone and again with the P2P layer on top), the media gate, each option, the layers, and `wire-unchanged.test.js`, which plays one fixed session and compares the address dialled, every frame sent and the TURN request with what 0.2.2 sent.
+`node --test` in this folder (no install): the relay socket lifecycle (run against the relay alone and again with the P2P layer on top), the media gate, each option, the layers, and `wire.test.js`, which plays one fixed session and pins wire version 2: the address dialled (`role=second`), every frame sent and the TURN request.

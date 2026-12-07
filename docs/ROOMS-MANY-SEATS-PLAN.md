@@ -5,14 +5,14 @@
 
 **Words.** This file is still named `ROOMS-MANY-SEATS-PLAN.md` because links point at it. It was written with "seat" for every connection in a room, and reworded on 2026-12-06 to the vocabulary of `CONTROLLERS-AND-PLAYERS.md` (lab #176), with every fact and decision kept. What it called a seat is one of two things:
 
-- a **player** in the room, with the **role** it has there (in Tandemonium `captain` or `stoker`). The two-player relay's stored record for it is a `RoomPlayer` (`@usersfirst/rooms-relay` 0.2);
+- a **player** in the room, with the **role** it has there (first or second; the wire role strings are `first` and `second` since rooms-relay 0.3). The two-player relay's stored record for it is a `RoomPlayer` (`@usersfirst/rooms-relay` 0.2);
 - a **phone controller**: a phone that is in the room as a Controller of kind `phone`, and is not a player. The Activities call it a "remote" in their code today; that word goes in #176 step 7.
 
 "Rooms with many seats" therefore means: rooms with more than two connections, which are players and phone controllers. How a phone becomes a Controller is `PHONE-CONTROLLER-PLAN.md`.
 
 ## Where we are
 
-`@usersfirst/rooms` (the client) and `@usersfirst/rooms-relay` (the Worker) are in the lab and Tandemonium runs on them. They are exactly Tandemonium's shape: two players whose roles are named `captain` and `stoker`, binary frames forwarded unread, the two clients run the game.
+`@usersfirst/rooms` (the client) and `@usersfirst/rooms-relay` (the Worker) are in the lab and Tandemonium runs on them. They are exactly Tandemonium's shape: two players, first and second (wire role strings `first` and `second`), binary frames forwarded unread, the two clients run the game.
 
 Issue #137 also wanted the Discord Activities and SandHands on the same code. They cannot move onto it as it is. Read from their code on 2026-11-20:
 

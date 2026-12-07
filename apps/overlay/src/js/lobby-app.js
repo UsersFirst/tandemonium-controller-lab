@@ -10,13 +10,15 @@
 //   - hold PS/Home 2s    → 'player-controller-slot-unbound' → the player has left
 //   - the controller becomes Unavailable → the slot is kept for 30 s
 //     (UNAVAILABLE_SLOT_KEPT_MS, shared with the other lab apps) and its
-//     position says "Reconnecting…"; back in time, the same player plays on with
+//     card says "Reconnecting…"; back in time, the same player plays on with
 //     no press; if not, the slot is unbound → the player has left
-// A joined player then takes one of this game's positions (Tandemonium's
-// Captain / Stoker, and a team in versus) with A, and steps out of it with B.
-// Positions are this app's own: the manager stores none.
-// On top of that we add mode selection, the positions per mode, a join→ready
-// gate, and per-controller lightbar + rumble feedback (DualSense today).
+// The places are the lab's teams: a joined player is in a team (the lab's
+// placement rule picks it), and its place is its order there (this screen
+// calls order 0 and 1 First and Second). Each mode sets the teams
+// (configureTeams); ◀▶ and ▲▼ move a player (movePlayerToTeam). When every
+// place is taken, a controller's press makes no player: it stays Available.
+// On top of that we add mode selection, a join→ready gate, and per-controller
+// lightbar + rumble feedback (DualSense today).
 //
 // This is the seam that will become Tandemonium's real lobby. Fixing any
 // WebHID quirk belongs in packages/core, which flows here (workspace) and
@@ -26,25 +28,27 @@
 import { ControllerManager, ControllerRegistry, MAX_CONTROLLERS } from '@usersfirst/controller-core';
 // The UI kit (uf-flow / uf-step / uf-button / uf-player-controller / uf-chip).
 // Importing registers the elements; lobby.html links tokens.css. Screen state
-// lives in <uf-flow>, positions are <uf-player-controller> elements driven
-// from `state`, buttons are <uf-button>.
+// lives in <uf-flow>, places are <uf-player-controller> elements driven from
+// the manager's teams, buttons are <uf-button>.
 import { UfControllerGlyph } from '@usersfirst/ui';
 import { UNAVAILABLE_SLOT_KEPT_MS } from './slot-grace.js';
 
-// A generous slot limit (shared core constant) so MORE controllers than there
-// are positions can have a slot (their players joined) and wait for a position
-// to open — the modes cap positions at 4 (versus 2v2), but a 5th+ controller
-// should still be seen and queue, not silently do nothing.
+// The teams limit the players (set per mode below); the slot limit is the
+// shared ceiling, so it never refuses first.
 const manager = new ControllerManager({
   maxPlayerControllerSlots: MAX_CONTROLLERS,
+  // The mode screen starts as the first mode, Ride together: 1 team of 2.
+  maxTeams: 1,
+  maxPlayersPerTeam: 2,
   // A slot whose controller is Unavailable is kept for a while (its player keeps
-  // its position, shown "Reconnecting…"), then unbound so the position is free.
+  // its place, shown "Reconnecting…"), then unbound and the place is free.
   unbindPlayerControllerSlotAfterUnavailableMs: UNAVAILABLE_SLOT_KEPT_MS,
 });
 window.__manager = manager;
 
-// This app's words for the controller lists: its places are positions.
-const ROSTER_LABELS = { slots: 'positions', positioned: 'IN POSITION', takePosition: 'take a position' };
+// This app's words for the controller lists: a player in a team, and one past
+// the mode's limits.
+const ROSTER_LABELS = { slots: 'places', positioned: 'IN A TEAM', beyondLimit: 'WATCHING' };
 
 /**
  * Tell the main-process HID picker what we already hold, so a device prompt
@@ -58,46 +62,58 @@ function publishHeldHidDevices() {
 
 const $ = (id) => document.getElementById(id);
 
-// ── positions per mode ──
+// ── teams per mode ──
+// The lab's teams are the places (docs/CONTROLLERS-AND-PLAYERS.md, *Team*): a
+// player's place is its team and its order in it. This screen only sets how
+// many teams there are and how many players each holds, per mode, the way
+// Tandemonium will:
+//   together  1 team × 2   (one tandem: First and Second)
+//   versus    2 teams × 2  (Team blue, Team red)
+//   solo      1 team × 1   (the Second place is shown locked)
+// A press makes a player in the team the lab's placement rule picks; when every
+// team is full the controller stays Available. Changing mode never removes
+// anyone (limits govern joining, never removal): a player past the new limits
+// watches until there is room again.
 const MODES = ['together', 'versus', 'solo'];
-function makePositions(mode) {
-  if (mode === 'solo') return { positions: [
-      { id: 'cap', role: 'Captain', kind: 'cap', locked: false },
-      { id: 'sto', role: 'Stoker', kind: 'sto', locked: true },
-    ], fill: ['cap'] };
-  if (mode === 'together') return { positions: [
-      { id: 'cap', role: 'Captain', kind: 'cap', locked: false },
-      { id: 'sto', role: 'Stoker', kind: 'sto', locked: false },
-    ], fill: ['cap', 'sto'] };
-  return { positions: [
-      { id: 'bcap', role: 'Captain', team: 'a' }, { id: 'bsto', role: 'Stoker', team: 'a' },
-      { id: 'rcap', role: 'Captain', team: 'b' }, { id: 'rsto', role: 'Stoker', team: 'b' },
-    ], fill: ['bcap', 'rcap', 'bsto', 'rsto'] };
-}
+const TEAMS_FOR_MODE = { together: { maxTeams: 1, maxPlayersPerTeam: 2 }, versus: { maxTeams: 2, maxPlayersPerTeam: 2 }, solo: { maxTeams: 1, maxPlayersPerTeam: 1 } };
+/** The places on screen per team: solo still shows the tandem's locked Second place. */
+const PLACES_SHOWN = 2;
+/** This screen's words for the order in a team, and for the teams. */
+const PLACE_WORDS = ['First', 'Second'];
+const TEAM_WORDS = ['Team blue', 'Team red'];
 
 const state = {
   screen: 'mode',        // mode | lobby | level
   mode: null,
-  positions: [], fill: [],
-  occ: new Map(),        // positionId -> PlayerControllerSlot id (players in a position only)
-  byPlayerControllerSlot: new Map(),   // slot id -> { positionId: string|null, phase:'no-position'|'in-position'|'ready', player }
-                         //   no-position = joined the lobby (a slot exists), no position yet · in-position/ready = positionId set
-                         //   player = the manager's player number (slot.player.number)
+  /** slot id → { phase: 'joined' | 'ready', player: number }: joined = in a team, not ready yet */
+  byPlayerControllerSlot: new Map(),
 };
 
-const position = (id) => state.positions.find((s) => s.id === id);
-const teamCount = (t) => state.positions.filter((s) => s.team === t && state.occ.has(s.id)).length;
-function nextOpen() { for (const id of state.fill) { const s = position(id); if (s && !s.locked && !state.occ.has(id)) return s; } return null; }
+/** The player of a slot that exists. */
+function playerOf(slotId) { const s = slotById(slotId); return s ? s.player : null; }
+/** Order of a player in its team, or -1. */
+const orderOf = (p) => (p && p.team ? p.team.players.indexOf(p) : -1);
+/** Within the mode's limits: its team and its order both count. Players past them watch. */
+const riding = (p) => !!(p && p.team && p.team.withinTeamLimit && p.withinPlayerLimit);
+/** Players riding in team i (0-based), in order. */
+const teamRiders = (i) => { const t = manager.teams[i]; return t && t.withinTeamLimit ? t.players.filter(riding) : []; };
+const teamCount = (i) => teamRiders(i).length;
+/** Every player past the mode's limits (they keep their slots and watch). */
+const watchers = () => manager.players.filter((p) => p.team && !riding(p));
 
 // ── hardware feedback (DualSense lightbar + rumble; others no-op) ──
-const RGB = { cap: { r:122, g:224, b:154 }, sto: { r:255, g:158, b:107 }, a: { r:110, g:168, b:255 }, b: { r:255, g:107, b:125 } };
-function positionRGB(positionId) { const s = position(positionId); if (!s) return RGB.cap; if (s.team) return RGB[s.team]; return s.kind === 'cap' ? RGB.cap : RGB.sto; }
+const RGB = { first: { r:122, g:224, b:154 }, second: { r:255, g:158, b:107 }, a: { r:110, g:168, b:255 }, b: { r:255, g:107, b:125 }, watching: { r:34, g:36, b:44 } };
+function playerRGB(p) {
+  if (!riding(p)) return RGB.watching;
+  if (state.mode === 'versus') return p.team.number === 1 ? RGB.a : RGB.b;
+  return orderOf(p) === 0 ? RGB.first : RGB.second;
+}
 /** The PlayerControllerSlot with this id, while it exists. */
 function slotById(slotId) { return manager.playerControllerSlots.find((s) => s.id === slotId) || null; }
 function driverOf(slotId) { const s = slotById(slotId); return s ? s.driver : null; }
-function feedback(slotId, ready) {
+function feedback(slotId) {
   const d = driverOf(slotId); const L = state.byPlayerControllerSlot.get(slotId); if (!d || !L) return;
-  const c = positionRGB(L.positionId); const k = ready ? 1 : 0.4;
+  const c = playerRGB(playerOf(slotId)); const k = L.phase === 'ready' ? 1 : 0.4;
   const lb = { r: (c.r*k)|0, g: (c.g*k)|0, b: (c.b*k)|0 };
   const pat = (d.constructor && d.constructor.PLAYER_LED_PATTERNS && d.constructor.PLAYER_LED_PATTERNS[L.player]) || 0;
   try {
@@ -105,6 +121,7 @@ function feedback(slotId, ready) {
     else if (typeof d.setLightbar === 'function') d.setLightbar(lb.r, lb.g, lb.b);
   } catch (e) {}
 }
+function feedbackAll() { for (const id of state.byPlayerControllerSlot.keys()) feedback(id); }
 function clearFb(slotId) {
   const d = driverOf(slotId); if (!d) return;
   try {
@@ -117,88 +134,58 @@ function rumble(slotId, kind) {
   try { d.setRumble(0.6, 0.6, 110); if (kind === 'double') setTimeout(() => { try { d.setRumble(0.6, 0.6, 110); } catch (e) {} }, 150); } catch (e) {}
 }
 
-// Dim neutral lightbar = its player joined (a slot exists) but has no position yet.
-function noPositionFb(slotId) {
-  const d = driverOf(slotId); const L = state.byPlayerControllerSlot.get(slotId); if (!d || !L) return;
-  const lb = { r: 34, g: 36, b: 44 };
-  const pat = (d.constructor && d.constructor.PLAYER_LED_PATTERNS && d.constructor.PLAYER_LED_PATTERNS[L.player]) || 0;
-  try {
-    if (typeof d.setPlayerFeedback === 'function') d.setPlayerFeedback({ playerLEDs: pat, lightbar: lb });
-    else if (typeof d.setLightbar === 'function') d.setLightbar(lb.r, lb.g, lb.b);
-  } catch (e) {}
-}
-
-// ── player / position state machine ──
-// The lobby's own steps for a player, on top of the manager's slot:
-//   no slot (the controller is Available, listed) → a slot exists, no position
-//   → in a position (Captain / Stoker) → ready. B steps out one level; A steps in.
-function playerJoined(slot) {                                // a slot was bound: its player joined
+// ── player state machine ──
+// The lobby's own steps for a player, on top of the manager's slot and team:
+//   no slot (the controller is Available, listed) → joined: a slot exists and
+//   the lab put the player in a team → ready. B steps back from ready.
+function playerJoined(slot) {                                // a slot was bound: its player joined, in a team
   if (state.byPlayerControllerSlot.has(slot.id)) return;
-  state.byPlayerControllerSlot.set(slot.id, { positionId: null, phase: 'no-position', player: slot.player.number });
-  noPositionFb(slot.id); rumble(slot.id, 'single'); render();
-}
-function takePosition(slotId) {                               // no position → in a position
-  const L = state.byPlayerControllerSlot.get(slotId); if (!L || L.phase !== 'no-position') return;
-  const s = nextOpen(); if (!s) return;                      // every position taken → stay without one
-  state.occ.set(s.id, slotId); L.positionId = s.id; L.phase = 'in-position';
-  feedback(slotId, false); rumble(slotId, 'single'); render();
-}
-function leavePosition(slotId) {                              // in a position → no position
-  const L = state.byPlayerControllerSlot.get(slotId); if (!L || L.positionId == null) return;
-  state.occ.delete(L.positionId); L.positionId = null; L.phase = 'no-position';
-  noPositionFb(slotId); render();
+  state.byPlayerControllerSlot.set(slot.id, { phase: 'joined', player: slot.player.number });
+  feedback(slot.id); rumble(slot.id, 'single'); render();
 }
 // (B never unbinds the slot: once joined, a player stays. The slot is unbound
 // by the manager's PS/Home hold gesture, or when its controller has been
-// Unavailable for UNAVAILABLE_SLOT_KEPT_MS → playerLeft below.)
+// Unavailable for UNAVAILABLE_SLOT_KEPT_MS → playerLeft below. The manager then
+// removes the player and the players after it in its team move up.)
 function playerLeft(slot) {                                   // the manager unbound the slot
-  const slotId = slot.id;
-  const L = state.byPlayerControllerSlot.get(slotId); if (!L) return;
-  if (L.positionId != null) state.occ.delete(L.positionId);
-  state.byPlayerControllerSlot.delete(slotId); edge.delete(slotId);
-  // The slot no longer gives its driver; the manager has already cleared the controller's lights.
-  render();
+  if (!state.byPlayerControllerSlot.has(slot.id)) return;
+  state.byPlayerControllerSlot.delete(slot.id); edge.delete(slot.id);
+  feedbackAll(); render();
 }
-function readyUp(slotId) { const L = state.byPlayerControllerSlot.get(slotId); if (!L || L.phase !== 'in-position') return; L.phase = 'ready'; feedback(slotId, true); rumble(slotId, 'double'); render(); }
-function unready(slotId) { const L = state.byPlayerControllerSlot.get(slotId); if (!L || L.phase !== 'ready') return; L.phase = 'in-position'; feedback(slotId, false); render(); }
-function switchTeam(slotId, dir) {
-  const L = state.byPlayerControllerSlot.get(slotId); if (!L || L.positionId == null) return; const s = position(L.positionId); if (!s || !s.team) return;
-  const other = s.team === 'a' ? 'b' : 'a';
-  const target = state.positions.find((x) => x.team === other && x.role === s.role && !state.occ.has(x.id))
-              || state.positions.find((x) => x.team === other && !state.occ.has(x.id));
-  if (!target) return;
-  state.occ.delete(s.id); state.occ.set(target.id, slotId); L.positionId = target.id;
-  feedback(slotId, L.phase === 'ready'); render();
+function readyUp(slotId) {
+  const L = state.byPlayerControllerSlot.get(slotId); if (!L || L.phase !== 'joined' || !riding(playerOf(slotId))) return;
+  L.phase = 'ready'; feedback(slotId); rumble(slotId, 'double'); render();
 }
-// ▲▼ in versus: swap Captain ⇄ Stoker within your own team. If the other position
-// is taken, the two players trade places; if it's open, you just slide over.
-function switchRole(slotId) {
-  const L = state.byPlayerControllerSlot.get(slotId); if (!L || L.positionId == null) return; const s = position(L.positionId); if (!s || !s.team) return;
-  const otherRole = s.role === 'Captain' ? 'Stoker' : 'Captain';
-  const target = state.positions.find((x) => x.team === s.team && x.role === otherRole);
-  if (!target) return;
-  if (state.occ.has(target.id)) {
-    const otherSlot = state.occ.get(target.id); const OL = state.byPlayerControllerSlot.get(otherSlot);
-    state.occ.set(target.id, slotId); state.occ.set(s.id, otherSlot);
-    L.positionId = target.id; if (OL) OL.positionId = s.id;
-    feedback(slotId, L.phase === 'ready'); if (OL) feedback(otherSlot, OL.phase === 'ready');
-  } else {
-    state.occ.delete(s.id); state.occ.set(target.id, slotId); L.positionId = target.id;
-    feedback(slotId, L.phase === 'ready');
-  }
-  render();
+function unready(slotId) { const L = state.byPlayerControllerSlot.get(slotId); if (!L || L.phase !== 'ready') return; L.phase = 'joined'; feedback(slotId); render(); }
+// ◀▶ in versus: to the other team, at the same order when it has room there
+// (the lab refuses a full team). The team left behind closes the gap.
+function switchTeam(slotId) {
+  const p = playerOf(slotId); if (state.mode !== 'versus' || !riding(p)) return;
+  const other = manager.teams.find((t) => t !== p.team && t.withinTeamLimit);
+  if (!other || !manager.movePlayerToTeam(p, other, { order: orderOf(p) })) return;
+  feedbackAll(); render();
+}
+// ▲▼: swap First ⇄ Second within your own team. With a partner you trade
+// orders; alone you are First (a team has no empty places).
+function switchOrder(slotId) {
+  const p = playerOf(slotId); if (!riding(p) || p.team.players.length < 2) return;
+  manager.movePlayerToTeam(p, p.team, { order: orderOf(p) === 0 ? 1 : 0 });
+  feedbackAll(); render();
 }
 
 function minMet() {
-  if (state.mode === 'solo') return state.occ.has('cap');
-  if (state.mode === 'together') return state.occ.has('cap') && state.occ.has('sto');
-  return teamCount('a') >= 1 && teamCount('b') >= 1;
+  if (state.mode === 'together') return teamCount(0) === 2;
+  if (state.mode === 'solo') return teamCount(0) === 1;
+  return teamCount(0) >= 1 && teamCount(1) >= 1;
 }
-// Only players in a position gate the launch — a player who joined but has no
-// position is a bystander and neither counts nor blocks.
+// Only riding players gate the launch: a player past the mode's limits watches
+// and neither counts nor blocks.
 function allReady() {
-  const placed = [...state.byPlayerControllerSlot.keys()].filter((id) => state.byPlayerControllerSlot.get(id).positionId != null);
-  return placed.length > 0 && minMet() && placed.every((id) => state.byPlayerControllerSlot.get(id).phase === 'ready');
+  const riders = manager.players.filter(riding);
+  return riders.length > 0 && minMet() && riders.every((p) => {
+    const slot = p.playerControllerSlots[0]; const L = slot && state.byPlayerControllerSlot.get(slot.id);
+    return L && L.phase === 'ready';
+  });
 }
 
 // ── per-slot edge detection ──
@@ -219,7 +206,7 @@ function edges(slotId, gp) {
 // ── device naming ──
 // core's slotIdentity: the bound HID driver's entry first (a GameSir Super Nova
 // shows up over the Gamepad API as a Sony pad, but its bound HID handle knows what
-// it is), then the pad label, then the HID product string. Positions and the strip
+// it is), then the pad label, then the HID product string. Places and the strip
 // show the short name ("DualSense"); the Controllers panel shows the full one.
 function devName(slotId) { return manager.slotIdentity(slotId).shortName; }
 
@@ -229,20 +216,26 @@ function slotUnavailable(slotId) {
   return !!(pcs && pcs.controller && pcs.controller.available === false);
 }
 
-// What controllerRoster needs from the lobby: player number, position, ready.
-// The position is in this app's words (Tandemonium's captain / stoker, teams
-// a / b); core passes it through, and label / tone tell the roster UI what to
-// show. controller-core still calls this option `seatOf` and the field `seat`
-// (older names, kept until the end of lab #176).
+/** This screen's tone for a riding player: its team in versus, else its order. */
+function toneOf(p) {
+  if (state.mode === 'versus') return p.team.number === 1 ? 'team-a' : 'team-b';
+  return orderOf(p) === 0 ? 'first' : 'second';
+}
+
+// What controllerRoster needs from the lobby: player number, the badge for its
+// place, ready. The place is the lab's team and order; label / tone are this
+// screen's words and colours for it (P1–P4 in versus, First / Second
+// otherwise). controller-core still calls this option `seatOf` and the field
+// `seat` (older names, kept until the end of lab #176). A player past the
+// mode's limits gets no badge: the roster says WATCHING.
 function rosterInfoOf(slotId) {
   const L = state.byPlayerControllerSlot.get(slotId);
-  if (!L) return null;
-  const s = L.positionId != null ? position(L.positionId) : null;
-  if (!s) return { player: L.player, ready: L.phase === 'ready' };
-  const tone = s.team ? (s.team === 'a' ? 'team-a' : 'team-b') : (s.role === 'Stoker' ? 'stoker' : 'captain');
+  const p = playerOf(slotId);
+  if (!L || !p) return null;
+  if (!riding(p)) return { player: L.player };
   return {
     player: L.player,
-    seat: { team: s.team || 'coop', role: s.role.toLowerCase(), label: s.team ? `P${L.player}` : s.role, tone },
+    seat: { team: state.mode === 'versus' ? (p.team.number === 1 ? 'a' : 'b') : 'coop', role: orderOf(p) === 0 ? 'first' : 'second', label: state.mode === 'versus' ? `P${L.player}` : PLACE_WORDS[orderOf(p)], tone: toneOf(p) },
     ready: L.phase === 'ready',
   };
 }
@@ -265,28 +258,36 @@ function setModeIdx(i) {
   modeButtons().forEach((b, k) => { b.selected = k === modeIdx; });
 }
 function enterMode(mode) {
-  state.mode = mode; const m = makePositions(mode); state.positions = m.positions; state.fill = m.fill;
-  state.occ.clear(); state.byPlayerControllerSlot.clear();
+  state.mode = mode;
+  // The mode's teams. Growing keeps everyone where they are; shrinking removes
+  // nobody (limits govern joining, never removal). This screen then moves any
+  // player past the limits into a team that has room, if there is one; the
+  // rest watch.
+  manager.configureTeams(TEAMS_FOR_MODE[mode]);
+  for (const p of watchers()) { const t = manager.teamForNewPlayer(); if (t) manager.movePlayerToTeam(p, t); }
+  state.byPlayerControllerSlot.clear();
   const lobbyStep = /** @type {import('@usersfirst/ui').UfStep} */ ($('lobby'));
   // Plain titles that say where you are (House Tandem voice lives in the team box and hints).
   lobbyStep.prompt = mode === 'versus' ? 'Local versus' : mode === 'solo' ? 'Solo ride' : 'Local multiplayer';
-  lobbyStep.hint = mode === 'versus'
-    ? 'Press a button = joined · <uf-controller-glyph button="confirm" size="sm"></uf-controller-glyph> take a position → ready · <uf-controller-glyph button="dpad-h" size="sm"></uf-controller-glyph> team · <uf-controller-glyph button="dpad-v" size="sm"></uf-controller-glyph> swap · <uf-controller-glyph button="back" size="sm"></uf-controller-glyph> back · hold <uf-controller-glyph button="home" size="sm"></uf-controller-glyph> to leave · all ready? <uf-controller-glyph button="confirm" size="sm"></uf-controller-glyph> → level'
-    : 'Press a button = joined · <uf-controller-glyph button="confirm" size="sm"></uf-controller-glyph> take a position → ready · <uf-controller-glyph button="back" size="sm"></uf-controller-glyph> back · hold <uf-controller-glyph button="home" size="sm"></uf-controller-glyph> to leave · all ready? <uf-controller-glyph button="confirm" size="sm"></uf-controller-glyph> → level';
+  const g = (b) => `<uf-controller-glyph button="${b}" size="sm"></uf-controller-glyph>`;
+  lobbyStep.hint = 'Press a button = joined · ' + g('confirm') + ' ready'
+    + (mode === 'versus' ? ' · ' + g('dpad-h') + ' team' : '')
+    + (mode !== 'solo' ? ' · ' + g('dpad-v') + ' swap First ⇄ Second' : '')
+    + ' · ' + g('back') + ' not ready · hold ' + g('home') + ' to leave · all ready? ' + g('confirm') + ' → level';
   showScreen('lobby'); syncPlayers(); render();
 }
 function goLevel() {
   if (!allReady()) return;
   const parts = [];
-  if (state.mode === 'versus') parts.push(`<span class="big">${teamCount('a')} v ${teamCount('b')}</span>Team Blue vs Team Red`);
+  if (state.mode === 'versus') parts.push(`<span class="big">${teamCount(0)} v ${teamCount(1)}</span>Team Blue vs Team Red`);
   else if (state.mode === 'solo') parts.push(`<span class="big">Solo</span>`);
-  else parts.push(`<span class="big">Co-op</span>Captain + Stoker`);
-  // Who's riding: one <uf-player-card> per player in a position (kit 0.4) — the
-  // same card Tandemonium's room uses. Position words are this app's.
-  const cards = state.positions.filter((s) => state.occ.has(s.id)).map((s) => {
-    const slotId = state.occ.get(s.id); const L = state.byPlayerControllerSlot.get(slotId);
-    const tone = s.team ? (s.team === 'a' ? 'team-a' : 'team-b') : (s.kind === 'sto' ? 'stoker' : 'captain');
-    return `<uf-player-card name="${esc(devName(slotId))}" subtitle="${s.role}${s.team ? ' · team ' + (s.team === 'a' ? 'blue' : 'red') : ''}" tone="${tone}" badge="P${L ? L.player : '?'}"></uf-player-card>`;
+  else parts.push(`<span class="big">Co-op</span>First + Second`);
+  // Who's riding: one <uf-player-card> per riding player, team by team, in
+  // order (kit 0.4), the same card Tandemonium's room uses.
+  const cards = manager.teams.flatMap((t, i) => teamRiders(i)).map((p) => {
+    const slotId = p.playerControllerSlots[0] ? p.playerControllerSlots[0].id : null;
+    const team = state.mode === 'versus' ? ` · ${TEAM_WORDS[p.team.number - 1].toLowerCase()}` : '';
+    return `<uf-player-card name="${esc(slotId ? devName(slotId) : p.id)}" subtitle="${PLACE_WORDS[orderOf(p)]}${team}" tone="${toneOf(p)}" badge="P${p.number}"></uf-player-card>`;
   }).join('');
   $('level-summary').innerHTML = parts.join('') + `<div class="level-cards">${cards}</div>`;
   for (const id of state.byPlayerControllerSlot.keys()) clearFb(id);
@@ -294,39 +295,46 @@ function goLevel() {
 }
 
 // ── render ──
-// One <uf-player-controller> element per position, a pure function of state (the element owns its look).
+// One <uf-player-controller> element per place, a pure function of the teams (the element owns its look).
 // The confirm glyph for the controller in a slot (its own family, not P1's).
 function glyphFor(slotId, button = 'confirm') {
   const id = manager.slotIdentity(slotId);
   return `<uf-controller-glyph size="sm" button="${button}" family="${id.glyphFamily}"${id.swapAB ? ' swap' : ''}></uf-controller-glyph>`;
 }
-function cardHTML(s) {
-  const tone = s.team ? (s.team === 'a' ? 'team-a' : 'team-b') : (s.kind === 'cap' ? 'captain' : 'stoker');
-  if (s.locked) return `<uf-player-controller position="${s.role}" tone="${tone}" who="LOCKED" dev="solo" state="locked"></uf-player-controller>`;
-  const slotId = state.occ.get(s.id);
-  if (slotId) {
-    const L = state.byPlayerControllerSlot.get(slotId); const rdy = L && L.phase === 'ready';
-    const hint = slotUnavailable(slotId) ? 'Reconnecting…' : rdy ? 'ready' : `press ${glyphFor(slotId)} to ready`;
-    return `<uf-player-controller position="${s.role}" tone="${tone}" who="${esc(devName(slotId))}" hint='${hint}' state="${rdy ? 'ready' : 'joined'}" badge="P${L ? L.player : '?'}"></uf-player-controller>`;
-  }
-  return `<uf-player-controller position="${s.role}" tone="${tone}" who="Open" dev="press a button on any controller" state="open" data-position="${s.id}"></uf-player-controller>`;
+/** One joined player's card. */
+function playerCardHTML(p, position, tone, beyond = false) {
+  const slotId = p.playerControllerSlots[0] ? p.playerControllerSlots[0].id : null;
+  const L = slotId ? state.byPlayerControllerSlot.get(slotId) : null; const rdy = !!(L && L.phase === 'ready');
+  const hint = slotId && slotUnavailable(slotId) ? 'Reconnecting…' : beyond ? 'watching: no place in this mode' : rdy ? 'ready' : (slotId ? `press ${glyphFor(slotId)} to ready` : '');
+  return `<uf-player-controller position="${position}" tone="${tone}" who="${esc(slotId ? devName(slotId) : p.id)}" hint='${hint}' state="${rdy ? 'ready' : 'joined'}" badge="P${p.number}" order="${orderOf(p)}"${beyond ? ' data-beyond-limit' : ''}></uf-player-controller>`;
 }
-// Positions (uf-team + uf-player-controller elements) and, under them, every
-// connected controller (uf-controller-roster strip, rows from core's
-// controllerRoster). The strip shows every controller: ones with a slot whose
-// player has no position yet, Available ones that haven't pressed yet, and who
-// is in which position.
+/** The place at `order` in team `i`: its player, open, or locked (solo's Second place). */
+function placeHTML(i, order) {
+  const tone = state.mode === 'versus' ? (i === 0 ? 'team-a' : 'team-b') : (order === 0 ? 'first' : 'second');
+  const word = PLACE_WORDS[order];
+  if (order >= manager.maxPlayersPerTeam) return `<uf-player-controller position="${word}" tone="${tone}" who="LOCKED" dev="solo" state="locked"></uf-player-controller>`;
+  const p = teamRiders(i)[order];
+  if (p) return playerCardHTML(p, word, tone);
+  return `<uf-player-controller position="${word}" tone="${tone}" who="Open" dev="press a button on any controller" state="open" order="${order}"></uf-player-controller>`;
+}
+const placesOf = (i) => Array.from({ length: PLACES_SHOWN }, (_, order) => placeHTML(i, order)).join('');
+// The teams (uf-team + uf-player-controller elements), any player watching, and
+// under them every connected controller (uf-controller-roster strip, rows from
+// core's controllerRoster): Available ones that haven't pressed yet, and who
+// is in which place.
 function render() {
   const area = $('player-area');
   let html;
   if (state.mode === 'versus') {
-    const team = (t, title) => `<uf-team tone="${t === 'a' ? 'team-a' : 'team-b'}" heading="${title}" layout="column">${state.positions.filter((s) => s.team === t).map(cardHTML).join('')}</uf-team>`;
-    html = `<div class="teams">${team('a', 'Team blue')}<div class="vs">VS</div>${team('b', 'Team red')}</div>`;
+    const team = (i) => `<uf-team tone="${i === 0 ? 'team-a' : 'team-b'}" heading="${TEAM_WORDS[i]}" layout="column">${placesOf(i)}</uf-team>`;
+    html = `<div class="teams">${team(0)}<div class="vs">VS</div>${team(1)}</div>`;
   } else {
-    html = `<uf-team tone="coop" heading="🚲 Your tandem" layout="row">${state.positions.map(cardHTML).join('')}</uf-team>`;
+    html = `<uf-team tone="coop" heading="🚲 Your tandem" layout="row">${placesOf(0)}</uf-team>`;
   }
-  const open = state.positions.filter((s) => !s.locked).length;
-  area.innerHTML = html + `<uf-controller-roster id="player-roster" variant="strip" capacity="${open}"></uf-controller-roster>`;
+  const watching = watchers();
+  if (watching.length) html += `<uf-team tone="coop" heading="Watching" layout="row">${watching.map((p) => playerCardHTML(p, 'Watching', 'first', true)).join('')}</uf-team>`;
+  const places = manager.maxTeams * manager.maxPlayersPerTeam;
+  area.innerHTML = html + `<uf-controller-roster id="player-roster" variant="strip" capacity="${places}"></uf-controller-roster>`;
   /** @type {any} */ ($('player-roster')).labels = ROSTER_LABELS;
   updateRoster((navigator.getGamepads && navigator.getGamepads()) || []);
   updateCTA(); updateDebug();
@@ -340,7 +348,7 @@ function updateRoster(pads) {
 function updateCTA() {
   const btn = /** @type {import('@usersfirst/ui').UfButton} */ ($('btn-choose-level')); const r = allReady();
   btn.disabled = !r; btn.selected = r;   // accent + selected = the filled, pulsing "go" look
-  const mu = state.mode === 'versus' && (teamCount('a') || teamCount('b')) ? ` (${teamCount('a')} v ${teamCount('b')})` : '';
+  const mu = state.mode === 'versus' && (teamCount(0) || teamCount(1)) ? ` (${teamCount(0)} v ${teamCount(1)})` : '';
   btn.textContent = (r ? '▶ CHOOSE LEVEL' : 'CHOOSE LEVEL') + mu;
 }
 function updateDebug() {
@@ -445,18 +453,18 @@ function identityLine(vp, connType) {
 }
 // The Controllers panel: core's controllerRoster (slots that exist, pooled WebHID
 // entries with idle Puck interfaces hidden, pads in no slot minus BT ghosts) shown
-// by <uf-controller-roster variant="list">, with this app's diagnostics (position,
+// by <uf-controller-roster variant="list">, with this app's diagnostics (place,
 // vid:pid, the raw HID string, the per-controller serial) on each row's detail line.
-// (`r.seat` is core's older name for the position the app passes through.)
+// (`r.seat` is core's older name for the place the app passes through.)
 function rosterSub(r) {
-  if (r.seat) return `P${r.player ?? '?'} · ${r.seat.role === 'stoker' ? 'Stoker' : 'Captain'}${r.seat.team && r.seat.team !== 'coop' ? ` · team ${r.seat.team === 'a' ? 'blue' : 'red'}` : ''}`;
-  if (r.slotted) return r.player != null ? `P${r.player} · no position yet` : 'no position yet';
+  if (r.seat) return `P${r.player ?? '?'} · ${r.seat.role === 'second' ? PLACE_WORDS[1] : PLACE_WORDS[0]}${r.seat.team && r.seat.team !== 'coop' ? ` · team ${r.seat.team === 'a' ? 'blue' : 'red'}` : ''}`;
+  if (r.slotted) return r.player != null ? `P${r.player} · watching` : 'watching';
   return r.kind === 'pool' ? 'WebHID · press a button to join' : 'Gamepad · press a button to join';
 }
 function ctrlRows(pads) {
   return manager.controllerRoster(pads, { seatOf: rosterInfoOf, includeUnavailable: true }).map((r) => {
     const vp = r.vendorId != null ? { vendorId: r.vendorId, productId: r.productId } : null;
-    // The list prints the position badge itself; rows in a position add only the player and team here.
+    // The list prints the place badge itself; rows in a team add only the player and team here.
     const lead = r.seat ? `P${r.player ?? '?'}${r.seat.team && r.seat.team !== 'coop' ? ` · team ${r.seat.team === 'a' ? 'blue' : 'red'}` : ''}` : rosterSub(r);
     const parts = [lead, vpStr(vp)];
     if (r.hwName) parts.push('▪ ' + r.hwName);   // real HID string — the ONLY way to tell apart two same-vid:pid pads
@@ -472,7 +480,7 @@ function renderCtrlPanel(pads) {
   const rows = ctrlRows(pads);
   el.rows = rows;
   const n = (f) => rows.filter(f).length;
-  const note = $('cp-note'); if (note) note.textContent = `${n((r) => r.slotted)} slotted · ${n((r) => !r.slotted)} available · ${n((r) => !!r.seat)} in a position · ${n((r) => r.state === 'ready')} ready`;
+  const note = $('cp-note'); if (note) note.textContent = `${n((r) => r.slotted)} slotted · ${n((r) => !r.slotted)} available · ${n((r) => !!r.seat)} in a team · ${n((r) => r.state === 'ready')} ready`;
 }
 function openCtrlPanel(open) {
   const panel = $('ctrl-panel'); if (!panel) return;
@@ -494,10 +502,12 @@ function toggleCtrlPanel() {
 
 // ── follow the manager (slot bound → player joined, slot unbound → player left) ──
 manager.on((type, data) => {
-  // A new slot means its player has joined the lobby; it is not put in a position.
+  // A new slot means its player has joined the lobby, in the team the lab picked.
   if (type === 'player-controller-slot-bound') { if (state.screen === 'lobby') playerJoined(data.slot); }
   else if (type === 'player-controller-slot-unbound') playerLeft(data.slot);
-  // A kept slot's controller became Unavailable or Available again: its position says so.
+  // Every place is taken: the controller stays Available. Say why in the bar.
+  else if (type === 'controller-refused') flashConnectMsg('every place is taken');
+  // A kept slot's controller became Unavailable or Available again: its card says so.
   else if (type === 'controller-availability-changed' && manager.playerControllerSlotOf(data.controller) && state.screen === 'lobby') render();
 });
 // Entering the lobby: every slot that already exists (bound on the mode screen) is a player who has joined.
@@ -528,14 +538,10 @@ function driveLobby(pads) {
     const L = state.byPlayerControllerSlot.get(s.id); if (!L) continue;
     const e = primeOrEdges(s, s.effectiveGamepad(pads)); if (!e) continue;
     if (e.start) start = true;
-    if (L.phase === 'no-position') {            // joined, no position yet (it stays joined)
-      if (e.a) takePosition(s.id);                  // A takes a position; only a PS/Home hold unbinds the slot
-    } else if (L.phase === 'in-position') {     // in a position
+    if (L.phase === 'joined') {                 // in a team (or watching); only a PS/Home hold unbinds the slot
       if (e.a) readyUp(s.id);
-      else if (e.b) leavePosition(s.id);            // step out of the position (the slot stays)
-      else if (e.left) switchTeam(s.id, -1);
-      else if (e.right) switchTeam(s.id, 1);
-      else if (e.up || e.down) switchRole(s.id);
+      else if (e.left || e.right) switchTeam(s.id);
+      else if (e.up || e.down) switchOrder(s.id);
     } else if (L.phase === 'ready') {
       if (e.a && allReady()) { goLevel(); return; }   // last confirm — A again launches
       else if (e.b) unready(s.id);

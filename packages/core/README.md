@@ -22,7 +22,7 @@ Vendor-agnostic gamepad drivers, WebHID sensor fusion, and the `ControllerManage
 
 ## What it does
 
-`ControllerManager` keeps the controllers, the players and the PlayerControllerSlots that bind one to the other, up to a limit the game sets (`maxPlayerControllerSlots`). WebHID devices live in a separate pool; granting a device starts its own `SensorFusion` + synthetic-gamepad immediately, and a slot only takes ownership *when it is bound* (so "first to press" order is preserved). When the slot is unbound, the entry returns to the pool with fusion still running, so the next bind is seamless. See the original design in Tandemonium issues #222 / #224.
+`ControllerManager` keeps the controllers, the players, the teams the players are in, and the PlayerControllerSlots that bind a controller to a player, up to limits the game sets (`maxTeams`, `maxPlayersPerTeam`, `maxPlayerControllerSlots`). WebHID devices live in a separate pool; granting a device starts its own `SensorFusion` + synthetic-gamepad immediately, and a slot only takes ownership *when it is bound* (so "first to press" order is preserved). When the slot is unbound, the entry returns to the pool with fusion still running, so the next bind is seamless. See the original design in Tandemonium issues #222 / #224.
 
 `SensorFusion` keeps orientation, gravity, stillness detection, and bias-calibration state internal — replacing ~250 lines of duplicated gyro math that used to live inside each consumer. Its algorithms are derived from [JibbSmart/GamepadMotionHelpers](https://github.com/JibbSmart/GamepadMotionHelpers) by Julian "Jibb" Smart (MIT) and the [GyroWiki](http://gyrowiki.jibbsmart.com/) write-ups; see [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md) for the upstream license.
 
@@ -99,6 +99,53 @@ mgr.removePlayerWhenLastPlayerControllerSlotUnbound = false;              // a s
 The browser can't tell identical controllers apart, so a controller goes back with no press only when it is the one controller of its model not in use. When an identical controller is Available with no slot (WebHID or Gamepad API), the returning one presses a button to go back. A controller that was already connected when the slot's controller went away is never taken for it.
 
 **The re-bind cooldown** (`opts.reclaimCooldownMs`, 1.5 s) follows the unbind reason: only a deliberate leave (`'gesture'`, `'left'`, and the older `releaseSlotToPool`) arms it, and it holds off only that controller's next press, never another controller binding a free slot.
+
+## Teams (0.12)
+
+A **Team** is an ordered group of players ([`docs/CONTROLLERS-AND-PLAYERS.md`](../../docs/CONTROLLERS-AND-PLAYERS.md), *Team*). The manager makes `maxTeams` teams, each holding up to `maxPlayersPerTeam` players, and enforces both. It counts players, not slots: a player with two controllers takes one place. Defaults: **2 teams of 2 players**.
+
+```js
+const mgr = new ControllerManager({ maxPlayerControllerSlots: 4, maxTeams: 1, maxPlayersPerTeam: 4 });   // Energy Blade: one co-op team of four
+
+mgr.teams;                          // [Team { id: 'T1', number: 1, players: [p1, p2] }, …]: they exist as configured, empty ones too
+player.team;                        // its Team; its order is player.team.players.indexOf(player)
+mgr.teamForNewPlayer();             // the team the default rule picks, or null when every team is full
+mgr.addPlayer({ team: mgr.teams[1] });                     // the game names the team (Versus: the bike the player chose)
+mgr.joinPlayerWithController(controller, { team: 'T2' });  // a Team, or its id
+mgr.movePlayerToTeam(player, 'T1', { order: 0 });          // to another team, or to another order in its own
+
+mgr.on('player-added-to-team', ({ player, team }) => …);
+mgr.on('player-removed-from-team', ({ player, team, reason }) => …);   // 'player-removed' | 'moved'
+mgr.on('controller-refused', ({ controller, reason }) => …);           // 'no-team-has-room': it stays Available
+```
+
+- **The order is the place.** The lab has no name for a player's place in a team. A game maps the order to its own words (index 0 First, index 1 Second, say). Tandemonium passes Captain / Stoker as labels.
+- **Close the gap.** When a player leaves a team (removed, or moved), the players after it move up.
+- **Where a new player goes.** The first team with no players; otherwise the team with the fewest players that still has room (ties: the first such team). `addPlayer` and `joinPlayerWithController` take `team` to name it instead.
+- **Every team full.** A press that would make a player binds no slot: the controller stays Available, and the manager sends `'controller-refused'` (at most once a second per controller). `addPlayer` and `joinPlayerWithController` return `null`.
+- **With `maxPlayerControllerSlots`.** Both limits apply; whichever is reached first refuses. `maxPlayerControllerSlots` counts slots (a player with two controllers has two), the team limits count players. A manager made with only `slotIds` or `maxPlayerControllerSlots` gets 2 × 2: for four places or fewer that changes nothing. An app with more than four players sets the team limits (the lab's multi overlay: 1 × 16).
+- **A player with no slots keeps its place** (`removePlayerWhenLastPlayerControllerSlotUnbound: false`) and still counts. When the last slot takes the player (the lobby default, or the slot time after its controller became Unavailable), it leaves its team; the team event comes before `'player-controller-slot-unbound'`.
+- **Changing the teams while players exist** is `mgr.configureTeams({ maxTeams, maxPlayersPerTeam })` (Tandemonium: 1 × 2 in its menus, 2 × 2 for Versus). Setting `maxTeams` or `maxPlayersPerTeam` is the same call. **Limits govern joining, never removal** (the owner's rule): growing makes the new teams, empty, at once. Lowering a limit never unbinds, removes or moves anyone. A team past `maxTeams` keeps its players and their slots and is listed after the teams within the limit; players past `maxPlayersPerTeam` stay in their team after the others, in order (close the gap still applies, so a player can move back within it). "Past the limit" is worked out from the current limits, never stored: `team.withinTeamLimit`, `player.withinPlayerLimit`. Whether such players play is the game's decision (Tandemonium leaving Versus: team 2 watches). New players join only teams within the limits, and a team at or over its size takes none (a press leaves the controller Available). A team past `maxTeams` that empties goes away; raising the limit again brings a team that kept its players back, with the same players in the same order.
+- **The older API is never refused by teams.** `claimUnitForSlot`, `claimPadForSlot`, `claimHidDeviceForSlot`, `claimFirstAvailable` and `bindPlayerControllerSlot(slot, …)` with a pre-made `Slot` bind as before. The player they make joins a team when one has room; otherwise its `team` is `null`.
+- **Roster rows** of a slot carry `teamNumber`, `orderInTeam` and `withinLimits` (null on rows with no slot).
+
+| Name | What it does |
+|---|---|
+| `mgr.teams` | The teams, in order. Each has `id` (`'T1'`…), `number`, `players` (in order, a copy) and `full`. |
+| `mgr.maxTeams`, `mgr.maxPlayersPerTeam` | Settings (options of the same name): how many teams, how many players each holds. Defaults 2 and 2. |
+| `player.team` | The player's team, or `null`. |
+| `mgr.teamForNewPlayer()` | The team the default rule picks, or `null`. |
+| `mgr.addPlayer({ team })`, `mgr.joinPlayerWithController(controller, { team })` | Name the team. `null` when it is full. |
+| `mgr.movePlayerToTeam(player, team, { order })` | Moves a player; `false` when the other team is full. |
+| `mgr.configureTeams({ maxTeams, maxPlayersPerTeam })` | Changes the limits at runtime. Never unbinds, removes or moves anyone. |
+| `team.withinTeamLimit`, `player.withinPlayerLimit` | False for a team past `maxTeams` / a player past `maxPlayersPerTeam` after a limit was lowered. Worked out, not stored. |
+| `'player-added-to-team'`, `'player-removed-from-team'`, `'controller-refused'`, `'teams-configured'` | Team events, heard with `mgr.on`. |
+
+### Changed in 0.12.0
+
+- New: teams (above), `Team` in the barrel and `./manager`.
+- `addPlayer` returns `null` when the team it would join is full (default: a fifth player). It returned `null` only for a taken id.
+- A press that would make a player is refused when every team is full, with `'controller-refused'`. With the defaults that is a fifth player; an app that makes more players by press sets the team limits.
 
 ### The older API
 
@@ -208,7 +255,7 @@ manager.controllerRoster(navigator.getGamepads(), {
 - **`available` and `slotted` (0.11):** two independent facts. `available` is the controller's: connected and reporting. `slotted` says a PlayerControllerSlot exists for it. An Available controller with no slot is listed, but it doesn't play until a press binds a slot. A slotted controller that stopped reporting stays in the list with `available: false`; one that disconnected has a row only when you pass `includeUnavailable: true` (so older callers see what they saw before). The keyboard row is always Available, and core makes no slot for it: it reads `slotted` when the app gives it a player or a seat.
 - **`state` (the older field):** a slotted row is `joined`. The app's `seatOf` makes it `seated` or `ready`. Pooled WebHID devices and pads in no slot are `connected`. It is unchanged.
 - **What the roster filters:** one row per controller (0.7): a pad that belongs to a WebHID controller (live or frozen) is that controller's row, Steam's XInput twins are never rows, and Unavailable controllers no slot holds, stuck-stick Bluetooth ghost pads and pads the host's `padFilter` rejects are left out. Rows carry `connected` (the older field: false when `available` is false) and `unitKey`.
-- **A player's position in the game belongs to the app.** Core stores no position. The roster's `seat` field and `seatOf` option (older names, kept) carry it (a team, a role, a place on the bike). Core only reports what the app tells it through `seatOf`, and it has no vocabulary for positions: `team` and `role` are whatever the game calls them, and `label` / `tone` tell a UI what to print on the row's badge and how to colour it. Tandemonium passes captain and stoker; another game would pass its own.
+- **A player's position in the game belongs to the app.** Core stores no position. The roster's `seat` field and `seatOf` option (older names, kept) carry it (a team, a role, a place on the bike). Core only reports what the app tells it through `seatOf`, and it has no vocabulary for positions: `team` and `role` are whatever the game calls them, and `label` / `tone` tell a UI what to print on the row's badge and how to colour it. Each game passes its own words.
 
 ## Connecting a second controller (host HID picker)
 

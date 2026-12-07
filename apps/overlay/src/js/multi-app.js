@@ -40,6 +40,10 @@ const RESCAN_MS = 3000;
 
 const manager = new ControllerManager({
   maxPlayerControllerSlots: MAX_PLAYERS,
+  // Every controller's panel is a player of its own and there are no sides:
+  // one team that holds as many players as there are slots.
+  maxTeams: 1,
+  maxPlayersPerTeam: MAX_PLAYERS,
   // Both causes of Unavailable keep the slot for a while: a controller that is
   // switched off or disconnected keeps its player panel for 30 s, then the slot
   // is unbound (a Steam Controller switched off on its Puck no longer keeps a

@@ -101,7 +101,7 @@ Every new element goes through `npm run ui:new-element`: typed props, a gallery 
 - **TV sizing:** the position, who and dev lines move from `xs` / `sm` to `sm` / `lg`, so the TV token scale (below) carries them. The mockups used 26px for who and 18px for dev at 1080p.
 - **`focus` styling:** it is focusable when `candidate` or `open` (FocusController picks it up through `uf-step.focusables()`).
 
-**Attributes.** `position` is the game's own word for the place the player fills ("Captain", "Player 3"); the kit prints it and never reads it. `who` is the player, or the controller on offer before there is a player. `dev` is the controller line, and `hint` (authored HTML, may hold a glyph) replaces it. `tone` and `badge` colour and number it; `pic` and `source` show a signed-in player as a `uf-person`. `seat` is the older name of `position` and still works.
+**Attributes.** `position` is the game's own word for the place the player fills ("First", "Player 3"); the kit prints it and never reads it. `who` is the player, or the controller on offer before there is a player. `dev` is the controller line, and `hint` (authored HTML, may hold a glyph) replaces it. `tone` and `badge` colour and number it; `pic` and `source` show a signed-in player as a `uf-person`. `seat` is the older name of `position` and still works.
 
 **States.** What each one looks like and means is unchanged. In the words of CONTROLLERS-AND-PLAYERS.md:
 
@@ -118,15 +118,16 @@ These are looks, not states of a player or a slot: neither has a state. "Ready" 
 ### 6. `uf-team`: the team box
 ```html
 <uf-team tone="team-a" heading="TEAM BLUE"> <uf-player-controller …></uf-player-controller><uf-player-controller …></uf-player-controller> </uf-team>
-<uf-team tone="coop"   heading="YOUR TANDEM"> <uf-player-controller position="Captain" tone="captain" …> <uf-player-controller position="Stoker" tone="stoker" …> </uf-team>
+<uf-team tone="coop"   heading="YOUR TANDEM"> <uf-player-controller position="First" tone="first" …> <uf-player-controller position="Second" tone="second" …> </uf-team>
 ```
 - A titled, tinted frame that lays out its `uf-player-controller` children in a row (TV) or a column (narrow). `<uf-seat>` children are laid out the same; `team.playerControllers()` lists both (`team.seats()` is its older name).
-- **Props:** `tone` (`team-a | team-b | coop`), `title`, `capacity`, `layout` (`row | column | auto`).
-- **Used by:** versus (two, with a `vs` separator from the parent layout), local co-op (one: Captain + Stoker; the review's round 4–5 "Local multiplayer" column), and the lab lobby (it replaces `.teams` / `.team` / `.tandem` / `.tandem-seats`).
+- **Props:** `tone` (`team-a | team-b | coop`), `heading`, `capacity`, `layout` (`row | column | auto`).
+- **From a lab Team (ui 0.9):** `team` takes core's Team (an ordered group of players, [CONTROLLERS-AND-PLAYERS.md](CONTROLLERS-AND-PLAYERS.md) *Team*). The box renders the players in order, then open places up to `capacity`. The lab has no names for the places, so the game passes them in `labels.places` (e.g. `['First', 'Second']` for order 0 and 1; Tandemonium passes Captain / Stoker as labels). Each `uf-player-controller` gets `order` and the game's word as `position`.
+- **Used by:** versus (two, with a `vs` separator from the parent layout), local co-op (one: First + Second; the review's round 4–5 "Local multiplayer" column), and the lab lobby (it replaces `.teams` / `.team` / `.tandem` / `.tandem-seats`).
 
 ### 7. `uf-controller-roster`: every connected controller
 One element, two densities, fed by core's `controllerRoster()`.
-- **`variant="strip"`** (lobby screens): one chip per controller. A Slotted controller whose player has a position carries that position's badge in its team or role colour (Captain, P1–P4). The other chips say "press ✕ / A", or "slots full" once the screen is full. The header reads "Connected controllers · 8" and "4 of 4 slots taken". A game passes its own words in `labels` (Tandemonium: "4 of 4 seats taken", "seats full", "take a seat"). It's always visible and wraps to a second row.
+- **`variant="strip"`** (lobby screens): one chip per controller. A Slotted controller whose player has a position carries that position's badge in its team or order colour (First, P1–P4). The other chips say "press ✕ / A", or "slots full" once the screen is full. The header reads "Connected controllers · 8" and "4 of 4 slots taken". A game passes its own words in `labels` (Tandemonium: "4 of 4 seats taken", "seats full", "take a seat"). It's always visible and wraps to a second row.
   - This settles the review's question: the expandable list hid controllers, and a one-line "Also connected" didn't scale to 8.
   - It replaces the lab's `.lounge` chips and the game's collapsed list.
 - **`variant="list"`** (the Controls sheet, the lab's Controllers panel): one row per controller with `shortName`, connection (`Gamepad`, `WebHID · gyro`, `Steam`) and chips in the existing `uf-chip` tones: **AVAILABLE** or **SLOTTED** (these read CONNECTED and JOINED before ui 0.7), the game's own chip for a player in a position when it passes one (`labels.positioned`: Tandemonium's SEATED), READY, and UNAVAILABLE while a slotted controller is. This is the troubleshooting view: "does the game see my controller?"
@@ -174,8 +175,8 @@ One element, two densities, fed by core's `controllerRoster()`.
 
 ### 12. `uf-keypad` + `uf-join-code`: entering and showing short codes
 - **`uf-join-code`**:
-  - Display mode (`value="TNDM-K9NE"`): mono, tone-coloured; the captain's room code.
-  - Entry mode (`prefix="TNDM–" length="4"`): empty slots with a cursor; the stoker's join screen.
+  - Display mode (`value="TNDM-K9NE"`): mono, tone-coloured; the inviting player's room code.
+  - Entry mode (`prefix="TNDM–" length="4"`): empty slots with a cursor; the joining player's join screen.
   - Because both screens use the same element, they visibly match.
 - **`uf-keypad`**:
   - An on-screen keyboard for d-pads. `alphabet` defaults to the room-code set `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, which fills an 8×4 grid exactly.
@@ -196,7 +197,7 @@ One element, two densities, fed by core's `controllerRoster()`.
   - A 1080p desk monitor gets the TV sizes too. That's accepted: one look on every large screen.
   - The game's `--ls` scaling (`calc(N * var(--ls))`, from 1.8px at 1080p) then goes away screen by screen.
 - **`--uf-stage-inset`:** the width reserved for an art panel (Tandemonium: 535px). Sheets, the bar and the stage all respect it.
-- Existing tones cover the game's positions: `--uf-color-captain`, `-stoker`, `-team-a`, `-team-b`. `uf-team tone="coop"` uses captain's colour for its frame.
+- Existing tones cover a team's places: `--uf-color-first`, `-second`, `-team-a`, `-team-b` (the kit 0.8 names of the first two still work, deprecated). `uf-team tone="coop"` uses the first place's colour for its frame.
 
 ## Kit 0.4 (added 2026-10-20): room, Garage, end of ride
 
@@ -213,14 +214,14 @@ The review's remaining screens, built in the lab (#127) and then adopted in the 
 |---|---|---|
 | **Player select** | `uf-team` ×1 (co-op) or ×2 (versus) + `uf-controller-roster variant=strip` + `uf-step hint` with `uf-controller-glyph` | game versus + local co-op, lab lobby. The lab lobby adopts it first (it has the most state), then the game. |
 | **Controls sheet** | `uf-sheet` + `uf-player-controller` (you) + `uf-controller-roster variant=list` + `uf-setting` rows (stick, gyro + feel/recalibrate, prompts, use phone) | game bottom bar "DualSense · stick" pill. The lab overlay can reuse it for per-controller settings. |
-| **Join with a code** | `uf-join-code` (entry) + `uf-keypad` + `uf-controller-glyph` hints | game stoker step |
-| **Online invite** | `uf-join-code` (display) + `uf-qr` + a status line ("Waiting for partner…") | game captain step, left column |
+| **Join with a code** | `uf-join-code` (entry) + `uf-keypad` + `uf-controller-glyph` hints | game join step |
+| **Online invite** | `uf-join-code` (display) + `uf-qr` + a status line ("Waiting for partner…") | game invite step, left column |
 | **Lobby frame** | stage + art panel (`--uf-stage-inset`) + `uf-system-bar` | game only; the painting and wordmark are Tandemonium's |
 
 ## Stays in Tandemonium
 - The art panel, the wordmark placement and the mode-button copy.
 - Level content and level rules.
-- The game's words for its positions (Tandemonium's two seats on the bike, captain and stoker; team colours). Core and the kit take position words from the app: core's roster passes the app's position object through untouched (the row field is `seat` today), and the roster UI shows the `label` / `tone` the app supplies.
+- The game's words for its positions (Tandemonium's two seats on the bike; team colours). Tandemonium passes Captain / Stoker as labels. Core and the kit take position words from the app: core's roster passes the app's position object through untouched (the row field is `seat` today), and the roster UI shows the `label` / `tone` the app supplies.
 - End-of-ride content: only the sheet and action bar are shared.
 - The bike preview (also fix: it sizes its renderer once at startup and never on resize).
 
@@ -233,7 +234,7 @@ The review's remaining screens, built in the lab (#127) and then adopted in the 
 
 ## Bugs found by the review that these components must not hide
 These are filed under #428. They're behaviour, not layout, and the new components should surface them correctly rather than draw over them.
-1. With several pads connected at boot, no slot is bound for P1. In versus the last joiner becomes P1. On the captain step the game shows "Player 1: —" and offers every pad, the captain's own included, as Player 2.
+1. With several pads connected at boot, no slot is bound for P1. In versus the last joiner becomes P1. On the invite step the game shows "Player 1: —" and offers every pad, the first player's own included, as Player 2.
 2. A fifth versus controller appears nowhere once the teams are full. `uf-controller-roster` lists it, but the candidate logic should also stop dropping it.
 3. The Puck is labelled "direct USB-C" (see §1).
 4. Disconnecting a controller mid-ride does nothing. The player's `uf-player-controller` should say "Unavailable", and ask the player to connect it again.
@@ -241,7 +242,7 @@ These are filed under #428. They're behaviour, not layout, and the new component
 ## Order of work
 1. **Core:** `shortName`, `glyphFamily`, `connection`, `controllerRoster()`, with tests in `packages/core/test`. The lab lobby switches its `devName()` / state derivation to them.
 2. **Kit basics:** `uf-controller-glyph`, `uf-button` `sub` / `icon` / `pill`, the TV token block. Small, and used everywhere after.
-3. **Players and controllers:** `uf-player-controller` (then `uf-seat`) extensions, `uf-team`, `uf-controller-roster`. The lab lobby migrates first (its `.teams` / `.tandem` / `.lounge` CSS goes away), then the game's versus and the captain step (round 5 of the mockups).
+3. **Players and controllers:** `uf-player-controller` (then `uf-seat`) extensions, `uf-team`, `uf-controller-roster`. The lab lobby migrates first (its `.teams` / `.tandem` / `.lounge` CSS goes away), then the game's versus and the invite step (round 5 of the mockups).
 4. **Shells:** `uf-sheet`, `uf-system-bar`, `uf-setting`, then the Controls sheet composition. The game's toggle columns, back hint and footer go away, and plan item 1 (focus scoping) is closed by the bar's scope.
 5. **Entry and cards:** `uf-join-code`, `uf-keypad`, `uf-card`, and `uf-qr` if the lab needs it.
 6. **Game layout A** on top: the art panel, the wordmark on the art, the level row, the TV scale opt-in. Re-run `node scripts/ui-audit/capture.mjs` and `layout-mock.mjs` and compare against the mockups.
@@ -270,7 +271,7 @@ Core field names (`shortName`, `glyphFamily`, `connection`) stay short, because 
 3. **No button jumps to the system bar.** You reach it with ↓ on the d-pad or the left stick, and ↑ returns where you were (§9).
 4. **Lab first, then the game.** Each component is built in `packages/ui` and proven in the lab's apps (the lobby for players, teams and the controller list; the overlay pages for the sheet, settings and glyphs). Then it's vendored into Tandemonium with `npm run sync-ui` and adopted there (Order of work).
 5. **Naming** as in the section above, with Pete's "controller roster" (`uf-controller-roster` + core `controllerRoster()`).
-6. **No game vocabulary in shared packages.** Core's roster types a position's `team` / `role` as the app's own strings (passed through, with optional `label` / `tone` for display), not Tandemonium's captain / stoker. Fixed in #125.
+6. **No game vocabulary in shared packages.** Core's roster types a position's `team` / `role` as the app's own strings (passed through, with optional `label` / `tone` for display), not one game's place names. Fixed in #125.
 7. **Rooms, join codes and phone as controller move into the lab** after the UI step (section above). Supersedes the earlier "stays in Tandemonium" line.
 
 ## Names and deprecated aliases (ui 0.7, lab #176)
@@ -292,5 +293,7 @@ The kit moved to the vocabulary of [CONTROLLERS-AND-PLAYERS.md](CONTROLLERS-AND-
 Not renamed, and why:
 - The states `open`, `candidate`, `joined`, `ready`, `locked`, and `who`, `dev`, `hint`, `tone`, `badge`: none of them is a retired word.
 - `'seated'` in the older `state` field: it goes with that field.
+
+Decided in ui 0.9: a lab team's places have no names. `uf-team` and the roster take the game's words for each order (`labels.places`) and each team (`labels.teams`); `positioned` / `takePosition` stay for a game that keeps positions of its own.
 
 Decided in ui 0.8: the roster's wording about places. It says "slots" by default ("2 of 4 slots taken", "slots full", SLOTTED), and a game supplies its own words in `roster.labels`. Tandemonium, where a position is a seat on the bike, passes `{ slots: 'seats', slotted: 'JOINED', positioned: 'SEATED', takePosition: 'take a seat' }` to keep what its players see today.

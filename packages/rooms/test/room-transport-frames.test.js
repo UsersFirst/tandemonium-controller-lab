@@ -46,11 +46,11 @@ test('a relay frame over 64 KB of data is dropped', () => {
 
 test('the relay\'s control messages still work on the relay path', () => {
   const t = transport();
-  t._handleMessage(JSON.stringify({ type: 'partner-ready', role: 'stoker', name: 'Sam', pair: 'proof', p2p: 'key' }));
+  t._handleMessage(JSON.stringify({ type: 'partner-ready', role: 'second', name: 'Sam', pair: 'proof', p2p: 'key' }));
   assert.equal(t.connected, true);
   assert.equal(t.pairProof, 'proof');
   assert.equal(t.p2pKey, 'key');
-  t._handleMessage('{"type":"disconnect","role":"stoker"}');
+  t._handleMessage('{"type":"disconnect","role":"second"}');
   assert.equal(t.dropped, true);
 });
 
@@ -59,8 +59,8 @@ test('over the direct connection, control messages are ignored', () => {
   t.pairProof = 'real-proof';
   t.p2pKey = 'real-key';
   for (const m of [
-    '{"type":"disconnect","role":"stoker"}',
-    { type: 'disconnect', role: 'stoker' },
+    '{"type":"disconnect","role":"second"}',
+    { type: 'disconnect', role: 'second' },
     { type: 'partner-ready', pair: 'other', p2p: 'other', name: 'Other' },
     '{"type":"partner-ready","pair":"other","p2p":"other"}',
     { type: 'waiting', fresh: true },
@@ -86,7 +86,7 @@ test('TURN credentials are reused until they near their hour, then asked for aga
   t.options.turnCredentialsUrl = 'https://relay.test/turn';
   t.p2pKey = 'room-key';
   t.roomCode = 'ABCD';
-  t.role = 'captain';
+  t.role = 'first';
   const realFetch = globalThis.fetch;
   const realNow = Date.now;
   let clock = 1_000_000;
@@ -110,7 +110,7 @@ test('a refused TURN request is not remembered: the next connection asks again',
   t.options.turnCredentialsUrl = 'https://relay.test/turn';
   t.p2pKey = 'room-key';
   t.roomCode = 'ABCD';
-  t.role = 'captain';
+  t.role = 'first';
   const realFetch = globalThis.fetch;
   let asked = 0;
   globalThis.fetch = async () => {
