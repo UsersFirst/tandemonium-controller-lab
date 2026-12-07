@@ -25,15 +25,15 @@ function makePad(index, id, { buttons = {}, axes = [0, 0, 0, 0] } = {}) {
   return { index, id, mapping: 'standard', connected: true, timestamp: 0, buttons: btns, axes };
 }
 
-function seatP1(m, pads) {
+function bindP1(m, pads) {
   m.ingestFrame(pads.map((p, i) => (i === 0 ? makePad(p.index, p.id, { buttons: { 0: true } }) : p)), 1000);
   assert.equal(m.getSlot('P1').state, 'claimed', 'precondition: P1 claimed');
 }
 
-test('a claimed slot is JOINED; unclaimed pads are CONNECTED', () => {
+test('a bound slot is JOINED; pads in no slot are CONNECTED', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   const pads = [makePad(0, ID.dualsense), makePad(1, ID.switchPro)];
-  seatP1(m, pads);
+  bindP1(m, pads);
   const rows = m.controllerRoster(pads);
   assert.equal(rows.length, 2);
   const [p1, sp] = rows;
@@ -46,7 +46,7 @@ test('a claimed slot is JOINED; unclaimed pads are CONNECTED', () => {
 test('seatOf turns a joined slot into SEATED or READY, with player and seat', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   const pads = [makePad(0, ID.dualsense)];
-  seatP1(m, pads);
+  bindP1(m, pads);
 
   let rows = m.controllerRoster(pads, { seatOf: () => ({ player: 1 }) });
   assert.deepEqual([rows[0].state, rows[0].player, rows[0].seat], ['joined', 1, null], 'a player number without a seat stays joined');
@@ -60,10 +60,10 @@ test('seatOf turns a joined slot into SEATED or READY, with player and seat', ()
   assert.deepEqual(rows[0].seat, { team: 'a', role: null });
 });
 
-test('more controllers than seats: every one is listed (the review asked for 8)', () => {
+test('more controllers than slots: every one is listed (the review asked for 8)', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   const pads = [makePad(0, ID.dualsense), makePad(1, ID.switchPro), makePad(2, ID.xbox), makePad(3, ID.dualsense)];
-  seatP1(m, pads);
+  bindP1(m, pads);
   const rows = m.controllerRoster(pads, { keyboard: true });
   assert.equal(rows.length, 5, '1 joined + 3 connected pads + keyboard');
   assert.deepEqual(rows.map((r) => r.state), ['joined', 'connected', 'connected', 'connected', 'connected']);
@@ -106,7 +106,7 @@ test('keyboard row: connected by default, seated through its own seat info', () 
 test('slotIdentity prefers the bound driver entry over the Gamepad label', () => {
   const m = new ControllerManager({ slotIds: ['P1'] });
   const pads = [makePad(0, 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)')];
-  seatP1(m, pads);
+  bindP1(m, pads);
   assert.equal(m.slotIdentity('P1').shortName, 'DualShock 4', 'label alone: the Sony entry');
   // Bind a HID entry whose driver identified a GameSir clone by its IMU layout.
   const superNova = { name: 'GameSir Super Nova (DS4 mode)', shortName: 'Super Nova', protocol: 'dualsense' };
@@ -122,4 +122,56 @@ test('active reflects input this frame', () => {
   const rows = m.controllerRoster([makePad(0, ID.switchPro, { buttons: { 1: true } }), makePad(1, ID.xbox)]);
   // index 0 has a button down but it's unclaimed: still a connected, active row
   assert.deepEqual(rows.map((r) => r.active), [true, false]);
+});
+
+// ── availability (0.10.1) ──
+
+test('availability: a bound slot row is slotted; pooled entries and pads in no slot are available', () => {
+  const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
+  const pads = [makePad(0, ID.dualsense), makePad(1, ID.switchPro)];
+  bindP1(m, pads);
+  class FanoutDriver {} FanoutDriver.needsSiblingFanout = true;
+  const puck = { vendorId: 0x28de, productId: 0x1304, productName: 'Steam Controller Puck' };
+  m._hidPool.set(puck, { device: puck, driver: Object.assign(new FanoutDriver(), { connectionType: 'usb' }), hidActiveSince: 1, synthetic: null });
+
+  const rows = m.controllerRoster(pads);
+  assert.deepEqual(rows.map((r) => [r.kind, r.availability]), [['slot', 'slotted'], ['pool', 'available'], ['pad', 'available']]);
+  assert.deepEqual(rows.map((r) => r.state), ['joined', 'connected', 'connected'], 'state is unchanged beside it');
+
+  // A position the app gives the player changes `state`, not `availability`.
+  const seated = m.controllerRoster(pads, { seatOf: () => ({ player: 1, seat: { team: 'red' }, ready: true }) });
+  assert.deepEqual([seated[0].state, seated[0].availability], ['ready', 'slotted']);
+});
+
+test('availability: the keyboard row is available until the app gives it a player or a seat', () => {
+  const m = new ControllerManager({ slotIds: ['P1'] });
+  let [k] = m.controllerRoster([], { keyboard: true });
+  assert.equal(k.availability, 'available');
+  [k] = m.controllerRoster([], { keyboard: { player: 2 } });
+  assert.deepEqual([k.state, k.availability], ['connected', 'slotted']);
+  [k] = m.controllerRoster([], { keyboard: { seat: { role: 'navigator' } } });
+  assert.deepEqual([k.state, k.availability], ['seated', 'slotted']);
+});
+
+test('availability: rows agree with controllerAvailability(); a silent slotted controller stays slotted with connected false', async () => {
+  const { makeRig, hidDevice, FACE_A } = await import('./harness/rig.js');
+  const rig = await makeRig({ hid: [hidDevice.steamPuck('body-1'), hidDevice.steamPuck('body-2')], manager: { releaseSilentSeats: false } });
+  try {
+    const x = rig.pads.plug('xbox');
+    rig.tapHid('body-1', FACE_A.steam, 60).tick(200);
+    let rows = rig.roster();
+    assert.deepEqual(rows.map((r) => r.availability).sort(), ['available', 'available', 'slotted']);
+    for (const r of rows) {
+      const controller = rig.mgr.controllers().find((c) => c.key === r.unitKey);
+      assert.ok(controller, `row ${r.key} names a present controller`);
+      assert.equal(rig.mgr.controllerAvailability(controller), r.availability, `row ${r.key}`);
+    }
+    assert.equal(rows.find((r) => r.gamepadIndex === x).availability, 'available');
+
+    rig.hid.silence('body-1', true);
+    rig.tick(rig.mgr.opts.silentAfterMs + 500);
+    rows = rig.roster();
+    const p1 = rows.find((r) => r.slotId === 'P1');
+    assert.deepEqual([p1.availability, p1.connected], ['slotted', false], 'the slot keeps its binding; connected says it is silent');
+  } finally { rig.dispose(); }
 });

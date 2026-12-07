@@ -43,7 +43,7 @@ test('two pads at boot: tilting the other pad does not take P1; the button press
   assert.equal(m.getSlot('P2').state, 'empty', 'the tilted pad is still free');
 });
 
-test('a single pad still seats on its first button press', () => {
+test('a single pad still binds a slot on its first button press', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   const p = pad(0);
   m.ingestFrame([], 1000);                         // no pads at boot

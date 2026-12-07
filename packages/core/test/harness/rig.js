@@ -105,13 +105,16 @@ export async function makeRig({ hid: specs = [], slots = ['P1', 'P2', 'P3', 'P4'
       await rig.settle(() => isHeld(mgr, hid.device(spec.key)));
     },
     keyOf(device) { return device ? device.__fakeKey : null; },
-    /** { state, hid, pad } of a slot, HID device named by its fake key. */
-    seat(id) {
+    /** { state, hid, pad } of a PlayerControllerSlot, HID device named by its fake key. */
+    slot(id) {
       const s = mgr.getSlot(id);
       return { id, state: s.state, hid: rig.keyOf(s.hidDevice), pad: s.gamepadIndex };
     },
-    /** Every seat that holds `key` over WebHID. */
-    seatsHolding(key) { return mgr.slots.filter((s) => rig.keyOf(s.hidDevice) === key).map((s) => s.id); },
+    /** Every slot that holds `key` over WebHID. */
+    slotsHolding(key) { return mgr.slots.filter((s) => rig.keyOf(s.hidDevice) === key).map((s) => s.id); },
+    /** The older names of slot() and slotsHolding(). */
+    seat(id) { return rig.slot(id); },
+    seatsHolding(key) { return rig.slotsHolding(key); },
     /** Hold A on a HID device (and optionally its pad) for `ms`, then release and let it settle. */
     tapHid(key, bit, ms = 70) { hid.hold(key, bit, true); rig.tick(ms); hid.hold(key, bit, false); return rig; },
     tapPad(i, name = 'A', ms = 70) { pads.hold(i, name, true); rig.tick(ms); pads.hold(i, name, false); return rig; },

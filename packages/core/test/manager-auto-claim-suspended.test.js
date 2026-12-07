@@ -38,7 +38,7 @@ function fakeEntry(device, { fresh = true } = {}) {
 // Two frames: the first records axis baselines, the second sees the press as fresh.
 function press(m, pads, t = 1000) { m.ingestFrame(pads, t); m.ingestFrame(pads, t + 16); }
 
-test('suspended: a pressed, unclaimed Gamepad pad is NOT auto-claimed; unsuspended it is', () => {
+test('autoClaimSuspended: a press on an available Gamepad pad does NOT bind a slot; with it off, it does', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   m.autoClaimSuspended = true;
   press(m, [makePad(0, DS_ID, { buttons: { 0: true } })]);
@@ -48,7 +48,7 @@ test('suspended: a pressed, unclaimed Gamepad pad is NOT auto-claimed; unsuspend
   assert.equal(m.getSlot('P1').state, 'claimed', 'activity claim resumes');
 });
 
-test('suspended: a pooled HID entry with fresh input neither claims an empty slot nor binds to a claimed same-vid:pid slot', () => {
+test('autoClaimSuspended: a pooled HID entry with fresh input neither binds an unbound slot nor attaches to a bound same-vid:pid slot', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   // P1: a DualSense over the Gamepad API, explicitly seated (host).
   assert.equal(m.claimPadForSlot('P1', makePad(0)), true);
@@ -63,7 +63,7 @@ test('suspended: a pooled HID entry with fresh input neither claims an empty slo
   assert.equal(m._hidPool.has(d2), true, 'it stays pooled — a candidate for the seat screen');
 });
 
-test('suspended: explicit claims still work (the seat screen is the claimer)', () => {
+test('autoClaimSuspended: explicit binds still work (the navigator screen is the one binding slots)', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2', 'P3'] });
   m.autoClaimSuspended = true;
   assert.equal(m.claimPadForSlot('P1', makePad(0)), true, 'explicit pad claim');
@@ -78,7 +78,7 @@ test('suspended: explicit claims still work (the seat screen is the claimer)', (
   assert.equal(m.getSlot('P3').state, 'empty');
 });
 
-test('not suspended (default): the vid:pid bind still happens — the behaviour the flag exists to stop', () => {
+test('autoClaimSuspended off (default): the vid:pid attach still happens — the behaviour the flag exists to stop', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   assert.equal(m.claimPadForSlot('P1', makePad(0)), true);
   const d2 = dev();

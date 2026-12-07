@@ -54,7 +54,7 @@ function fakeEntry(device) {
 
 const gamesirDevice = () => ({ vendorId: 0x054c, productId: 0x09cc, productName: 'GameSir Super Nova' });
 
-test('reconnect: a late/reconnected IMU-only HID entry binds to its already-claimed slot', () => {
+test('reconnect: a late/reconnected IMU-only HID entry attaches to its already-bound slot', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   const p1 = m.getSlot('P1');
 
@@ -97,7 +97,7 @@ test('reconnect: reconciliation does NOT bind an entry to a non-matching slot', 
   assert.equal(m._hidPool.size, 1, 'entry stays in the pool');
 });
 
-test('reconnect: _findClaimedUnboundSlotForEntry matches by productName when vid:pid differs', () => {
+test('reconnect: _findPlayerControllerSlotAwaitingEntry matches by productName when vid:pid differs', () => {
   const m = new ControllerManager({ slotIds: ['P1'] });
   const p1 = m.getSlot('P1');
   // Claim with a label that has no parseable vid:pid but contains the name.
@@ -108,7 +108,7 @@ test('reconnect: _findClaimedUnboundSlotForEntry matches by productName when vid
   // HID device reports a different vid:pid but the same productName.
   const dev = { vendorId: 0x3537, productId: 0x1004, productName: 'GameSir Super Nova' };
   const entry = fakeEntry(dev);
-  assert.equal(m._findClaimedUnboundSlotForEntry(entry), p1, 'should match on productName substring');
+  assert.equal(m._findPlayerControllerSlotAwaitingEntry(entry), p1, 'should match on productName substring');
 });
 
 // ── Orphan recovery (issue #30 State 2) ─────────────────────────
@@ -127,7 +127,7 @@ function claimThenOrphanP1(m) {
   return p1;
 }
 
-test('orphan recovery: the same Gamepad pad returning re-claims the SAME slot', () => {
+test('binding kept (controller gone): the same Gamepad pad returning goes back in the SAME slot', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   const p1 = claimThenOrphanP1(m);
 
@@ -141,7 +141,7 @@ test('orphan recovery: the same Gamepad pad returning re-claims the SAME slot', 
   assert.ok(res.claimed.includes('P1'), 'recovery is reported as a claim');
 });
 
-test('orphan recovery: a returning Gamepad pad + pooled HID restores gyro in one frame', () => {
+test('binding kept (controller gone): a returning Gamepad pad + pooled HID restores gyro in one frame', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   const p1 = claimThenOrphanP1(m);
 
@@ -157,7 +157,7 @@ test('orphan recovery: a returning Gamepad pad + pooled HID restores gyro in one
   assert.equal(p1.fusion, entry.fusion);
 });
 
-test('orphan recovery: HID-only return restores gyro, then a returning pad is adopted (no split)', () => {
+test('binding kept (controller gone): HID-only return restores gyro, then a returning pad is adopted (no split)', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   const p1 = claimThenOrphanP1(m);
 

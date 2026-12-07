@@ -75,7 +75,7 @@ test('two Steam bodies, sequential presses → P1 binds body A, P2 binds body B'
   assert.equal(m._hidPool.size, 0, 'both bodies bound');
 });
 
-test('two Steam bodies pressing in the SAME frame still seat distinctly (no cross-wire)', () => {
+test('two Steam bodies pressing in the SAME frame still bind distinct slots (no cross-wire)', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   const devA = puckDevice(), devB = puckDevice();
   const entryA = steamEntry(devA), entryB = steamEntry(devB);
@@ -91,7 +91,7 @@ test('two Steam bodies pressing in the SAME frame still seat distinctly (no cros
   assert.equal(m._hidPool.size, 0, 'both bound, one seat each');
 });
 
-test('a single Steam body claims exactly ONE seat (not one per streaming interface)', () => {
+test('a single Steam body binds exactly ONE slot (not one per streaming interface)', () => {
   // Guards the failure mode where every streaming interface of one body would
   // grab its own seat. Here there is one body = one streaming interface, so
   // exactly one seat should fill.

@@ -21,7 +21,7 @@ function makePad(index, id, { buttons = {} } = {}) {
   return { index, id, mapping: 'standard', connected: true, timestamp: 0, buttons: btns, axes: [0, 0, 0, 0] };
 }
 
-test('releaseSlotToPool frees a claimed seat and blocks instant re-claim', () => {
+test('releaseSlotToPool unbinds a bound slot and blocks an instant bind by the same press', () => {
   const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
   const p1 = m.getSlot('P1');
   m.ingestFrame([makePad(0, ID, { buttons: { 0: true } })], 1000);
@@ -40,7 +40,7 @@ test('releaseSlotToPool frees a claimed seat and blocks instant re-claim', () =>
   assert.equal(p1.state, 'claimed', 're-claims after silence + reclaim cooldown');
 });
 
-test('releaseSlotToPool is a no-op on an empty slot', () => {
+test('releaseSlotToPool is a no-op on an unbound slot', () => {
   const m = new ControllerManager({ slotIds: ['P1'] });
   assert.equal(m.releaseSlotToPool('P1'), false);
 });
