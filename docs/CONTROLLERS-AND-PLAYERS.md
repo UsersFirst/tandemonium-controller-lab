@@ -110,7 +110,7 @@ One setting: `unbindPlayerControllerSlotAfterUnavailableMs`.
 | Value | Effect | Use |
 |---|---|---|
 | `0` | The slot is unbound as soon as its controller is Unavailable. | A lobby: the place is free for the next press. |
-| A duration | The slot is kept that long. If the controller is Available again in time, it plays on. If not, the slot is unbound. | Energy Blade keeps a slot for 30 s, for a phone and for any other controller. |
+| A duration | The slot is kept that long. If the controller is Available again in time, it plays on. If not, the slot is unbound. | The lab's apps keep a slot for 30 s (one shared value, `UNAVAILABLE_SLOT_KEPT_MS`): Energy Blade, for a phone and for any other controller; the player navigator, whose position says "Reconnecting…" meanwhile; and the multi overlay, whose panel says Unavailable. |
 | `Infinity` | The slot is kept until the player or the game unbinds it. | Mid-game: pause and wait. |
 
 A controller that becomes Available after its slot was unbound is Available with no slot. It needs a press to bind a new one.
@@ -129,6 +129,8 @@ A player has an id, a number, a name, a colour, a score, achievements, optionall
 - **A player with no slots** is a player with no controller. This is what lets someone swap controllers and keep their score, and it is the normal start in a Discord Activity, where the player (the Discord user) exists before any controller is bound.
 - **When a player is removed** is the game's decision: when its last slot is unbound (a lobby today), after a wait, or never until the round ends (so its score stays on the results).
 
+**Future intent, not built: an optional House Tandem account.** A player may sign in to a House Tandem account (lab #146), and only if they want to: signing in is never required to play. A phone controller that is signed in can carry that account to its player: when the phone is Available and bound to a player, the player takes the phone's account (its name, picture and progress). The account belongs to the player, never to the controller; the phone only brings it. Nothing in core or the apps does this yet.
+
 ## How the three move together
 
 | What happens | Controller | PlayerControllerSlot | Player |
@@ -144,7 +146,7 @@ A player has an id, a number, a name, a colour, a score, achievements, optionall
 
 | Game phase | A press binds a slot | `unbindPlayerControllerSlotAfterUnavailableMs` |
 |---|---|---|
-| **Lobby** | Yes. Or no, if a navigator screen binds slots itself. | `0` |
+| **Lobby** | Yes. Or no, if a navigator screen binds slots itself. | `0`, or a short duration so a controller that drops out keeps its player (the lab's player navigator: 30 s) |
 | **Playing** | No, unless the game allows drop-in. | `Infinity` or a duration; pause while a player has no Available controller. |
 | **Results** | No. | As in Playing. |
 
@@ -221,7 +223,7 @@ controller-core 0.11, the UI kit 0.8 and the lab's own apps follow the model (la
 | The game sets the limit | `maxPlayerControllerSlots`. |
 | Position belongs to the game | Core stores none. `<uf-controller-roster>` says "slots" and SLOTTED, and takes a game's words in `labels`. `<uf-player-controller position="…">` prints the game's word. |
 | Events carry `{ slot }` | `mgr.on(…)`: `'player-controller-slot-bound'` `{ slot }`, `'player-controller-slot-unbound'` `{ slot, reason }`. |
-| Apps | The multi overlay, the player navigator and Energy Blade use only these names. Energy Blade's own players (`blade-players.js`) have the same shape. |
+| Apps | The multi overlay, the player navigator and Energy Blade use only these names. Energy Blade's own players (`blade-players.js`) have the same shape. All three keep a slot for 30 s after its controller became Unavailable, then unbind it (`apps/overlay/src/js/slot-grace.js`). |
 
 **Details the model doesn't say**
 

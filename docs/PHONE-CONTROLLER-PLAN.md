@@ -220,5 +220,7 @@ Each is small, stands alone, and has its test. Steps 1 to 3 change no behaviour.
    Recommended: keep four for the move (the relay's `MAX_SEATS`), and make it a relay setting afterwards. The Activities' rooms hold many more sockets, and they come at step 9.
 8. **What does a phone keep as its id, and for how long?**
    Recommended: a random id in `localStorage`, per site, never shown and never a secret. Clearing site data makes a new controller, which is correct. The House Tandem account is a separate thing and belongs to the player (#146).
+
+   Future intent, not built and not part of these steps: a player may optionally sign in to a House Tandem account, and a phone controller that is signed in can carry that account to its player when it is Available and bound (the player gets the name, picture and progress). Signing in is never required: a phone with no account is a full controller, and its player plays the same. The phone's controller id stays separate from the account and is never used to sign anyone in. See `CONTROLLERS-AND-PLAYERS.md`, *Player*.
 9. **Which relay do the lab's own apps dial?**
    Recommended: the deployed `tandemonium-remote.housetandem.com` until step 2 is deployed, then the same Worker under a House Tandem name, with the older name kept working.
