@@ -204,15 +204,15 @@ function edges(slotId, gp) {
 }
 
 // ── device naming ──
-// core's slotIdentity: the bound HID driver's entry first (a GameSir Super Nova
+// core's playerControllerSlotIdentity: the bound HID driver's entry first (a GameSir Super Nova
 // shows up over the Gamepad API as a Sony pad, but its bound HID handle knows what
 // it is), then the pad label, then the HID product string. Places and the strip
 // show the short name ("DualSense"); the Controllers panel shows the full one.
-function devName(slotId) { return manager.slotIdentity(slotId).shortName; }
+function devName(slotId) { return manager.playerControllerSlotIdentity(slotId).shortName; }
 
 /** Is the controller of this slot Unavailable (the slot is kept for a while)? */
 function slotUnavailable(slotId) {
-  const pcs = manager.getSlot(slotId)?.playerControllerSlot;
+  const pcs = manager.playerControllerSlots.find((s) => s.id === slotId);
   return !!(pcs && pcs.controller && pcs.controller.available === false);
 }
 
@@ -225,9 +225,8 @@ function toneOf(p) {
 // What controllerRoster needs from the lobby: player number, the badge for its
 // place, ready. The place is the lab's team and order; label / tone are this
 // screen's words and colours for it (P1–P4 in versus, First / Second
-// otherwise). controller-core still calls this option `seatOf` and the field
-// `seat` (older names, kept until the end of lab #176). A player past the
-// mode's limits gets no badge: the roster says WATCHING.
+// otherwise). The option is `positionOf` and the row's field `position`. A
+// player past the mode's limits gets no badge: the roster says WATCHING.
 function rosterInfoOf(slotId) {
   const L = state.byPlayerControllerSlot.get(slotId);
   const p = playerOf(slotId);
@@ -235,7 +234,7 @@ function rosterInfoOf(slotId) {
   if (!riding(p)) return { player: L.player };
   return {
     player: L.player,
-    seat: { team: state.mode === 'versus' ? (p.team.number === 1 ? 'a' : 'b') : 'coop', role: orderOf(p) === 0 ? 'first' : 'second', label: state.mode === 'versus' ? `P${L.player}` : PLACE_WORDS[orderOf(p)], tone: toneOf(p) },
+    position: { team: state.mode === 'versus' ? (p.team.number === 1 ? 'a' : 'b') : 'coop', role: orderOf(p) === 0 ? 'first' : 'second', label: state.mode === 'versus' ? `P${L.player}` : PLACE_WORDS[orderOf(p)], tone: toneOf(p) },
     ready: L.phase === 'ready',
   };
 }
@@ -298,7 +297,7 @@ function goLevel() {
 // One <uf-player-controller> element per place, a pure function of the teams (the element owns its look).
 // The confirm glyph for the controller in a slot (its own family, not P1's).
 function glyphFor(slotId, button = 'confirm') {
-  const id = manager.slotIdentity(slotId);
+  const id = manager.playerControllerSlotIdentity(slotId);
   return `<uf-controller-glyph size="sm" button="${button}" family="${id.glyphFamily}"${id.swapAB ? ' swap' : ''}></uf-controller-glyph>`;
 }
 /** One joined player's card. */
@@ -343,7 +342,7 @@ function render() {
 function updateRoster(pads) {
   const el = /** @type {any} */ (document.getElementById('player-roster'));
   // includeUnavailable: a kept slot whose controller disconnected is still listed (Unavailable).
-  if (el) el.rows = manager.controllerRoster(pads, { seatOf: rosterInfoOf, includeUnavailable: true });
+  if (el) el.rows = manager.controllerRoster(pads, { positionOf: rosterInfoOf, includeUnavailable: true });
 }
 function updateCTA() {
   const btn = /** @type {import('@usersfirst/ui').UfButton} */ ($('btn-choose-level')); const r = allReady();
@@ -357,7 +356,7 @@ function updateDebug() {
     const L = state.byPlayerControllerSlot.get(s.id); const d = s.driver;
     return `${s.id}:${devName(s.id).split(' ')[0]}${L ? '·' + L.phase : ''}[${d ? (d.connectionType || 'hid') : 'no-hid'}]`;
   });
-  const perf = `[${_frameMs.toFixed(1)}ms/f · ${_workMs.toFixed(1)}ms work · pool ${manager._hidPool.size}] `;
+  const perf = `[${_frameMs.toFixed(1)}ms/f · ${_workMs.toFixed(1)}ms work · pool ${manager.hidEntriesWithoutPlayerControllerSlot().length}] `;
   el.textContent = perf + (parts.join('   ') || 'no controllers — press a button to join') + (allReady() ? '   ✓ ALL READY' : '');   // debug bar: manager names
 }
 let connectMsg = '', connectMsgUntil = 0;
@@ -389,29 +388,29 @@ function updateControllerCount() {
 const IS_ELECTRON = navigator.userAgent.includes('Electron');
 let _forceScanUntil = 0;
 async function connectController() {
-  const before = manager._hidPool.size;
+  const before = manager.hidEntriesWithoutPlayerControllerSlot().length;
   flashConnectMsg('connecting…'); openCtrlPanel(true);
   try {
     let dev;
     if (!IS_ELECTRON) {
-      dev = await manager.connectHidForSlot(null, { prompt: true });    // no slot named: the controller is Available, a press binds one
+      dev = await manager.connectHidDevice({ prompt: true });    // no slot named: the controller is Available, a press binds one
     } else {
-      dev = await manager.connectHidForSlot(null, { prompt: false });   // cheap: pool an already-approved device
+      dev = await manager.connectHidDevice({ prompt: false });   // cheap: pool an already-approved device
       if (!dev) {
-        const nothingApprovedYet = manager._hidPool.size === 0;            // fresh profile — scan is justified
+        const nothingApprovedYet = manager.hidEntriesWithoutPlayerControllerSlot().length === 0;            // fresh profile — scan is justified
         const armed = performance.now() < _forceScanUntil;              // user clicked again to force it
         if (nothingApprovedYet || armed) {
           _forceScanUntil = 0;
-          dev = await manager.connectHidForSlot(null, { prompt: true }); // the (blocking) system HID scan
+          dev = await manager.connectHidDevice({ prompt: true }); // the (blocking) system HID scan
         } else {
-          const n = manager.presentablePoolEntries().length;
+          const n = manager.availableHidEntriesWithoutPlayerControllerSlot().length;
           _forceScanUntil = performance.now() + 5000;
           flashConnectMsg(n ? `✓ ${n} connected — click again to scan for a new one` : 'no controller found — click again to scan');
           return;
         }
       }
     }
-    const after = manager._hidPool.size;
+    const after = manager.hidEntriesWithoutPlayerControllerSlot().length;
     if (dev) flashConnectMsg('connected ✓ ' + (dev.productName || 'controller'));
     else if (after > before) flashConnectMsg('connected ✓');
     else flashConnectMsg(after ? `nothing new — ${after} already connected` : 'no controller found to connect');
@@ -455,17 +454,17 @@ function identityLine(vp, connType) {
 // entries with idle Puck interfaces hidden, pads in no slot minus BT ghosts) shown
 // by <uf-controller-roster variant="list">, with this app's diagnostics (place,
 // vid:pid, the raw HID string, the per-controller serial) on each row's detail line.
-// (`r.seat` is core's older name for the place the app passes through.)
+// (`r.position` is the place this app gave core, passed through.)
 function rosterSub(r) {
-  if (r.seat) return `P${r.player ?? '?'} · ${r.seat.role === 'second' ? PLACE_WORDS[1] : PLACE_WORDS[0]}${r.seat.team && r.seat.team !== 'coop' ? ` · team ${r.seat.team === 'a' ? 'blue' : 'red'}` : ''}`;
+  if (r.position) return `P${r.player ?? '?'} · ${r.position.role === 'second' ? PLACE_WORDS[1] : PLACE_WORDS[0]}${r.position.team && r.position.team !== 'coop' ? ` · team ${r.position.team === 'a' ? 'blue' : 'red'}` : ''}`;
   if (r.slotted) return r.player != null ? `P${r.player} · watching` : 'watching';
   return r.kind === 'pool' ? 'WebHID · press a button to join' : 'Gamepad · press a button to join';
 }
 function ctrlRows(pads) {
-  return manager.controllerRoster(pads, { seatOf: rosterInfoOf, includeUnavailable: true }).map((r) => {
+  return manager.controllerRoster(pads, { positionOf: rosterInfoOf, includeUnavailable: true }).map((r) => {
     const vp = r.vendorId != null ? { vendorId: r.vendorId, productId: r.productId } : null;
     // The list prints the place badge itself; rows in a team add only the player and team here.
-    const lead = r.seat ? `P${r.player ?? '?'}${r.seat.team && r.seat.team !== 'coop' ? ` · team ${r.seat.team === 'a' ? 'blue' : 'red'}` : ''}` : rosterSub(r);
+    const lead = r.position ? `P${r.player ?? '?'}${r.position.team && r.position.team !== 'coop' ? ` · team ${r.position.team === 'a' ? 'blue' : 'red'}` : ''}` : rosterSub(r);
     const parts = [lead, vpStr(vp)];
     if (r.hwName) parts.push('▪ ' + r.hwName);   // real HID string — the ONLY way to tell apart two same-vid:pid pads
     const idLine = identityLine(vp, r.connection); if (idLine) parts.push(idLine);
@@ -480,7 +479,7 @@ function renderCtrlPanel(pads) {
   const rows = ctrlRows(pads);
   el.rows = rows;
   const n = (f) => rows.filter(f).length;
-  const note = $('cp-note'); if (note) note.textContent = `${n((r) => r.slotted)} slotted · ${n((r) => !r.slotted)} available · ${n((r) => !!r.seat)} in a team · ${n((r) => r.state === 'ready')} ready`;
+  const note = $('cp-note'); if (note) note.textContent = `${n((r) => r.slotted)} slotted · ${n((r) => !r.slotted)} available · ${n((r) => !!r.position)} in a team · ${n((r) => r.ready)} ready`;
 }
 function openCtrlPanel(open) {
   const panel = $('ctrl-panel'); if (!panel) return;
@@ -554,7 +553,7 @@ function driveLobby(pads) {
 let _glyphKey = '';
 function syncGlyphFamily() {
   const p1 = manager.playerControllerSlots[0];
-  const id = p1 ? manager.slotIdentity(p1) : null;
+  const id = p1 ? manager.playerControllerSlotIdentity(p1) : null;
   const key = id ? id.glyphFamily + (id.swapAB ? '/swap' : '') : 'generic';
   if (key === _glyphKey) return;
   _glyphKey = key;
@@ -618,7 +617,7 @@ async function boot() {
 
   if (navigator.hid) {
     // Pool already-approved controllers (gesture-free). New ones are approved via
-    // the "Connect" button (connectHidForSlot needs a user gesture); hot-plug
+    // the "Connect" button (connectHidDevice needs a user gesture); hot-plug
     // of approved devices is handled by wireHidHotplug.
     await manager.autoPoolApprovedHid();
     manager.wireHidHotplug();

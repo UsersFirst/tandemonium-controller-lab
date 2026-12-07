@@ -110,7 +110,7 @@ class SlotView {
     if (this.connectBtn) {
       this.connectBtn.addEventListener('click', () => {
         publishHeldHidDevices();
-        manager.connectHidForSlot(slot.id).catch((err) => {
+        manager.connectHidDevice({ playerControllerSlot: slot }).catch((err) => {
           this.hintEl.textContent = `HID error: ${err.message}`;
         });
       });
@@ -367,7 +367,7 @@ function rosterRows() {
     });
   }
   let avail = 1000;
-  for (const entry of manager.presentablePoolEntries()) {   // Available, no slot (core hides idle Puck interfaces)
+  for (const entry of manager.availableHidEntriesWithoutPlayerControllerSlot()) {   // Available, no slot (core hides idle Puck interfaces)
     const d = entry.device;
     rows.push({
       name: ctrlName(d),
@@ -448,8 +448,8 @@ function renderDebugStrip(pads) {
     if (s.synthetic) for (let b = 0; b < s.synthetic.buttons.length; b++) if (s.synthetic.buttons[b].pressed) pressed.push(b);
     lines.push(`  Player ${v.playerNum} [${slotAvailable(s) ? 'Available' : 'Unavailable: ' + (s.controller ? s.controller.unavailableBecause : '?')}] ${s.hidDevice?.productName || '?'} pressed=[${pressed.join(',')}]`);
   }
-  lines.push(`WebHID pool (no slot): ${manager._hidPool.size}`);
-  for (const entry of manager._hidPool.values()) {
+  lines.push(`WebHID pool (no slot): ${manager.hidEntriesWithoutPlayerControllerSlot().length}`);
+  for (const entry of manager.hidEntriesWithoutPlayerControllerSlot()) {
     const streaming = entry.hidActiveSince > 0;
     const fan = entry.driver?.constructor?.needsSiblingFanout ? ' fanout' : '';
     lines.push(`  [pool] ${entry.device.productName || '?'} ${vpStr(entry.device)}${fan} streaming=${streaming}`);

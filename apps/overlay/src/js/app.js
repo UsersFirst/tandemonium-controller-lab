@@ -12,7 +12,7 @@
 
 import * as THREE from 'three';
 import { ControllerOverlay, detectControllerType, PROFILES, GyroGimbal } from '@usersfirst/controller-visualizer';
-import { ControllerRegistry, SensorFusion, analyzeImuStep, SteamControllerDriver, ControllerManager, isPresentableEntry } from '@usersfirst/controller-core';
+import { ControllerRegistry, SensorFusion, analyzeImuStep, SteamControllerDriver, ControllerManager, isHidEntryAvailable } from '@usersfirst/controller-core';
 import { recordStep, buildReport, exportReport, stepsForEntry, parseImuSamples,
   areasForSteps, filterStepsByAreas, AREA_LABELS, STEP_AREAS } from './test-report.js';
 
@@ -165,7 +165,7 @@ let selectedEntry = null;   // the pool HidEntry currently shown in the overlay
 // is simply a designated entry from this pool — no separate connection, no
 // eviction. The pool is the single owner of every HID device; the Gamepad API is
 // only a fallback for XInput-only pads (Xbox).
-const listManager = new ControllerManager({ slotIds: ['_ovl'] });
+const listManager = new ControllerManager({ maxPlayerControllerSlots: 1 });
 async function initControllerList() {
   if (!navigator.hid) return;
   try {
@@ -971,7 +971,7 @@ function rememberLastUsed(device, connType) {
 // explicit list-click. Runs each frame from the loop while nothing is selected.
 function autoAdoptFromPool() {
   if (hidDevice || _preferredGyroDevice || switchingController) return;
-  const pool = [...listManager._hidPool.values()];
+  const pool = listManager.hidEntriesWithoutPlayerControllerSlot();
   const gyroable = (e) => { const en = ControllerRegistry.getEntry(e.device.vendorId, e.device.productId); return !!(en && en.capabilities.gyro); };
   // ONLY adopt a controller the user has actually ENGAGED (pressed a button on).
   // An untouched controller — however it connects — must never auto-SELECT; the
@@ -999,7 +999,7 @@ function tryAdoptLastUsed(now) {
     // window (which also lets the user press a controller to select it first).
     if (!_lastUsed) return;
     const connOf = (e) => (e.driver && e.driver.connectionType) || 'hid';
-    const vpMatches = [...listManager._hidPool.values()].filter(
+    const vpMatches = listManager.hidEntriesWithoutPlayerControllerSlot().filter(
       (e) => e.hidActiveSince > 0 && e.device.vendorId === _lastUsed.v && e.device.productId === _lastUsed.p);
     if (!vpMatches.length) return;            // remembered pad not up yet — keep waiting
     // Pick the exact CONTROLLER among same-model pads: prefer a serial match (needs the
@@ -1194,7 +1194,7 @@ async function connectControllerGyro(allowRequest = true) {
 // unchanged.
 async function finishGyroConnect(device) {
   const forVp = (e) => e.device.vendorId === device.vendorId && e.device.productId === device.productId;
-  const pool = () => [...listManager._hidPool.values()];
+  const pool = () => listManager.hidEntriesWithoutPlayerControllerSlot();
   // Prefer the EXACT pooled handle. A getDevices() handle can be a DIFFERENT JS
   // object than the pooled one for the SAME physical device — do NOT re-pool it,
   // that double-opens the device and yields a dead duplicate entry (the "USB DS4
@@ -1392,10 +1392,10 @@ function overlayControllerRows() {
   // handles are one row each as before. (This replaces the old fan:vid:pid rollup
   // that collapsed every Puck interface — and thus BOTH bodies — into one row.)
   const groups = new Map();
-  for (const entry of listManager._hidPool.values()) {
+  for (const entry of listManager.hidEntriesWithoutPlayerControllerSlot()) {
     const d = entry.device;
     if (d === hidDevice) continue;   // the SELECTED device is now pooled too — shown as its own row above
-    if (!isPresentableEntry(entry)) continue;   // hide idle Puck siblings (shared core filter)
+    if (!isHidEntryAvailable(entry)) continue;   // hide idle Puck siblings (shared core filter)
     const gk = 'dev:' + deviceIdFor(d);   // per-interface row (per-controller for the multi-receiver Puck)
     const a = _padActive(entry.synthetic);
     const g = groups.get(gk);
@@ -1449,7 +1449,7 @@ async function selectController(key) {
   if (key.startsWith('h:')) {
     const id = key.slice(2);
     let device = null;
-    for (const entry of listManager._hidPool.values()) { if (String(deviceIdFor(entry.device)) === id) { device = entry.device; break; } }
+    for (const entry of listManager.hidEntriesWithoutPlayerControllerSlot()) { if (String(deviceIdFor(entry.device)) === id) { device = entry.device; break; } }
     if (!device) return;
     // Stub carries a proper gamepad-id (vid:pid) so the MODEL + labels resolve;
     // preferredDevice binds THIS exact HID handle for gyro/buttons.
@@ -1485,7 +1485,7 @@ function forwardControllerList() {
 // physically-present controller streams within ms, so 3s is safe.
 const _PHANTOM_MS = 3000;
 function evictPhantoms(now) {
-  for (const entry of [...listManager._hidPool.values()]) {
+  for (const entry of listManager.hidEntriesWithoutPlayerControllerSlot()) {
     // Never evict a fan-out (Steam Puck) interface for silence: it's present as
     // long as the dongle is plugged, just idle until a body powers on. Evicting
     // it would drop a receiver slot that a controller is about to stream into.

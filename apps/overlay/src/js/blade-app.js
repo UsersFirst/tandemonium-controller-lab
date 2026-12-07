@@ -1591,7 +1591,7 @@ ui.connect.addEventListener('click', () => {
   if (api && typeof api.setHeldHidDevices === 'function') { try { api.setHeldHidDevices(manager.heldHidDescriptors()); } catch {} }
   if (manager.playerControllerSlots.length >= manager.maxPlayerControllerSlots) { flashHint('There is no room for another controller.'); return; }
   // No slot is named: the controller is Available, and a press on it binds a slot.
-  manager.connectHidForSlot(null).catch((err) => flashHint(`Couldn't connect: ${err.message}`, 4000));
+  manager.connectHidDevice().catch((err) => flashHint(`Couldn't connect: ${err.message}`, 4000));
 });
 function updateSoundChip() {
   const on = audio.ready;
@@ -1836,7 +1836,7 @@ function renderHud(now) {
   ui.best.textContent = MODES[S.modeIdx].id !== 'free' && best ? `best ${best}` : '';
   if (now < _hintUntil) return;
   const local = localMode();
-  const room = manager.presentablePoolEntries().length && playerCount() < MAX_PLAYERS;
+  const room = manager.availableHidEntriesWithoutPlayerControllerSlot().length && playerCount() < MAX_PLAYERS;
   const phoneWaiting = !table.full && [...phones.values()].some(canJoin);
   let h;
   if (playerCount() > 1) {
