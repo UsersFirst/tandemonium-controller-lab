@@ -99,6 +99,48 @@ test('#620 still holds: a re-dial never tells the partner "disconnect" (no await
   assert.ok(!sto.sent.some((m) => m.type === 'disconnect'), JSON.stringify(sto.sent));
 });
 
+test('lab #185: a player who reconnects without a name is still named to the partner (the room kept the name)', async () => {
+  const pick = ({ type, role, name }) => ({ type, role, name });
+  const R = room();
+  const first = await R.connect('first', 'Sam');
+  const second = await R.connect('second', 'Pete');
+  assert.deepEqual(pick(second.sent[0]), { type: 'partner-ready', role: 'first', name: 'Sam' });
+  // the first player's socket drops, and it reconnects without a name
+  first.readyState = 3; R.socks.splice(R.socks.indexOf(first), 1);
+  await R.r.webSocketClose(first);
+  second.sent.length = 0;
+  const again = await R.connect('first');
+  assert.deepEqual(second.sent.filter((m) => m.type === 'partner-ready').map(pick), [{ type: 'partner-ready', role: 'first', name: 'Sam' }], 'the kept name, not null');
+  assert.deepEqual(Object.keys(second.sent.at(-1)), ['type', 'role', 'name', 'pair', 'p2p', 'partnerGuest'], 'the same fields, in the same order');
+  assert.deepEqual(pick(again.sent[0]), { type: 'partner-ready', role: 'second', name: 'Pete' });
+  assert.equal(R.data.get('meta').seen.first.name, 'Sam', 'and the room still has it');
+  // a re-dial that replaces its own live socket, without a name: the same
+  second.sent.length = 0;
+  await R.connect('first');
+  assert.deepEqual(pick(second.sent.at(-1)), { type: 'partner-ready', role: 'first', name: 'Sam' });
+  // a new name replaces the kept one
+  await R.connect('first', 'Alex');
+  assert.deepEqual(pick(second.sent.at(-1)), { type: 'partner-ready', role: 'first', name: 'Alex' });
+});
+
+test('lab #185: a new player who takes the role with no name is not given the name of the player before', async () => {
+  const realNow = Date.now;
+  let now = 1_000_000; Date.now = () => now;
+  try {
+    const R = room();
+    const first = await R.connect('first', 'Sam');
+    const second = await R.connect('second', 'Pete');
+    first.readyState = 3; R.socks.splice(R.socks.indexOf(first), 1);
+    await R.r.webSocketClose(first);
+    now += 11 * 60_000;                      // past the 10 minutes the place is kept for its player
+    second.sent.length = 0;
+    await R.r.fetch({ url: 'https://relay/?' + new URLSearchParams({ room: 'TNDM-ABCD', role: 'first', device: 'another-device' }) });
+    const ready = second.sent.filter((m) => m.type === 'partner-ready');
+    assert.equal(ready.length, 1);
+    assert.equal(ready[0].name, null);
+  } finally { Date.now = realNow; }
+});
+
 test('#694 partner-ready names each side to the other (null when a side gave no name)', async () => {
   const pick = ({ type, role, name }) => ({ type, role, name });   // (2026-11-17 adds pair / p2p / partnerGuest: relay-room-players.test.js)
   const R = room();
