@@ -13,7 +13,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeRig } from './harness/rig.js';
 import { ControllerManager, Team, Player } from '../src/manager.js';
-import * as barrel from '../src/index.js';
+import { readFileSync } from 'node:fs';
+// Not the barrel itself: it imports SensorFusion (three), and CI runs these tests without npm install.
+const barrelSource = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
 
 async function withRig(opts, fn) {
   const rig = await makeRig(opts);
@@ -35,7 +37,7 @@ test('defaults: 2 teams of 2 players; teams exist before anyone joins', () => {
   assert.equal(mgr.teams.length, 2);
   assert.ok(mgr.teams.every((t) => t instanceof Team));
   assert.deepEqual(mgr.teams.map((t) => [t.id, t.number, t.players.length, t.full]), [['T1', 1, 0, false], ['T2', 2, 0, false]]);
-  assert.equal(barrel.Team, Team, 'the barrel exports Team');
+  assert.match(barrelSource, /^\s*Team,\s*$/m, 'the barrel exports Team');
   mgr.teams.pop();
   assert.equal(mgr.teams.length, 2, 'mgr.teams is a copy');
 });
