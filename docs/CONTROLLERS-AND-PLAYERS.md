@@ -1,6 +1,6 @@
 # Controllers and players
 
-**Status:** the model and vocabulary for the lab and every House Tandem game (lab #174, refactor plan #176). The model is the first half of this page. controller-core 0.12, the UI kit 0.9 and the lab's apps follow it; *Where the code is today* says what matches and which older names remain.
+**Status:** the model and vocabulary for the lab and every House Tandem game (lab #174, refactor plan #176). The model is the first half of this page. controller-core 0.13, the UI kit 0.9 and the lab's apps follow it; *Where the code is today* says what matches and which older names remain.
 
 ## The model
 
@@ -120,6 +120,9 @@ One setting: `unbindPlayerControllerSlotAfterUnavailableMs`.
 | `0` | The slot is unbound as soon as its controller is Unavailable. | A lobby: the place is free for the next press. |
 | A duration | The slot is kept that long. If the controller is Available again in time, it plays on. If not, the slot is unbound. | The lab's apps keep a slot for 30 s (one shared value, `UNAVAILABLE_SLOT_KEPT_MS`): Energy Blade, for a phone and for any other controller; the player navigator, whose card for the player says "Reconnecting…" meanwhile; and the multi overlay, whose panel says Unavailable. |
 | `Infinity` | The slot is kept until the player or the game unbinds it. | Mid-game: pause and wait. |
+| `{ stoppedReporting, disconnected }` | One of the values above for each cause of Unavailable. A cause left out is kept. | A lobby that frees the place of a controller that was switched off and keeps the slot of one that disconnected: `{ stoppedReporting: 0, disconnected: Infinity }`. |
+
+A player and a game treat the causes the same, so one value is the usual setting. The two-value form is for the one difference that matters in a lobby: a controller that reports continuously and was switched off is not coming back soon, and a disconnected one usually is.
 
 A controller that becomes Available after its slot was unbound is Available with no slot. It needs a press to bind a new one.
 
@@ -243,7 +246,14 @@ On a TV, **Join** makes the player and binds its slot in one step. In a Discord 
 | `mgr.playerControllerSlotOf(controller)` | The slot that holds it, or `null`. |
 | `mgr.bindPlayerControllerSlotOnPress` | Setting: does a fresh press bind a slot? |
 | `mgr.controllerUnavailableAfterMs` | Setting: the detection time. |
-| `mgr.unbindPlayerControllerSlotAfterUnavailableMs` | Setting: how long a slot is kept. `0`, a duration or `Infinity`. |
+| `mgr.unbindPlayerControllerSlotAfterUnavailableMs` | Setting: how long a slot is kept. `0`, a duration or `Infinity`, or `{ stoppedReporting, disconnected }` with one of those for each cause. |
+| `mgr.controllerForGamepad(gamepad)`, `mgr.controllerForHidDevice(device)` | The controller a Gamepad API pad or a WebHID device belongs to, or `null`. `gamepad` is a Gamepad or its `index`. |
+| `mgr.isWaitingForControllerIdle(player)` | `true` from the moment the player's last slot was unbound until the next `ingestFrame()` sees no button held. Takes a player or a player's number. While it is `true`, a bind from code for that player gets another `slot.id` than the one with the player's number, so a game that needs the two to match binds when it is `false`. |
+| `mgr.connectHidDevice({ prompt, playerControllerSlot })` | Connect a WebHID controller, from a Connect button. Returns the device, or `null`. |
+| `mgr.playerControllerSlotIdentity(slot)` | What to call the controller in a slot (name, short name, which button glyphs). |
+| `mgr.hidEntriesWithoutPlayerControllerSlot()`, `mgr.hidEntryWithoutPlayerControllerSlot(device)`, `mgr.availableHidEntriesWithoutPlayerControllerSlot()` | The WebHID entries no slot holds: all of them, the one of a device, and those whose controller is Available. |
+| `mgr.controllerRoster(pads, { positionOf })` | One row per controller. Rows carry `available`, `slotted`, `position` and `ready` (the game's own, from `positionOf`), `teamNumber`, `orderInTeam`, `controllerKey`. |
+| `mgr.ingestFrame(pads, now)` | One game frame. Returns `{ bound, unbound }`: the slots created, and `{ slot, reason }` for each one unbound. |
 | `mgr.maxPlayerControllerSlots` | Setting: the game's limit on slots. |
 | `mgr.teams` | The teams, in order. Each has `id` (`'T1'`…), `number`, `players` (in order) and `full`. |
 | `mgr.maxTeams`, `mgr.maxPlayersPerTeam` | Settings: how many teams, how many players each holds. Defaults 2 and 2. |
@@ -265,7 +275,7 @@ Events are heard with `mgr.on((type, data) => …)` or `mgr.on(type, fn)`.
 
 ## Where the code is today
 
-controller-core 0.12, the UI kit 0.9 and the lab's own apps follow the model (lab #176 step 6, and teams).
+controller-core 0.13, the UI kit 0.9 and the lab's own apps follow the model (lab #176 step 6, and teams). 0.13 gave the last older calls a name in these words; the older names are removed in step 8.
 
 **What matches**
 
@@ -299,7 +309,8 @@ They behave as they did in 0.9, with no console warning, and are removed at the 
 - `claimUnitForSlot`, `claimPadForSlot`, `claimHidDeviceForSlot`, `claimFirstAvailable`, `releaseSlotToPool`, `autoClaimSuspended`, `releaseSilentSeats`, `slotIds`, `silentAfterMs`.
 - The events `'claimed'`, `'released'`, `'orphaned'`, `'presence'` on a slot's own listeners, and `ingestFrame()`'s `{ claimed, released, why }` with `'silent'` and `'twin'`.
 - "Unit" for a controller (`mgr.units()`, `mgr.allUnits()`, `unitForSlot`), and `unit.presence` (`'discovered'`, `'present'`, `'silent'`, `'gone'`). Available is `presence === 'present'`; the other three are the causes of Unavailable.
-- In roster rows: `state` (`'connected'`, `'joined'`, `'seated'`, `'ready'`), `seat`, and the option `seatOf`.
+- In roster rows: `state` (`'connected'`, `'joined'`, `'seated'`, `'ready'`), `seat`, `connected`, `unitKey`, and the option `seatOf`. Now `slotted`, `position`, `ready`, `available`, `controllerKey` and `positionOf`.
+- Renamed in 0.13 (the older name still works): `unitForPad` → `controllerForGamepad`, `unitForDevice` → `controllerForHidDevice`, `connectHidForSlot` → `connectHidDevice`, `slotIdentity` → `playerControllerSlotIdentity`, `presentablePoolEntries()` → `availableHidEntriesWithoutPlayerControllerSlot()`, reads of the private `mgr._hidPool` → `hidEntriesWithoutPlayerControllerSlot()` / `hidEntryWithoutPlayerControllerSlot(device)`, `isPresentableEntry` → `isHidEntryAvailable`, `ControllerUnit` → `Controller`, `DEFAULT_SILENT_AFTER_MS` → `DEFAULT_CONTROLLER_UNAVAILABLE_AFTER_MS`, the options `releaseHoldMs` / `reclaimCooldownMs` / `twinClaimHoldMs` → `leaveGestureHoldMs` / `rebindCooldownMs` / `twinBindHoldMs`.
 - In the UI kit: `<uf-seat seat="…">` and `team.seats()`.
 
 `'rebound'` on a slot means it moved from Steam's XInput copy of a controller onto the controller's own WebHID source. It is not an older name.

@@ -4,7 +4,7 @@
 // ============================================================
 //
 //   <uf-controller-roster variant="strip" capacity="4"></uf-controller-roster>
-//   roster.rows = manager.controllerRoster(pads, { seatOf, keyboard: true });
+//   roster.rows = manager.controllerRoster(pads, { positionOf, keyboard: true });
 //
 // Data in, markup out: set `rows` (core's controllerRoster() rows, or anything
 // with the same fields) every frame if you like — it only re-renders when a
