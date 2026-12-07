@@ -209,3 +209,32 @@ test('controllerRoster: an Available phone in no slot is a phone row; a phone in
   rows = mgr.controllerRoster([], { includeUnavailable: true });
   assert.deepEqual(rows.map((r) => [r.kind, r.name, r.available]), [['slot', 'Phone 1', false]]);
 });
+
+test('connectHidDevice never attaches a WebHID device to a phone\'s place (review of #195)', async () => {
+  const mgr = new ControllerManager({ maxPlayerControllerSlots: 2 });
+  const phone = mgr.addPhoneController();
+  const [p1] = mgr.joinPlayerWithController(phone).playerControllerSlots;
+  const ds = { vendorId: 0x054c, productId: 0x0ce6, productName: 'DualSense Wireless Controller', opened: true };
+  mgr.poolDevice = async (d) => ({ device: d, driver: null, synthetic: null });
+  const orig = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { hid: { getDevices: async () => [ds], requestDevice: async () => [] } } });
+  try {
+    await mgr.connectHidDevice({ prompt: false, playerControllerSlot: p1 });
+  } finally {
+    if (orig) Object.defineProperty(globalThis, 'navigator', orig); else delete globalThis.navigator;
+  }
+  assert.equal(p1.controller, phone);
+  assert.equal(p1.controller.kind, 'phone');
+  assert.equal(p1.hidDevice, null, 'the phone\'s place holds no WebHID device');
+});
+
+test('a phone away defers no pad\'s "now Available" to the end of the frame', async () => {
+  await withRig({ manager: { maxTeams: 1, maxPlayersPerTeam: 2 } }, (rig) => {
+    const mgr = rig.mgr;
+    const phone = mgr.addPhoneController();
+    mgr.joinPlayerWithController(phone);
+    mgr.setPhoneControllerAvailable(phone, false);
+    rig.tick(50);
+    assert.equal(mgr._availabilityDeferred, false);
+  });
+});
