@@ -791,27 +791,27 @@ function fusionQuat(f) { const o = f.orientation; return { x: o.x, y: o.y, z: o.
 // ============================================================
 
 /**
- * Phone controllers, by the relay's seat number (its connection number for the
+ * Phone controllers, by the relay's phone controller number (its connection number for the
  * phone, 1..4: not a player number). A phone that scanned the QR is here and
  * Available; a slot holds it once it pressed Join. A phone that locks or
  * leaves the page is an Unavailable controller.
- * @type {Map<number, {kind: 'phone', relaySeat: number, available: boolean, playerControllerSlot: any, lit: boolean, lastAt: number, pending: {t: number, r: object}[], color: number|null}>}
+ * @type {Map<number, {kind: 'phone', phoneControllerNumber: number, available: boolean, playerControllerSlot: any, lit: boolean, lastAt: number, pending: {t: number, r: object}[], color: number|null}>}
  */
 const phones = new Map();
 
 /** Tell a phone controller what it is now: Player n, or Available. */
 function tellPhone(ph) {
   const p = table.playerOf(ph);
-  phoneHost.send(ph.relaySeat, p ? { type: 'welcome', player: p.number, color: p.colorIdx } : { type: 'available', full: table.full });
+  phoneHost.send(ph.phoneControllerNumber, p ? { type: 'welcome', player: p.number, color: p.colorIdx } : { type: 'available', full: table.full });
 }
 
 const phoneHost = new PhoneHost({
   // Scanned the QR and connected (or came back): Available.
-  onConnected: (relaySeat) => {
-    let ph = phones.get(relaySeat);
+  onConnected: (phoneControllerNumber) => {
+    let ph = phones.get(phoneControllerNumber);
     if (!ph) {
-      ph = { kind: 'phone', relaySeat, available: true, playerControllerSlot: null, lit: false, lastAt: 0, pending: [], color: null };
-      phones.set(relaySeat, ph);
+      ph = { kind: 'phone', phoneControllerNumber, available: true, playerControllerSlot: null, lit: false, lastAt: 0, pending: [], color: null };
+      phones.set(phoneControllerNumber, ph);
     }
     ph.available = true;
     const p = table.playerOf(ph);
@@ -820,8 +820,8 @@ const phoneHost = new PhoneHost({
     renderJoin();
   },
   // Locked, or left the page: Unavailable. Its slot is kept for the grace.
-  onDisconnected: (relaySeat) => {
-    const ph = phones.get(relaySeat);
+  onDisconnected: (phoneControllerNumber) => {
+    const ph = phones.get(phoneControllerNumber);
     if (!ph) return;
     ph.available = false;
     ph.lit = false;
@@ -831,10 +831,10 @@ const phoneHost = new PhoneHost({
     renderJoin();
   },
   // The grace ran out: unbind its slot (its player is removed) and forget the controller.
-  onGone: (relaySeat) => {
-    const ph = phones.get(relaySeat);
+  onGone: (phoneControllerNumber) => {
+    const ph = phones.get(phoneControllerNumber);
     if (!ph) return;
-    phones.delete(relaySeat);
+    phones.delete(phoneControllerNumber);
     const p = table.playerOf(ph);
     if (p) {
       const n = p.number;
@@ -843,13 +843,13 @@ const phoneHost = new PhoneHost({
     }
     renderJoin();
   },
-  onControl: (relaySeat, op) => {
-    const ph = phones.get(relaySeat);
+  onControl: (phoneControllerNumber, op) => {
+    const ph = phones.get(phoneControllerNumber);
     if (!ph) return;
     if (op === 'join') {
       if (table.playerOf(ph)) { tellPhone(ph); return; }   // a slot already holds it: say so again
       const p = table.joinPlayerWithController(ph, { how: 'press', now: performance.now() });
-      if (!p) { phoneHost.send(relaySeat, { type: 'full' }); return; }   // four players: it stays Available
+      if (!p) { phoneHost.send(phoneControllerNumber, { type: 'full' }); return; }   // four players: it stays Available
       ph.color = null;
       ph.pending = [];
       ph.lit = false;
@@ -865,8 +865,8 @@ const phoneHost = new PhoneHost({
     }
     renderJoin();
   },
-  onFrame: (relaySeat, f, t) => {
-    const ph = phones.get(relaySeat);
+  onFrame: (phoneControllerNumber, f, t) => {
+    const ph = phones.get(phoneControllerNumber);
     const p = ph ? table.playerOf(ph) : null;
     if (!p) return;   // an Available phone controller is not game input
     ph.lastAt = t;
@@ -1053,7 +1053,7 @@ function onHit(p, t, qA, qB) {
   audio.hit();
   // Feedback goes to the player's controllers that can do it.
   if (p.pad) rumble(p.pad, 0.35, 0.9, 70);
-  if (p.phone) phoneHost.send(p.phone.relaySeat, { type: 'hit' });
+  if (p.phone) phoneHost.send(p.phone.phoneControllerNumber, { type: 'hit' });
 }
 
 function onMiss() {

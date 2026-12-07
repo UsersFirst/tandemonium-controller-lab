@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  encodeFrame, decodeFrame, isNewerSeq, padLink, parsePadLink, makeCode, makeSecret, isCode, isSecret, socketUrl, FRAME_BYTES,
+  encodeFrame, decodeFrame, isNewerSeq, padLink, parsePadLink, makeCode, makeSecret, isCode, isSecret, socketUrl, phoneControllerRole, sha256hex, FRAME_BYTES,
   encodeControl, decodeControl, decodeFromPhone, CONTROL_BYTES, PhoneHost, BINDING_GRACE_MS,
 } from '../src/js/blade-net.js';
 import {
@@ -18,8 +18,8 @@ test('a frame round-trips, and the relay limit (64 bytes) holds', () => {
   const buf = encodeFrame(f);
   assert.equal(buf.length, FRAME_BYTES);
   assert.ok(buf.length <= 64);
-  const withSeat = new Uint8Array([3, ...buf]);
-  const d = decodeFrame(withSeat, 1);
+  const withNumber = new Uint8Array([3, ...buf]);
+  const d = decodeFrame(withNumber, 1);
   assert.equal(d.seq, 300 & 0xff);
   near(d.yaw, -1.2345, 1e-4);
   near(d.pitch, 0.5, 1e-4);
@@ -40,11 +40,14 @@ test('the QR link carries the code in the query and the secret only in the fragm
   assert.ok(isCode(code) && isSecret(secret));
   const link = padLink('https://lab.housetandem.com/overlay/blade-pad.html?x=1', code, secret);
   const u = new URL(link);
-  assert.equal(u.searchParams.get('pad'), code);
+  assert.equal(u.searchParams.get('code'), code);
   assert.ok(!u.search.includes(secret));
   assert.deepEqual(parsePadLink(link), { code, secret });
-  assert.equal(parsePadLink('https://x/blade-pad.html?pad=bad!'), null);
-  assert.ok(socketUrl(code, 'pad-2', secret).startsWith('wss://'));
+  assert.equal(parsePadLink('https://x/blade-pad.html?code=bad!'), null);
+  assert.equal(parsePadLink(`https://x/blade-pad.html?pad=${code}#k=${secret}`), null, 'the link form before lab #188 is not read');
+  // The relay's address: its path, the code, the role and the key (Tandemonium's worker/pad-relay.js).
+  assert.equal(socketUrl(code, phoneControllerRole(2), secret), `wss://tandemonium-remote.housetandem.com/pad?code=${code}&role=phone-controller-2&k=${secret}`);
+  assert.equal(socketUrl(code, 'host', secret), `wss://tandemonium-remote.housetandem.com/pad?code=${code}&role=host&k=${secret}`);
 });
 
 test('a phone held still at "straight ahead" aims straight ahead', () => {
@@ -84,7 +87,7 @@ test('a control frame round-trips, is not an aim frame, and fits the relay limit
     assert.ok(buf.length <= 64);
     assert.equal(decodeControl(buf), op);
     assert.equal(decodeFrame(buf), null, 'a control frame is not an aim frame');
-    assert.equal(decodeControl(new Uint8Array([2, ...buf]), 1), op, 'with the relay seat in front');
+    assert.equal(decodeControl(new Uint8Array([2, ...buf]), 1), op, 'with the phone controller number in front');
   }
   assert.equal(decodeControl(encodeFrame({ seq: 1, yaw: 0, pitch: 0, lit: false, valid: false, color: 0 })), null, 'an aim frame is not a control frame');
   assert.equal(decodeControl(new Uint8Array([0x62, 9])), null, 'unknown control');
@@ -92,14 +95,14 @@ test('a control frame round-trips, is not an aim frame, and fits the relay limit
   assert.throws(() => encodeControl('dance'));
 });
 
-test('the host tells an aim frame from a control frame by its type byte, after the relay seat', () => {
+test('the host tells an aim frame from a control frame by its type byte, after the phone controller number', () => {
   const aim = decodeFromPhone(new Uint8Array([3, ...encodeFrame({ seq: 7, yaw: 0.25, pitch: -0.1, lit: true, valid: true, color: 2 })]));
-  assert.equal(aim.relaySeat, 3);
+  assert.equal(aim.phoneControllerNumber, 3);
   assert.equal(aim.aim.seq, 7);
   assert.equal(aim.aim.lit, true);
-  assert.deepEqual(decodeFromPhone(new Uint8Array([2, ...encodeControl('join')])), { relaySeat: 2, control: 'join' });
-  assert.deepEqual(decodeFromPhone(new Uint8Array([4, ...encodeControl('leave')])), { relaySeat: 4, control: 'leave' });
-  assert.equal(decodeFromPhone(new Uint8Array([9, ...encodeControl('join')])), null, 'not one of the relay seats');
+  assert.deepEqual(decodeFromPhone(new Uint8Array([2, ...encodeControl('join')])), { phoneControllerNumber: 2, control: 'join' });
+  assert.deepEqual(decodeFromPhone(new Uint8Array([4, ...encodeControl('leave')])), { phoneControllerNumber: 4, control: 'leave' });
+  assert.equal(decodeFromPhone(new Uint8Array([9, ...encodeControl('join')])), null, 'not one of the phone controller numbers');
   assert.equal(decodeFromPhone(new Uint8Array([1, 0x50, 0, 0, 0, 0, 0, 0, 0])), null, 'a Tandemonium pad frame');
   assert.equal(decodeFromPhone(new Uint8Array([1])), null);
 });
@@ -110,11 +113,11 @@ function fakeHost() {
   const events = [];
   const sent = [];
   const host = new PhoneHost({
-    onConnected: (seat, info) => events.push(['connected', seat, info.returning]),
-    onDisconnected: (seat) => events.push(['disconnected', seat]),
-    onGone: (seat) => events.push(['gone', seat]),
-    onControl: (seat, op) => events.push([op, seat]),
-    onFrame: (seat, f) => events.push(['aim', seat, f.seq]),
+    onConnected: (n, info) => events.push(['connected', n, info.returning]),
+    onDisconnected: (n) => events.push(['disconnected', n]),
+    onGone: (n) => events.push(['gone', n]),
+    onControl: (n, op) => events.push([op, n]),
+    onFrame: (n, f) => events.push(['aim', n, f.seq]),
   });
   host._room = { code: 'ABCDEF', hostKey: makeSecret(), shared: makeSecret() };
   host._ws = { readyState: 1, send: (text) => sent.push(JSON.parse(text)) };
@@ -123,39 +126,55 @@ function fakeHost() {
 
 test('a phone that connects is only connected: the host waits for its Join press', async () => {
   const { host, events, sent } = fakeHost();
-  await host._onMessage(JSON.stringify({ type: 'pad-joined', seat: 2, via: 'qr' }));
+  await host._onMessage(JSON.stringify({ type: 'phone-controller-joined', phoneController: 2, via: 'qr-key' }));
   assert.deepEqual(events, [['connected', 2, false]]);
-  // The relay's own messages are unchanged: a key for the phone, and 'pair' closes the relay seat to the QR.
-  assert.deepEqual(sent.map((m) => m.type), ['pair', 'to-pad']);
-  assert.equal(sent[0].seat, 2);
-  assert.equal(sent[1].msg.type, 'key');
+  // The relay's messages, whole (lab #188; Tandemonium's worker/pad-relay.js reads exactly these):
+  // the phone's own key registered and the QR closed for this number, then the key sent to the phone.
+  const key = sent[1].msg.k;
+  assert.deepEqual(sent, [
+    { type: 'phone-controller-key', phoneController: 2, qrKeyHash: sent[0].qrKeyHash, phoneControllerKeyHash: await sha256hex(key) },
+    { type: 'to-phone-controller', phoneController: 2, msg: { type: 'key', k: key } },
+  ]);
+  assert.match(sent[0].qrKeyHash, /^[0-9a-f]{64}$/);
+  assert.notEqual(sent[0].qrKeyHash, await sha256hex(host._room.shared), 'the shared QR secret no longer opens this number');
+  host.send(0, { type: 'hit' });
+  assert.deepEqual(sent[2], { type: 'to-phone-controller', msg: { type: 'hit' } }, 'no number: to every phone');
 
   await host._onMessage(new Uint8Array([2, ...encodeControl('join')]).buffer);
   await host._onMessage(new Uint8Array([2, ...encodeFrame({ seq: 1, yaw: 0, pitch: 0, lit: true, valid: true, color: 0 })]).buffer);
   await host._onMessage(new Uint8Array([2, ...encodeControl('leave')]).buffer);
-  await host._onMessage(new Uint8Array([3, ...encodeControl('join')]).buffer);   // nobody on relay seat 3
+  await host._onMessage(new Uint8Array([3, ...encodeControl('join')]).buffer);   // nobody on phone controller number 3
   assert.deepEqual(events.slice(1), [['join', 2], ['aim', 2, 1], ['leave', 2]]);
 });
 
-test('a phone that goes away keeps its relay seat for the grace, comes back as the same one, and is gone after it', async () => {
+test('a phone that goes away keeps its phone controller number for the grace, comes back as the same one, and is gone after it', async () => {
   const { host, events, sent } = fakeHost();
-  await host._onMessage(JSON.stringify({ type: 'pad-joined', seat: 1, via: 'qr' }));
-  await host._onMessage(JSON.stringify({ type: 'pad-left', seat: 1 }));
+  await host._onMessage(JSON.stringify({ type: 'phone-controller-joined', phoneController: 1, via: 'qr-key' }));
+  await host._onMessage(JSON.stringify({ type: 'phone-controller-left', phoneController: 1 }));
   host.tick(performance.now() + BINDING_GRACE_MS - 1000);
-  await host._onMessage(JSON.stringify({ type: 'pad-joined', seat: 1, via: 'paired' }));
+  await host._onMessage(JSON.stringify({ type: 'phone-controller-joined', phoneController: 1, via: 'phone-controller-key' }));
   assert.deepEqual(events, [['connected', 1, false], ['disconnected', 1], ['connected', 1, true]]);
 
-  await host._onMessage(JSON.stringify({ type: 'pad-left', seat: 1 }));
+  await host._onMessage(JSON.stringify({ type: 'phone-controller-left', phoneController: 1 }));
   sent.length = 0;
   host.tick(performance.now() + BINDING_GRACE_MS + 1000);
   assert.deepEqual(events.slice(3), [['disconnected', 1], ['gone', 1]]);
-  await new Promise((r) => setTimeout(r, 20));   // the 'allow' hash is async
-  assert.deepEqual(sent.map((m) => [m.type, m.seat]), [['allow', 1]], 'its relay seat goes back to the QR');
+  await new Promise((r) => setTimeout(r, 20));   // the hash is async
+  assert.deepEqual(sent, [{ type: 'phone-controller-key', phoneController: 1, qrKeyHash: await sha256hex(host._room.shared), phoneControllerKeyHash: null }],
+    'its phone controller number goes back to the QR, and the key the phone had is dropped');
+});
+
+test('the names from before lab #188 are not read', async () => {
+  const { host, events, sent } = fakeHost();
+  await host._onMessage(JSON.stringify({ type: 'pad-joined', seat: 2, via: 'qr' }));
+  await host._onMessage(JSON.stringify({ type: 'pad-left', seat: 2 }));
+  assert.deepEqual(events, []);
+  assert.deepEqual(sent, []);
 });
 
 // ── Players: a slot exists from bind to unbind; a controller is Available or Unavailable ──
 
-const phone = (relaySeat) => ({ kind: 'phone', relaySeat, available: true, playerControllerSlot: null });
+const phone = (phoneControllerNumber) => ({ kind: 'phone', phoneControllerNumber, available: true, playerControllerSlot: null });
 
 test('bind slot makes a slot that exists; unbind slot ends it', () => {
   const player = { playerControllerSlots: [] };

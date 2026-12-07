@@ -1,9 +1,9 @@
 # Phone controllers in controller-core: a plan
 
-**Status:** proposal, nothing built. Written for lab #140 as part of #176 step 5.
+**Status:** proposal, nothing built, except the names: lab #188 renamed the pad relay's wire to these words (that is protocol 3, deployed with Tandemonium's relay and Energy Blade together), so what this plan adds is protocol 4. Written for lab #140 as part of #176 step 5.
 **Needs from the owner:** the answers at the end. Each has a recommended answer.
 
-**Words.** As in `CONTROLLERS-AND-PLAYERS.md`: "phone as controller" is the feature, a "phone controller" is the thing, and in code it is a `Controller` whose kind is `phone`. This plan never says "remote", and "seat" only where it quotes today's wire.
+**Words.** As in `CONTROLLERS-AND-PLAYERS.md`: "phone as controller" is the feature, a "phone controller" is the thing, and in code it is a `Controller` whose kind is `phone`. This plan never says "remote", and never "seat" for a phone: since lab #188 the pad relay's wire uses the same words.
 
 ## The goal
 
@@ -13,10 +13,10 @@ A phone is a Controller in `@usersfirst/controller-core`, and is modelled like a
 
 | Piece | Where | What it does |
 |---|---|---|
-| The pad relay | Tandemonium `worker/pad-relay.js`, deployed at `tandemonium-remote.housetandem.com` | One room per code. Roles `host` and `pad-1`…`pad-4`. Phone frames (up to 64 bytes) go to the host with one byte in front that says which phone. JSON both ways. |
-| The pad protocol | Tandemonium `js/remote/pad-protocol.js`, `PAD_PROTOCOL = 2` | An 8-byte input frame (`0x50`: seq, tilt, pedals, navigation bits), `hello` with a version from each side (each uses the lower), QR secret in the link's `#fragment`, a private key per phone after it joins. |
-| The host side | Tandemonium `js/remote/phone-pad-host.js`; lab `apps/overlay/src/js/blade-net.js` (`PhoneHost`) | Two separate copies. Each holds the room, opens places to the QR and tracks which phones are there. |
-| A phone shaped like a controller | Tandemonium `js/remote/phone-entry.js` (`PhoneEntry`, `PhonePool`) | A standard-mapping synthetic gamepad built from the phone's held buttons, `identity.kind: 'phone'`, written to mirror core's `HidEntry`. |
+| The pad relay | Tandemonium `worker/pad-relay.js`, deployed at `tandemonium-remote.housetandem.com` | One room per code. Roles `host` and `phone-controller-1`…`phone-controller-4`; any other role is refused. Phone frames (up to 64 bytes) go to the host with one byte in front that says which phone. JSON both ways. |
+| The pad protocol | Tandemonium `js/phone-controller/pad-protocol.js`, `PAD_PROTOCOL = 3` | An 8-byte input frame (`0x50`: seq, tilt, pedals, navigation bits), `phone-controller-hello` from the phone and `hello` from the game, each with a version (each uses the lower), QR secret in the link's `#fragment`, a private key per phone after it joins. |
+| The host side | Tandemonium `js/phone-controller/phone-pad-host.js`; lab `apps/overlay/src/js/blade-net.js` (`PhoneHost`) | Two separate copies. Each holds the room, opens places to the QR and tracks which phones are there. |
+| A phone shaped like a controller | Tandemonium `js/phone-controller/phone-entry.js` (`PhoneEntry`, `PhonePool`) | A standard-mapping synthetic gamepad built from the phone's held buttons, `identity.kind: 'phone'`, written to mirror core's `HidEntry`. |
 | Energy Blade | lab `apps/overlay` | Its own frame (`0x61`: yaw, pitch, lit, colour) on the same relay. Scanning the QR creates a player at once. |
 | The rooms packages | lab `packages/rooms`, `packages/rooms-relay` | A room of two players, first and second (wire role strings `first` and `second` since rooms-relay 0.3), who send each other opaque bytes. No host, no phones. |
 
@@ -43,7 +43,7 @@ So the phone already behaves like a controller in one game, and the relay alread
 
 **Identity.** Core's identity is per unit. A phone has no serial number the page can read, so:
 
-- From protocol 3: the phone page makes a random id once, keeps it in `localStorage`, and sends it in `hello`. The controller's `id` is `phone:<that id>`. The same phone is recognised after a reload, and in another room on the same site.
+- From protocol 4: the phone page makes a random id once, keeps it in `localStorage`, and sends it in `hello`. The controller's `id` is `phone:<that id>`. The same phone is recognised after a reload, and in another room on the same site.
 - With an older phone page (protocol 1 or 2): `id` is `phone:<room code>:<pad number>`. It is stable for the life of the room, because the phone's private key lets only that phone back onto its pad number.
 
 The id is never a secret and never the key that lets a phone in.
@@ -64,10 +64,10 @@ A phone controller is Available or Unavailable, like every controller. The cause
 
 | The phone controller is | What the host has seen | Today's wire |
 |---|---|---|
-| Unavailable, `never-reported` | The relay says a phone connected and its secret was right. Nothing from the phone yet. | `{type:'pad-joined', seat, via}` |
-| **Available** | The phone's `hello`, or its first input frame. It stays Available while frames arrive; an idle phone still sends one every 500 ms. | `hello`, binary frames |
-| Unavailable, `stopped-reporting` | The socket is still there, but no frame for 2 s (the heartbeat is lost), or the phone said its page is hidden. | nothing arrives; protocol 3 adds `{type:'hidden', hidden:true}` |
-| Unavailable, `disconnected` | The relay says the socket closed; or the host's own relay socket has been down for 5 s. | `{type:'pad-left', seat}` |
+| Unavailable, `never-reported` | The relay says a phone connected and its secret was right. Nothing from the phone yet. | `{type:'phone-controller-joined', phoneController, via}` |
+| **Available** | The phone's `phone-controller-hello`, or its first input frame. It stays Available while frames arrive; an idle phone still sends one every 500 ms. | `phone-controller-hello`, binary frames |
+| Unavailable, `stopped-reporting` | The socket is still there, but no frame for 2 s (the heartbeat is lost), or the phone said its page is hidden. | nothing arrives; protocol 4 adds `{type:'hidden', hidden:true}` |
+| Unavailable, `disconnected` | The relay says the socket closed; or the host's own relay socket has been down for 5 s. | `{type:'phone-controller-left', phoneController}` |
 
 The detection time for a phone is 2 s (its heartbeat is 500 ms), not the manager's default of 4 s.
 
@@ -115,9 +115,9 @@ Where it lives (question 1): inside the rooms packages, as their own modules, as
 
 controller-core does not import the rooms package. It gets a small interface (below) that a phone-controller room fits, so core stays free of networking and is tested with a fake.
 
-## What changes on the wire: protocol 3
+## What changes on the wire: protocol 4
 
-Protocol 2 already has the rule that makes this safe: each side says `hello` with its version, each uses the lower, and a side that says nothing is version 1. Protocol 3 only **adds**. A protocol 2 phone page or game keeps working, with the older behaviour.
+Protocol 3 already has the rule that makes this safe: each side says `hello` with its version, each uses the lower, and a side that says nothing is version 1. Protocol 4 only **adds**. A protocol 3 phone page or game keeps working, with the older behaviour.
 
 Added in 3:
 
@@ -126,24 +126,24 @@ Added in 3:
 | `hello` gains `id` and `caps` (`{ nav, motion, touch, buzz, screen }`) | phone → host | identity and capabilities |
 | `{type:'hidden', hidden: true or false}` | phone → host | Unavailable at once when the page is hidden, not after 2 s |
 | `{type:'leave'}` | phone → host | the Leave tap: unbind the slot now, with no grace wait |
-| `{type:'slot-bound', player: {number, name, color}, note}` | host → phone | what the phone's screen shows; replaces `{type:'seat', …}` for a protocol 3 phone |
+| `{type:'slot-bound', player: {number, name, color}, note}` | host → phone | what the phone's screen shows; replaces `{type:'phone-controller-label', …}` for a protocol 4 phone |
 | `{type:'slot-unbound', reason}` | host → phone | back to the Join screen |
 | `{type:'buzz', ms}` or `{type:'buzz', pattern: [...]}` | host → phone | buzz |
 | input frame layout 1 (`0x51`), 16 bytes: seq, navigation bits, buttons, flags, yaw, pitch, roll (i16 each), touch x and y (u8 each), touch down | phone → host | navigation, motion and touch in one generic frame |
-| `{type:'relay', v: 3}` | relay → host | says the relay knows protocol 3 |
+| `{type:'relay', v: 4}` | relay → host | says the relay knows protocol 4 |
 
-Not changed in 3, and mapped at the edge in JS, as the rooms packages now do for their stored names:
+Not changed in 4. Since lab #188 these are the model's words, so nothing is mapped at the edge:
 
-| On the wire (kept) | In JS |
+| On the wire | What it is |
 |---|---|
-| `seat` in `pad-joined`, `pad-left`, `to-pad`, `from-pad`, `allow`, `pair`, and the byte in front of a frame | `padNumber`, which the room maps to a `Controller` |
-| roles `pad-1`…`pad-4`, query `code`, `role`, `k`, path `/pad` | unchanged |
-| `{type:'pair', seat, qr, phone}` (give a phone its own key) | `givePhoneControllerKey()` |
-| `{type:'seat', seat, label, color}` to a protocol 1 or 2 phone | sent by the same function that sends `slot-bound` |
+| `phoneController` in `phone-controller-joined`, `phone-controller-left`, `to-phone-controller`, `from-phone-controller`, `phone-controller-key`, and the byte in front of a frame | the phone controller's number in the room (1 to 4), which the room maps to a `Controller` |
+| roles `host` and `phone-controller-1`…`phone-controller-4`, query `code`, `role`, `k`, path `/pad` | unchanged |
+| `{type:'phone-controller-key', phoneController, qrKeyHash, phoneControllerKeyHash}` (the QR's key and the phone's own key for one number) | `givePhoneControllerKey()` |
+| `{type:'phone-controller-label', phoneController, label, color}` to a protocol 3 phone | sent by the same function that sends `slot-bound` |
 
-Layout 0 (`0x50`, Tandemonium's tilt and pedals) and Energy Blade's `0x61` stay valid: a game may keep its own frame. A phone sends layout 1 only to a host whose `hello` says 3.
+Layout 0 (`0x50`, Tandemonium's tilt and pedals) and Energy Blade's `0x61` stay valid: a game may keep its own frame. A phone sends layout 1 only to a host whose `hello` says 4.
 
-Renaming the kept names is a later protocol step of its own, with the relay and both ends deployed together, or never. See question 5.
+The older names (`seat`, `pair`, `allow`, `pad-N`, `/remote/`) were renamed in lab #188, with the relay and both ends deployed together. See question 5.
 
 ## Names this adds
 
@@ -187,18 +187,18 @@ Each is small, stands alone, and has its test. Steps 1 to 3 change no behaviour.
    *Test:* Tandemonium's `phone-pad.test.mjs` cases pass against it, and a frame encoded by one decodes with the other, byte for byte.
 2. **Move the relay.** `phone-controller-relay` in `@usersfirst/rooms-relay`, settings from `env`.
    *Test:* Tandemonium's pad relay tests pass against it; a recorded session (every message, close code and stored record) is identical to the deployed relay's, as `relay-wire-unchanged.test.js` does for the two-player relay.
-3. **One host side.** `PhoneControllerRoom`, with the wire's `seat` mapped to `padNumber` at the edge.
+3. **One host side.** `PhoneControllerRoom`, keyed by the wire's `phoneController` number.
    *Test:* against a fake relay socket: open to the QR, a phone joins by QR and gets its own key, a reload comes back on the same pad number, a stranger with only the code is refused.
 4. **Available or Unavailable.** The room works out each phone's `available` and `unavailableBecause` from relay events and frame timing.
-   *Test:* fake clock: joined with no frame is Unavailable (`never-reported`); first frame Available; 2 s without one Unavailable (`stopped-reporting`); a frame Available; `pad-left` Unavailable (`disconnected`); the relay socket down for 5 s makes every phone `gone`.
+   *Test:* fake clock: joined with no frame is Unavailable (`never-reported`); first frame Available; 2 s without one Unavailable (`stopped-reporting`); a frame Available; `phone-controller-left` Unavailable (`disconnected`); the relay socket down for 5 s makes every phone `gone`.
 5. **Phones in the manager.** `addPhoneControllerRoom`, phones in `controllers()` with `kind: 'phone'`, the synthetic gamepad, and bind on press.
    *Test:* with a fake room: a phone that reports is Available; its OK press joins a player (`how: 'press'`); the slot of an Unavailable phone is kept for the game's time and then unbound; the same `id` returning goes back into its slot with no press; `padFilter` can refuse it.
-6. **Protocol 3.** `id` and `caps` in `hello`, `hidden`, `leave`, `slot-bound`, `slot-unbound`, `buzz`, frame layout 1, the relay's `v: 3`.
-   *Test:* every pairing of protocol 2 and 3 phone, host and relay connects and plays; a protocol 2 phone never receives a protocol 3 message; layout 1 round-trips.
+6. **Protocol 4.** `id` and `caps` in `hello`, `hidden`, `leave`, `slot-bound`, `slot-unbound`, `buzz`, frame layout 1, the relay's `v: 4`.
+   *Test:* every combination of protocol 3 and 4 phone, host and relay connects and plays; a protocol 3 phone never receives a protocol 4 message; layout 1 round-trips.
 7. **Energy Blade on it.** Scan is available; "Point at the screen and press Join" binds and sets straight ahead (#176 step 4 expects this).
    *Test:* the blade's smoke with fake phones: four join by press, one locks and returns to the same player, a fifth is told the room is full.
 8. **Tandemonium on it.** `PhoneEntry`, `PhonePool` and `phone-pad-host.js` are replaced by the lab's; its Worker entry deploys the lab relay.
-   *Test:* Tandemonium's phone smokes, and an older Steam build's phone page (protocol 2) against the new relay.
+   *Test:* Tandemonium's phone smokes, and an older Steam build's phone page (protocol 3) against the new relay.
 9. **Discord Activities.** After #176 step 6: the player's own link, `how: 'qr'`.
    *Test:* per Activity: the player's phone binds to that player, and a second player's phone can't take it.
 
@@ -213,7 +213,7 @@ Each is small, stands alone, and has its test. Steps 1 to 3 change no behaviour.
 4. **Does a game need to tell a hidden page from a closed socket?**
    Recommended: no. Both are an Unavailable controller and the slot is kept the same way; the cause (`stopped-reporting` or `disconnected`) is in `unavailableBecause` for diagnostics. It matches a switched-off Steam Controller, and lets a game say "Sam's phone is asleep" before it says "Sam's phone left". `CONTROLLERS-AND-PLAYERS.md` gets one line changed.
 5. **Are `seat` and `pair` ever renamed on the pad wire?**
-   Recommended: not now. They are mapped at the edge. If they are renamed, it is its own protocol number, after no build older than protocol 3 is in use; Steam builds make that slow.
+   Answered: yes, in lab #188 (protocol 3). Every deploy updates everyone during the playtest, so the relay, the game, the phone page and Energy Blade changed together.
 6. **One generic input frame, or each game's own?**
    Recommended: both. Layout 1 covers navigation, motion and touch, so a new game needs no frame of its own. Tandemonium keeps layout 0 and Energy Blade may keep `0x61` until it moves.
 7. **How many phones in one room?**
