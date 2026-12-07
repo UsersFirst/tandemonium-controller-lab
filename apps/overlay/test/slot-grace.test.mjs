@@ -9,7 +9,7 @@ import { BINDING_GRACE_MS } from '../src/js/blade-net.js';
 
 const src = (f) => readFileSync(new URL(`../src/js/${f}`, import.meta.url), 'utf8');
 
-test('one value: 30 s, and Energy Blade's grace is the same', () => {
+test("one value: 30 s, and Energy Blade's grace is the same", () => {
   assert.equal(UNAVAILABLE_SLOT_KEPT_MS, 30000);
   assert.equal(BINDING_GRACE_MS, UNAVAILABLE_SLOT_KEPT_MS);
 });
