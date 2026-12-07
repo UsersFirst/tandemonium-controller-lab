@@ -16,12 +16,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeRig, hidDevice, FACE_A } from './harness/rig.js';
+import { slotIn } from './helpers.js';
 
 async function withRig(opts, fn) {
   const rig = await makeRig(opts);
   try { await fn(rig); } finally { rig.dispose(); }
 }
-const pressA = (rig, pad) => rig.tapPad(pad, 'A', 60).tick(rig.mgr.opts.twinClaimHoldMs + 50);
+const pressA = (rig, pad) => rig.tapPad(pad, 'A', 60).tick(rig.mgr.opts.twinBindHoldMs + 50);
 
 /** Three DualSenses on WebHID only (Bluetooth, invisible to the Gamepad API): P1 and P2 joined, the third a spare. */
 async function threeDualSenses(rig) {
@@ -103,7 +104,7 @@ for (const onPress of [false, true]) {
       pressA(rig, a);
       pressA(rig, b);
       const p2 = mgr.playerControllerSlots[1];
-      assert.equal(mgr.getSlot('P2').gamepadIndex, b, '(setup) P2 holds the second pad');
+      assert.equal(slotIn(mgr, 'P2').gamepadIndex, b, '(setup) P2 holds the second pad');
       mgr.bindPlayerControllerSlotOnPress = onPress;
       const c = rig.pads.plug('switchpro');   // an identical spare nobody joined with
       rig.tick(100);
@@ -111,14 +112,14 @@ for (const onPress of [false, true]) {
       rig.pads.unplug(b);
       rig.tick(300);
       assert.equal(p2.exists, true);
-      assert.notEqual(mgr.getSlot('P2').gamepadIndex, c, 'the spare pad is not pulled into P2');
+      assert.notEqual(slotIn(mgr, 'P2').gamepadIndex, c, 'the spare pad is not pulled into P2');
 
       rig.pads.replug(b);
       rig.tick(300);
-      assert.equal(mgr.getSlot('P2').gamepadIndex, null, 'with an identical spare present, no press: not back yet');
+      assert.equal(slotIn(mgr, 'P2').gamepadIndex, null, 'with an identical spare present, no press: not back yet');
       pressA(rig, b);
-      assert.equal(mgr.getSlot('P2').gamepadIndex, b, "a press brings P2's own pad back");
-      assert.equal(mgr.playerControllerSlotOf(mgr.unitForPad(c)), null, 'the spare is still in no slot');
+      assert.equal(slotIn(mgr, 'P2').gamepadIndex, b, "a press brings P2's own pad back");
+      assert.equal(mgr.playerControllerSlotOf(mgr.controllerForGamepad(c)), null, 'the spare is still in no slot');
     });
   });
 }

@@ -13,12 +13,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeRig, hidDevice, FACE_A } from './harness/rig.js';
+import { slotIn } from './helpers.js';
 
 async function withRig(opts, fn) {
   const rig = await makeRig(opts);
   try { await fn(rig); } finally { rig.dispose(); }
 }
-const pressA = (rig, pad) => rig.tapPad(pad, 'A', 60).tick(rig.mgr.opts.twinClaimHoldMs + 50);
+const pressA = (rig, pad) => rig.tapPad(pad, 'A', 60).tick(rig.mgr.opts.twinBindHoldMs + 50);
 
 /** Four players, the fourth on a DualSense (Gamepad pad + WebHID gyro); then presses bind no new slot. */
 async function fullTable(rig) {
@@ -29,7 +30,7 @@ async function fullTable(rig) {
   for (const i of others) pressA(rig, i);
   pressA(rig, ds);
   assert.equal(mgr.playerControllerSlots.length, 4, '(setup) four players');
-  const slot = mgr.playerControllerSlotOf(mgr.unitForPad(ds));
+  const slot = mgr.playerControllerSlotOf(mgr.controllerForGamepad(ds));
   assert.ok(slot, '(setup) the DualSense is in a slot');
   assert.equal(rig.keyOf(slot.hidDevice), 'ds', '(setup) with its WebHID source (the gyro)');
   mgr.bindPlayerControllerSlotOnPress = false;   // the table is full
@@ -92,7 +93,7 @@ test('table full: a Steam Controller (WebHID only) that disconnects and returns 
     for (const i of others) pressA(rig, i);
     rig.tapHid('body-1', FACE_A.steam, 70).tick(100);
     assert.equal(mgr.playerControllerSlots.length, 4, '(setup) four players');
-    const slot = mgr.playerControllerSlotOf(mgr.unitForDevice(rig.hid.device('body-1')));
+    const slot = mgr.playerControllerSlotOf(mgr.controllerForHidDevice(rig.hid.device('body-1')));
     mgr.bindPlayerControllerSlotOnPress = false;
 
     rig.hid.disconnect('body-1');
@@ -115,11 +116,11 @@ test("presses binding no new slot: a WebHID slot still adopts its own controller
     rig.tapHid('ds', FACE_A.ds5Usb, 70).tick(100);            // ✕ over WebHID binds the slot
     const [slot] = mgr.playerControllerSlots;
     assert.equal(rig.keyOf(slot.hidDevice), 'ds', '(setup) slotted over WebHID');
-    assert.equal(mgr.getSlot(slot.id).gamepadIndex, null, '(setup) no pad yet');
+    assert.equal(slotIn(mgr, slot.id).gamepadIndex, null, '(setup) no pad yet');
     mgr.bindPlayerControllerSlotOnPress = false;
     rig.pads.slots[i]._hidden = false;                         // now it shows the page its pad
     rig.tick(300);
-    assert.equal(mgr.getSlot(slot.id).gamepadIndex, i, 'its own pad is adopted into its slot');
+    assert.equal(slotIn(mgr, slot.id).gamepadIndex, i, 'its own pad is adopted into its slot');
     assert.equal(mgr.playerControllerSlots.length, 1);
   });
 });

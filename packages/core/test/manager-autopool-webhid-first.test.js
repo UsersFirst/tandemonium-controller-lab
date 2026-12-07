@@ -48,14 +48,14 @@ function spyPool(m) {
 }
 
 test('pools a HID-only Steam Puck even when the only live Gamepad-API pad is something else', async () => {
-  const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
+  const m = new ControllerManager({ maxPlayerControllerSlots: 2 });
   const pooled = spyPool(m);
   await withNavigator({ approvedHid: [PUCK], gamepads: [xboxPad(0)] }, () => m.autoPoolApprovedHid());
   assert.ok(pooled.includes(PUCK), 'Puck pooled despite no Gamepad-API liveness (no gate)');
 });
 
 test('pools a known device with NO live Gamepad-API counterpart at all (gate removed)', async () => {
-  const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
+  const m = new ControllerManager({ maxPlayerControllerSlots: 2 });
   const pooled = spyPool(m);
   // Formerly treated as a "stale pairing" and skipped; now pooled. If it turns
   // out to be absent, the phantom-eviction sweep in ingestFrame removes it.
@@ -64,23 +64,23 @@ test('pools a known device with NO live Gamepad-API counterpart at all (gate rem
 });
 
 test('pools every approved known device (Steam + DualSense together)', async () => {
-  const m = new ControllerManager({ slotIds: ['P1', 'P2', 'P3'] });
+  const m = new ControllerManager({ maxPlayerControllerSlots: 3 });
   const pooled = spyPool(m);
   await withNavigator({ approvedHid: [PUCK, DS5], gamepads: [] }, () => m.autoPoolApprovedHid());
   assert.ok(pooled.includes(PUCK) && pooled.includes(DS5), 'both pooled');
 });
 
 test('ignores unknown devices', async () => {
-  const m = new ControllerManager({ slotIds: ['P1'] });
+  const m = new ControllerManager({ maxPlayerControllerSlots: 1 });
   const pooled = spyPool(m);
   await withNavigator({ approvedHid: [UNKNOWN] }, () => m.autoPoolApprovedHid());
   assert.ok(!pooled.includes(UNKNOWN), 'unknown device not pooled');
 });
 
 test('does not re-pool a device already in the pool', async () => {
-  const m = new ControllerManager({ slotIds: ['P1'] });
+  const m = new ControllerManager({ maxPlayerControllerSlots: 1 });
   // Pretend PUCK is already pooled.
-  m._hidPool.set(PUCK, { device: PUCK });
+  m._hidEntriesWithoutSlot.set(PUCK, { device: PUCK });
   const pooled = spyPool(m);
   await withNavigator({ approvedHid: [PUCK] }, () => m.autoPoolApprovedHid());
   assert.ok(!pooled.includes(PUCK), 'already-pooled device skipped');

@@ -12,6 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { ControllerManager, gamepadHasButtonPress } from '../src/manager.js';
+import { slotIn } from './helpers.js';
 
 const XINPUT = 'Xbox 360 Controller (XInput STANDARD GAMEPAD)';
 function pad(index) {
@@ -24,36 +25,36 @@ function pad(index) {
 const pressA = (p, down = true) => { p.buttons[0].pressed = down; p.buttons[0].value = down ? 1 : 0; };
 
 test('two pads at boot: tilting the other pad does not take P1; the button press does', () => {
-  const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
+  const m = new ControllerManager({ maxPlayerControllerSlots: 2 });
   const held = pad(0), other = pad(1);
   let t = 1000;
   m.ingestFrame([held, other], t);                 // boot: two candidates, nobody seated
-  assert.equal(m.getSlot('P1').state, 'empty');
+  assert.equal(slotIn(m, 'P1'), null);
 
   other.axes[0] = 0.4;                             // gyro → stick on the desk controller
   m.ingestFrame([held, other], t += 16);
   other.axes[0] = -0.3;
   m.ingestFrame([held, other], t += 16);
-  assert.equal(m.getSlot('P1').state, 'empty', 'stick motion must not claim a seat');
+  assert.equal(slotIn(m, 'P1'), null, 'stick motion must not claim a seat');
 
   pressA(held);
   m.ingestFrame([held, other], t += 16);
-  assert.equal(m.getSlot('P1').state, 'claimed');
-  assert.equal(m.getSlot('P1').gamepadIndex, 0, 'P1 is the pad whose button was pressed');
-  assert.equal(m.getSlot('P2').state, 'empty', 'the tilted pad is still free');
+  assert.ok(slotIn(m, 'P1'));
+  assert.equal(slotIn(m, 'P1').gamepadIndex, 0, 'P1 is the pad whose button was pressed');
+  assert.equal(slotIn(m, 'P2'), null, 'the tilted pad is still free');
 });
 
 test('a single pad still binds a slot on its first button press', () => {
-  const m = new ControllerManager({ slotIds: ['P1', 'P2'] });
+  const m = new ControllerManager({ maxPlayerControllerSlots: 2 });
   const p = pad(0);
   m.ingestFrame([], 1000);                         // no pads at boot
   m.ingestFrame([p], 1016);                        // plugged in later, idle
   p.axes[1] = 0.9;
   m.ingestFrame([p], 1032);
-  assert.equal(m.getSlot('P1').state, 'empty');
+  assert.equal(slotIn(m, 'P1'), null);
   pressA(p);
   m.ingestFrame([p], 1048);
-  assert.equal(m.getSlot('P1').gamepadIndex, 0);
+  assert.equal(slotIn(m, 'P1').gamepadIndex, 0);
 });
 
 test('gamepadHasButtonPress: buttons count, sticks do not', () => {

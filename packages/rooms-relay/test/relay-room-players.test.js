@@ -2,12 +2,14 @@
 // held by the account or device that took it (and for ROOM_PLAYER_HOLD_MS after it leaves);
 // anyone else is told the room is full. A relay token must be genuine. Both players here = a
 // pair proof and a P2P key for the two of them. TURN credentials only for a player in the room.
-// (lab #176: the older names seatDecision and SEAT_HOLD_MS still work; see the last tests.)
+// (lab #176: the older names seatDecision and SEAT_HOLD_MS are gone since 1.0; see the last tests.)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Room as TandemRoom, decideRoomPlayerEntry, seatDecision, roomPlayersFromStorage, roomPlayersToStorage, isRoomCode, cleanDevice } from '../src/relay.js';
+import { Room as TandemRoom, decideRoomPlayerEntry, roomPlayersFromStorage, roomPlayersToStorage, isRoomCode, cleanDevice } from '../src/relay.js';
+import * as relayModule from '../src/relay.js';
+import * as roomProofModule from '../src/room-proof.js';
 import relayWorker from '../src/relay.js';
-import { signToken, partnerFromProof, guestKey, ROOM_PLAYER_HOLD_MS, SEAT_HOLD_MS } from '../src/room-proof.js';
+import { signToken, partnerFromProof, guestKey, ROOM_PLAYER_HOLD_MS } from '../src/room-proof.js';
 
 const SECRET = 'relay-secret';
 globalThis.WebSocketPair = class {
@@ -166,23 +168,14 @@ test('TURN credentials: only for a player in the room; bad room codes are refuse
   assert.equal(res.status, 403, 'no room: no credentials');
 });
 
-// ── lab #176 step 5: the older names, and the stored record ──
+// ── lab #176: the older names are gone (1.0), and the stored record ──
 
-test('the older names still work: seatDecision takes the stored shape (releasedAt), SEAT_HOLD_MS is the same value', () => {
-  const now = 10_000_000;
-  assert.equal(SEAT_HOLD_MS, ROOM_PLAYER_HOLD_MS);
-  const seat = { sub: '7', device: 'dev-aaaaaaaa', releasedAt: null };
-  const who = [{}, { device: 'dev-aaaaaaaa' }, { sub: '7', device: 'other-device' }, { device: 'dev-bbbbbbbb' }];
-  const records = [null, seat, { ...seat, releasedAt: now - 1000 }, { ...seat, releasedAt: now - SEAT_HOLD_MS - 1 }];
-  for (const stored of records) for (const open of [true, false]) for (const w of who) {
-    const roomPlayer = stored ? roomPlayersFromStorage({ first: stored }).first : null;
-    assert.equal(seatDecision(stored, open, w, now), decideRoomPlayerEntry(roomPlayer, open, w, now));
-  }
-  assert.equal(seatDecision(seat, true, { device: 'dev-bbbbbbbb' }, now), 'full');
-  assert.equal(seatDecision({ ...seat, releasedAt: now - 1000 }, false, { device: 'dev-bbbbbbbb' }, now), 'full');
-  assert.equal(seatDecision({ ...seat, releasedAt: now - SEAT_HOLD_MS - 1 }, false, { device: 'dev-bbbbbbbb' }, now), 'free');
+test('the older names are gone: no seatDecision, no SEAT_HOLD_MS', () => {
+  assert.equal('seatDecision' in relayModule, false);
+  assert.equal('SEAT_HOLD_MS' in roomProofModule, false);
+  assert.equal(typeof decideRoomPlayerEntry, 'function');
+  assert.equal(typeof ROOM_PLAYER_HOLD_MS, 'number');
 });
-
 test('the stored record keeps its 0.1 names: key "seats", field "releasedAt"; JS reads leftAt; the mapping goes both ways', async () => {
   const stored = {
     first: { sub: null, lid: null, device: 'device-first', gk: 'h_x', releasedAt: null },

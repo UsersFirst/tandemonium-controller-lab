@@ -1,6 +1,6 @@
 # Controllers and players
 
-**Status:** the model and vocabulary for the lab and every House Tandem game (lab #174, refactor plan #176). The model is the first half of this page. controller-core 0.13, the UI kit 0.9 and the lab's apps follow it; *Where the code is today* says what matches and which older names remain.
+**Status:** the model and vocabulary for the lab and every House Tandem game (lab #174, refactor plan #176). The model is the first half of this page. controller-core 0.14, the UI kit 1.0 and the lab's apps follow it and have only these names; *Where the code is today* says what matches, and lists the older names that were removed.
 
 ## The model
 
@@ -246,7 +246,7 @@ On a TV, **Join** makes the player and binds its slot in one step. In a Discord 
 | `mgr.playerControllerSlotOf(controller)` | The slot that holds it, or `null`. |
 | `mgr.bindPlayerControllerSlotOnPress` | Setting: does a fresh press bind a slot? |
 | `mgr.controllerUnavailableAfterMs` | Setting: the detection time. |
-| `mgr.unbindPlayerControllerSlotAfterUnavailableMs` | Setting: how long a slot is kept. `0`, a duration or `Infinity`, or `{ stoppedReporting, disconnected }` with one of those for each cause. |
+| `mgr.unbindPlayerControllerSlotAfterUnavailableMs` | Setting: how long a slot is kept. `0`, a duration or `Infinity`, or `{ stoppedReporting, disconnected }` with one of those for each cause. The default is `{ stoppedReporting: 0, disconnected: Infinity }`. |
 | `mgr.controllerForGamepad(index)`, `mgr.controllerForHidDevice(device)` | The controller a Gamepad API pad or a WebHID device belongs to, or `null`. |
 | `mgr.connectHidDevice({ prompt, playerControllerSlot })` | Connect a WebHID controller, from a Connect button. Returns the device, or `null`. |
 | `mgr.playerControllerSlotIdentity(slot)` | What to call the controller in a slot (name, short name, which button glyphs). |
@@ -274,7 +274,7 @@ Events are heard with `mgr.on((type, data) => …)` or `mgr.on(type, fn)`.
 
 ## Where the code is today
 
-controller-core 0.13, the UI kit 0.9 and the lab's own apps follow the model (lab #176 step 6, and teams). 0.13 gave the last older calls a name in these words; the older names are removed in step 8.
+controller-core 0.14, the UI kit 1.0, rooms-relay 1.0 and the lab's own apps follow the model, and have no older name left (lab #176 step 8).
 
 **What matches**
 
@@ -293,32 +293,60 @@ controller-core 0.13, the UI kit 0.9 and the lab's own apps follow the model (la
 **Details the model doesn't say**
 
 - After a disconnect, the browser gives a returning device a new handle, so `slot.controller` is a new record for the same physical controller. The slot and the player are the same objects.
-- `slot.id` is the id of the place the manager keeps the slot in (`P1`…). A later slot can have the same id; the older API finds a slot by it.
+- `slot.id` is the id of the place the manager keeps the slot in (`P1`…). A later slot can have the same id. A slot takes the place with its player's number when that place is free.
 - `mgr.controllers()` leaves out a pad the game refused (`padFilter`), though that pad is Available.
-- A slot whose controller is disconnected is a row of `controllerRoster()` only with `{ includeUnavailable: true }`, so the rows older callers get did not change.
-- The older claim… calls (and `bindPlayerControllerSlot` with a pre-made `Slot`) are never refused by teams. The player they make joins a team when one has room; otherwise `player.team` is `null`.
-- A manager made with only `slotIds` or `maxPlayerControllerSlots` has 2 teams of 2. With four places or fewer (Tandemonium has four) nothing changes; an app with more players sets the team limits.
-- When `unbindPlayerControllerSlotAfterUnavailableMs` is not set (`null`, the default), the manager behaves as 0.9 did: `releaseSilentSeats` decides for a controller that stopped reporting, and a disconnected controller's slot is kept. Tandemonium runs this way today.
+- A slot whose controller is disconnected is a row of `controllerRoster()` only with `{ includeUnavailable: true }`.
+- A manager made with only `maxPlayerControllerSlots` has 2 teams of 2. An app with more than four players sets the team limits.
+- When `unbindPlayerControllerSlotAfterUnavailableMs` is not set, it is `{ stoppedReporting: 0, disconnected: Infinity }`: the slot of a controller that was switched off is unbound at once, and the slot of a disconnected controller is kept. That is what the manager did before the setting existed. Setting `null` goes back to it.
+- The manager keeps its slots in `maxPlayerControllerSlots` pre-made places (a private class, `Place`). No app sees one.
 
-**Older names that still work**
+**Older names, removed in step 8 (core 0.14, UI kit 1.0, rooms-relay 1.0)**
 
-They behave as they did in 0.9, with no console warning, and are removed at the end of #176, when Tandemonium has moved off them:
+None of these exists any more. The right column is what to use.
 
-- `Slot`, `mgr.slots`, `mgr.getSlot(id)`, `slot.state` (`'empty'`, `'claimed'`, `'orphan'`), `slot.connected`, `slot.unit`, `slot.releaseReason`.
-- `claimUnitForSlot`, `claimPadForSlot`, `claimHidDeviceForSlot`, `claimFirstAvailable`, `releaseSlotToPool`, `autoClaimSuspended`, `releaseSilentSeats`, `slotIds`, `silentAfterMs`.
-- The events `'claimed'`, `'released'`, `'orphaned'`, `'presence'` on a slot's own listeners, and `ingestFrame()`'s `{ claimed, released, why }` with `'silent'` and `'twin'`.
-- "Unit" for a controller (`mgr.units()`, `mgr.allUnits()`, `unitForSlot`), and `unit.presence` (`'discovered'`, `'present'`, `'silent'`, `'gone'`). Available is `presence === 'present'`; the other three are the causes of Unavailable.
-- In roster rows: `state` (`'connected'`, `'joined'`, `'seated'`, `'ready'`), `seat`, `connected`, `unitKey`, and the option `seatOf`. Now `slotted`, `position`, `ready`, `available`, `controllerKey` and `positionOf`.
-- Renamed in 0.13 (the older name still works): `unitForPad` → `controllerForGamepad`, `unitForDevice` → `controllerForHidDevice`, `connectHidForSlot` → `connectHidDevice`, `slotIdentity` → `playerControllerSlotIdentity`, `presentablePoolEntries()` → `availableHidEntriesWithoutPlayerControllerSlot()`, reads of the private `mgr._hidPool` → `hidEntriesWithoutPlayerControllerSlot()` / `hidEntryWithoutPlayerControllerSlot(device)`, `isPresentableEntry` → `isHidEntryAvailable`, `ControllerUnit` → `Controller`, `DEFAULT_SILENT_AFTER_MS` → `DEFAULT_CONTROLLER_UNAVAILABLE_AFTER_MS`, the options `releaseHoldMs` / `reclaimCooldownMs` / `twinClaimHoldMs` → `leaveGestureHoldMs` / `rebindCooldownMs` / `twinBindHoldMs`.
-- In the UI kit: `<uf-seat seat="…">` and `team.seats()`.
+| Removed | Use |
+|---|---|
+| `Slot` (the exported class), `mgr.slots`, `mgr.getSlot(id)` | `mgr.playerControllerSlots` (the slots that exist); find one with `.find((s) => s.id === id)` |
+| `slot.state` (`'empty'`, `'claimed'`, `'orphan'`) | no slot in the list, `slot.exists`, and `slot.controller.available` |
+| `slot.connected` | `slot.controller.available` |
+| `slot.unit`, `mgr.unitForSlot(slot)` | `slot.controller` |
+| `slot.releaseReason` | the `reason` of `'player-controller-slot-unbound'` |
+| `slot.claim()`, `slot.release()`, `slot.orphan()` | the manager's bind and unbind calls |
+| `slot.bound`, `slot.binding`, `player.participation` | `slot.exists`, `slot.controller` / `slot.how` / `slot.boundAt`; a player has no state |
+| `claimUnitForSlot(id, unit)`, and `bindPlayerControllerSlot(slot, controller)` with a pre-made place | `bindPlayerControllerSlot(player, controller)` |
+| `claimPadForSlot(id, gamepad, pads)` | `bindPlayerControllerSlotToGamepad(player, gamepad, pads)` |
+| `claimHidDeviceForSlot(id, device)` | `bindPlayerControllerSlotToHidDevice(player, device)` |
+| `claimFirstAvailable(id, pads)` | `bindPlayerControllerSlotToFirstAvailableGamepad(player, pads)` |
+| `releaseSlotToPool(id, now, reason)` | `unbindPlayerControllerSlot(slot, { reason, now })` |
+| `autoClaimSuspended` | `bindPlayerControllerSlotOnPress` (the inverse) |
+| `releaseSilentSeats`, `unbindPlayerControllerSlotWhenSilent` | `unbindPlayerControllerSlotAfterUnavailableMs` (`{ stoppedReporting: 0, … }` or `{ stoppedReporting: Infinity, … }`) |
+| the option `slotIds`, the export `playerSlotIds` | the option `maxPlayerControllerSlots` (ids are `P1`…) |
+| the options `silentAfterMs`, `releaseHoldMs`, `reclaimCooldownMs`, `twinClaimHoldMs` (also as `mgr.opts.…`) | `controllerUnavailableAfterMs`, `leaveGestureHoldMs`, `rebindCooldownMs`, `twinBindHoldMs` |
+| the events `'claimed'`, `'released'`, `'orphaned'`, `'presence'`, `'player-controller-slot-disconnected'`, `'player-controller-slot-reconnected'` on a slot's own listeners; the fields `how` and `player` on the bound / unbound event data | `mgr.on`: `'player-controller-slot-bound'` `{ slot }`, `'player-controller-slot-unbound'` `{ slot, reason }`, `'controller-availability-changed'` |
+| `ingestFrame()`'s `claimed`, `released`, `why` (with `'silent'`, `'twin'`) | its `bound` (slots) and `unbound` (`{ slot, reason }`, with `'unavailable'`, `'duplicate'`) |
+| `ControllerUnit`, `mgr.units()`, `mgr.allUnits()` | `Controller`, `mgr.controllers()`, `mgr.allControllers()` |
+| `unit.presence` (`'discovered'`, `'present'`, `'silent'`, `'gone'`), `unit.presenceSince`, `unit.connected`, `unit.slot`, `hidPresence()` | `controller.available`, `controller.unavailableBecause` (`'never-reported'`, `'stopped-reporting'`, `'disconnected'`), `mgr.playerControllerSlotOf(controller)` |
+| `mgr.controllerAvailability()`, `mgr.isControllerAvailable()` | `controller.available` and `mgr.playerControllerSlotOf(controller)` |
+| `unitForPad(index)`, `unitForDevice(device)` | `controllerForGamepad(index)`, `controllerForHidDevice(device)` |
+| `connectHidForSlot(id, { prompt })` | `connectHidDevice({ prompt, playerControllerSlot })` |
+| `slotIdentity(slotOrId)` | `playerControllerSlotIdentity(slotOrId)` |
+| reads of `mgr._hidPool`, `presentablePoolEntries()`, `isPresentableEntry()` | `hidEntriesWithoutPlayerControllerSlot()`, `hidEntryWithoutPlayerControllerSlot(device)`, `availableHidEntriesWithoutPlayerControllerSlot()`, `isHidEntryAvailable()` |
+| `DEFAULT_SILENT_AFTER_MS` | `DEFAULT_CONTROLLER_UNAVAILABLE_AFTER_MS` |
+| `electronAutoRequestDevice()` (did nothing) | nothing |
+| roster rows: `state` (`'connected'`, `'joined'`, `'seated'`, `'ready'`), `seat`, `connected`, `unitKey`; the option `seatOf` answering `{ seat }` | `slotted`, `position`, `ready`, `available`, `controllerKey`; `positionOf` answering `{ position }` |
+| UI kit: `<uf-seat>`, `UfSeat`, `@usersfirst/ui/elements/uf-seat`, the `seat` attribute and property, the `uf-seat__*` class names, the keyframes `uf-seat-pop` / `uf-seat-bob` | `<uf-player-controller>`, `UfPlayerController`, `position`, `uf-player-controller__*`, `uf-player-controller-pop` / `-bob` |
+| UI kit: `team.seats()` | `team.playerControllers()` |
+| UI kit: the tones `captain` / `stoker`, the tokens `--uf-color-captain` / `--uf-color-stoker` | `first` / `second`, `--uf-color-first` / `--uf-color-second` |
+| UI kit: roster rows with only `state` / `seat`, and the 0.6 words they got by default | rows with `slotted` / `position` / `ready`; the game's words through `roster.labels` |
+| rooms-relay: `seatDecision()`, `SEAT_HOLD_MS` | `decideRoomPlayerEntry()`, `ROOM_PLAYER_HOLD_MS` |
 
 `'rebound'` on a slot means it moved from Steam's XInput copy of a controller onto the controller's own WebHID source. It is not an older name.
 
-The names 0.10 added for an earlier draft of this page are deprecated aliases onto the model, removed in step 8 of #176: `slot.bound`, `slot.binding`, `player.participation`, `mgr.controllerAvailability()`, `mgr.isControllerAvailable()`, `unbindPlayerControllerSlotWhenSilent`, and the slot events `'-disconnected'` and `'-reconnected'` (see the core README, *Changed in 0.11.0*). Three 0.10 meanings could not be kept: `Slot` and `PlayerControllerSlot` are different classes, `mgr.playerControllerSlots` lists only slots that exist, and the unbound reason for a controller that stopped reporting is `'unavailable'`. The roster field `availability` is gone.
+Not renamed, because they are not public words of the model or because a stored or sent value depends on them: `poolDevice()` and `autoPoolApprovedHid()` (holding a WebHID device), the roster row `kind: 'pool'` and its `slotId`, `MAX_CONTROLLERS`, and the relay's stored key `seats` and field `releasedAt`.
 
 ## Words we don't use
 
-- **Seat.** Not in the lab. A game may use it as its own word; Tandemonium does, for places on the bike. The element is `<uf-player-controller>`; `<uf-seat>` is its older name.
+- **Seat.** Not in the lab. A game may use it as its own word; Tandemonium does, for places on the bike. The element is `<uf-player-controller>`.
 - **Position**, **place**, or a game's place names for where a player is in a team. In the lab it is the player's **order** in its team. A game maps the order to its own words.
 - **Slot** on its own, **PlayerController** on its own (in Unreal that is the player's agent object). Say `PlayerControllerSlot`.
 - **Slotted** as a controller state, **participation**, **presence**, **latent**, **discovered**, **silent**, **gone**, **orphan**, **claimed**, **released**, **active** (for "in a slot").

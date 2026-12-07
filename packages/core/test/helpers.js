@@ -179,3 +179,90 @@ export function framesFromStep(fixture, stepId, limit = Infinity) {
     data: dataView(bytesFromHex(r.bytes)),
   }));
 }
+
+// ── PlayerControllerSlots by the id of their place ──────────────
+//
+// The manager's public calls bind a slot for a PLAYER; a slot takes the place
+// with its player's number ('P2' for player 2) when that place is free. These
+// helpers let a test say "the slot in P2" and "bind this pad for player 2".
+
+/** The PlayerControllerSlot whose id is `id` ('P1', …), or null when none exists. */
+export function slotIn(mgr, id) {
+  return mgr.playerControllerSlots.find((s) => s.id === id) || null;
+}
+
+/** Player `id` ('P2' → number 2), made when the manager has none. */
+function playerIn(mgr, id) {
+  const have = mgr.players.find((p) => p.id === id);
+  if (have) return { player: have, made: false };
+  const number = Number(String(id).replace(/^P/, ''));
+  const player = mgr.addPlayer({ id, number });
+  return { player, made: !!player };
+}
+
+/**
+ * Bind a slot for player `id` with `bind(player)`, and expect it in the place
+ * of the same id. Returns the slot, or null (and leaves no player behind)
+ * when it was refused, the place is taken, or it landed in another place.
+ */
+function bindIn(mgr, id, bind) {
+  if (slotIn(mgr, id)) return null;
+  const { player, made } = playerIn(mgr, id);
+  if (!player) return null;
+  const keep = mgr.removePlayerWhenLastPlayerControllerSlotUnbound;
+  let slot = bind(player);
+  if (slot && slot.id !== id) {
+    mgr.removePlayerWhenLastPlayerControllerSlotUnbound = false;
+    mgr.unbindPlayerControllerSlot(slot, { cooldown: false });
+    mgr.removePlayerWhenLastPlayerControllerSlotUnbound = keep;
+    slot = null;
+  }
+  if (!slot && made) mgr.removePlayer(player);
+  return slot;
+}
+
+export function bindGamepadIn(mgr, id, gamepad, pads) {
+  return bindIn(mgr, id, (p) => mgr.bindPlayerControllerSlotToGamepad(p, gamepad, pads));
+}
+export function bindHidIn(mgr, id, device) {
+  return bindIn(mgr, id, (p) => mgr.bindPlayerControllerSlotToHidDevice(p, device));
+}
+export function bindFirstGamepadIn(mgr, id, pads) {
+  return bindIn(mgr, id, (p) => mgr.bindPlayerControllerSlotToFirstAvailableGamepad(p, pads));
+}
+export function bindControllerIn(mgr, id, controller) {
+  return bindIn(mgr, id, (p) => mgr.bindPlayerControllerSlot(p, controller));
+}
+
+/** Unbind the slot in place `id`; the player leaving on purpose unless a reason is given. */
+export function unbindIn(mgr, id, now, reason = 'left') {
+  const slot = slotIn(mgr, id);
+  return slot ? mgr.unbindPlayerControllerSlot(slot, { now, reason }) : false;
+}
+
+/**
+ * A live view of place `id` for a test that watches it across binds and
+ * unbinds: `state` is the test's word ('bound' when a slot exists there,
+ * 'none' when none does); the rest read the slot, null when there is none.
+ */
+export function placeIn(mgr, id) {
+  const slot = () => slotIn(mgr, id);
+  return {
+    id,
+    get slot() { return slot(); },
+    get state() { return slot() ? 'bound' : 'none'; },
+    get hidDevice() { const s = slot(); return s ? s.hidDevice : null; },
+    get gamepadIndex() { const s = slot(); return s ? s.gamepadIndex : null; },
+    get controller() { const s = slot(); return s ? s.controller : null; },
+    get player() { const s = slot(); return s ? s.player : null; },
+    get fusion() { const s = slot(); return s ? s.fusion : null; },
+    get synthetic() { const s = slot(); return s ? s.synthetic : null; },
+    get driver() { const s = slot(); return s ? s.driver : null; },
+    get controllerLabel() { const s = slot(); return s ? s.controllerLabel : null; },
+    /** A slot exists and its controller is Unavailable: the slot is kept. */
+    get kept() { const s = slot(); return !!s && !(s.controller && s.controller.available); },
+    effectiveGamepad(pads) { const s = slot(); return s ? s.effectiveGamepad(pads) : null; },
+    /** A slot exists and its controller is Available. */
+    get available() { const s = slot(); return !!(s && s.controller && s.controller.available); },
+  };
+}

@@ -2,16 +2,15 @@
 // controller-core 0.13: the model's names for the last older calls
 // ============================================================
 //
-// lab #176, before step 8. Every name here is new in 0.13 and does what an
-// older name did; the older names still work beside them (checked here too),
-// and are removed in step 8. One setting grew a value: the slot-kept time can
-// be given for each cause of Unavailable.
+// lab #176. Every name here came in 0.13 for a call that had only an older
+// name. One setting grew a value: the slot-kept time can be given for each
+// cause of Unavailable.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeRig, hidDevice, FACE_A } from './harness/rig.js';
 import { readFileSync } from 'node:fs';
-import { ControllerManager, isHidEntryAvailable, isPresentableEntry } from '../src/manager.js';
+import { ControllerManager, isHidEntryAvailable } from '../src/manager.js';
 import * as units from '../src/units.js';
 
 // The barrel (src/index.js) loads SensorFusion, which needs `three`; CI runs
@@ -25,11 +24,11 @@ async function withRig(opts, fn) {
 }
 const of = (log, type) => log.filter(([t]) => t === type).map(([, d]) => d);
 const recordMgr = (mgr) => { const log = []; mgr.on((type, data) => log.push([type, data])); return log; };
-const pressA = (rig, pad) => rig.tapPad(pad, 'A', 60).tick(rig.mgr.opts.twinClaimHoldMs + 50);
+const pressA = (rig, pad) => rig.tapPad(pad, 'A', 60).tick(rig.mgr.opts.twinBindHoldMs + 50);
 
 // ── 1. Which controller is this pad, this device? ──
 
-test('controllerForGamepad(index) and controllerForHidDevice(device) name the controller; the older names agree', async () => {
+test('controllerForGamepad(index) and controllerForHidDevice(device) name the controller', async () => {
   await withRig({ hid: [hidDevice.steamPuck('body-1')] }, (rig) => {
     const mgr = rig.mgr;
     const x = rig.pads.plug('xbox');
@@ -46,21 +45,17 @@ test('controllerForGamepad(index) and controllerForHidDevice(device) name the co
     assert.equal(mgr.controllerForGamepad(7), null, 'no pad at that index');
     assert.equal(mgr.controllerForHidDevice(null), null);
     assert.equal(mgr.controllerForHidDevice({}), null, 'a device the manager does not hold');
-    assert.equal(mgr.unitForPad(x), pad, 'older name, same answer');
-    assert.equal(mgr.unitForDevice(rig.hid.device('body-1')), body, 'older name, same answer');
   });
 });
 
-test('Controller is the exported class of a controller (ControllerUnit is its older name)', async () => {
-  assert.equal(units.Controller, units.ControllerUnit);
+test('Controller is the exported class of a controller', async () => {
   assert.equal(units.DEFAULT_CONTROLLER_UNAVAILABLE_AFTER_MS, 4000);
-  assert.equal(units.DEFAULT_SILENT_AFTER_MS, units.DEFAULT_CONTROLLER_UNAVAILABLE_AFTER_MS);
   assert.equal(new ControllerManager().controllerUnavailableAfterMs, units.DEFAULT_CONTROLLER_UNAVAILABLE_AFTER_MS);
   await withRig({ hid: [hidDevice.steamPuck('body-1')] }, (rig) => {
     rig.tick(50);
     assert.ok(rig.mgr.controllerForHidDevice(rig.hid.device('body-1')) instanceof units.Controller);
   });
-  for (const name of ['Controller', 'ControllerUnit', 'DEFAULT_CONTROLLER_UNAVAILABLE_AFTER_MS', 'DEFAULT_SILENT_AFTER_MS', 'isHidEntryAvailable', 'isPresentableEntry']) {
+  for (const name of ['Controller', 'DEFAULT_CONTROLLER_UNAVAILABLE_AFTER_MS', 'isHidEntryAvailable']) {
     assert.equal(exported(name), true, `the package exports ${name}`);
   }
 });
@@ -83,8 +78,8 @@ test('connectHidDevice() holds an approved device: Available with no slot, and a
   });
 });
 
-test('connectHidDevice({ playerControllerSlot }) gives the slot its WebHID source; connectHidForSlot(id) is the older call', async () => {
-  for (const older of [false, true]) {
+test('connectHidDevice({ playerControllerSlot }) gives the slot its WebHID source', async () => {
+  {
     await withRig({}, async (rig) => {
       const mgr = rig.mgr;
       mgr.unwireHidHotplug();   // only the Connect button brings the device in
@@ -97,7 +92,7 @@ test('connectHidDevice({ playerControllerSlot }) gives the slot its WebHID sourc
       const pump = setInterval(() => rig.hid.emitAll(), 1);
       let dev;
       try {
-        dev = older ? await mgr.connectHidForSlot(slot.id, { prompt: false }) : await mgr.connectHidDevice({ prompt: false, playerControllerSlot: slot });
+        dev = await mgr.connectHidDevice({ prompt: false, playerControllerSlot: slot });
       } finally { clearInterval(pump); }
       assert.equal(dev, rig.hid.device('ds-a'));
       assert.equal(slot.hidDevice, dev, 'the slot has its WebHID source at once');
@@ -124,7 +119,7 @@ test('connectHidDevice() takes the slot by its id too, and throws without WebHID
   });
 });
 
-test('playerControllerSlotIdentity(slot) names the controller in a slot; slotIdentity is its older name', async () => {
+test('playerControllerSlotIdentity(slot) names the controller in a slot', async () => {
   await withRig({ hid: [hidDevice.steamPuck('body-1')] }, (rig) => {
     const mgr = rig.mgr;
     const x = rig.pads.plug('switchpro');
@@ -136,8 +131,6 @@ test('playerControllerSlotIdentity(slot) names the controller in a slot; slotIde
     assert.equal(mgr.playerControllerSlotIdentity(steam).glyphFamily, 'steam');
     assert.equal(mgr.playerControllerSlotIdentity(pad).shortName, 'Switch Pro');
     assert.equal(mgr.playerControllerSlotIdentity(pad.id).shortName, 'Switch Pro', 'by the slot id');
-    assert.deepEqual(mgr.slotIdentity(pad), mgr.playerControllerSlotIdentity(pad));
-    assert.deepEqual(mgr.slotIdentity(steam.id), mgr.playerControllerSlotIdentity(steam));
     const none = mgr.playerControllerSlotIdentity('P4');
     assert.equal(none.entry, null, 'no slot has that id: the unknown identity');
     mgr.unbindPlayerControllerSlot(pad);
@@ -145,22 +138,20 @@ test('playerControllerSlotIdentity(slot) names the controller in a slot; slotIde
   });
 });
 
-// ── The WebHID entries no slot holds (the reads of mgr._hidPool) ──
+// ── The WebHID entries no slot holds ──
 
-test('hidEntriesWithoutPlayerControllerSlot(), …(device) and the Available ones: what _hidPool and presentablePoolEntries() gave', async () => {
+test('hidEntriesWithoutPlayerControllerSlot(), …(device) and the Available ones', async () => {
   await withRig({ hid: [hidDevice.puckIdleSibling('idle'), hidDevice.steamPuck('body-1'), hidDevice.steamPuck('body-2')] }, (rig) => {
     const mgr = rig.mgr;
     rig.tick(50);
     const key = (e) => rig.keyOf(e.device);
     assert.deepEqual(mgr.hidEntriesWithoutPlayerControllerSlot().map(key).sort(), ['body-1', 'body-2', 'idle']);
-    assert.deepEqual(mgr.hidEntriesWithoutPlayerControllerSlot(), [...mgr._hidPool.values()], 'the same entries the private map holds');
+    assert.deepEqual(mgr.hidEntriesWithoutPlayerControllerSlot(), [...mgr._hidEntriesWithoutSlot.values()], 'the same entries the private map holds');
     assert.deepEqual(mgr.availableHidEntriesWithoutPlayerControllerSlot().map(key).sort(), ['body-1', 'body-2'], 'a receiver interface that never reported is left out');
-    assert.deepEqual(mgr.presentablePoolEntries(), mgr.availableHidEntriesWithoutPlayerControllerSlot(), 'older name, same answer');
     const idle = mgr.hidEntryWithoutPlayerControllerSlot(rig.hid.device('idle'));
     const one = mgr.hidEntryWithoutPlayerControllerSlot(rig.hid.device('body-1'));
-    assert.equal(idle, mgr._hidPool.get(rig.hid.device('idle')));
+    assert.equal(idle, mgr.hidEntryWithoutPlayerControllerSlot(rig.hid.device('idle')));
     assert.deepEqual([isHidEntryAvailable(idle, rig.now), isHidEntryAvailable(one, rig.now)], [false, true]);
-    assert.deepEqual([isPresentableEntry(idle, rig.now), isPresentableEntry(one, rig.now)], [false, true], 'older name, same answer');
     assert.equal(isHidEntryAvailable(null), false);
 
     // A copy: changing it changes nothing in the manager.
@@ -203,8 +194,7 @@ async function withTwoSlots(manager, fn) {
 }
 
 test('{ stoppedReporting: 0, disconnected: Infinity }: switched off unbinds at once, a disconnect keeps the slot', async () => {
-  // releaseSilentSeats false shows the setting decides, not the older flag.
-  await withTwoSlots({ unbindPlayerControllerSlotAfterUnavailableMs: { stoppedReporting: 0, disconnected: Infinity }, releaseSilentSeats: false }, ({ rig, mgr, x, steam, pad, log, stopReporting }) => {
+  await withTwoSlots({ unbindPlayerControllerSlotAfterUnavailableMs: { stoppedReporting: 0, disconnected: Infinity } }, ({ rig, mgr, x, steam, pad, log, stopReporting }) => {
     stopReporting();
     assert.equal(steam.exists, false, 'unbound as soon as it is Unavailable');
     assert.deepEqual(of(log, 'player-controller-slot-unbound'), [{ slot: steam, reason: 'unavailable' }]);
@@ -219,7 +209,7 @@ test('{ stoppedReporting: 0, disconnected: Infinity }: switched off unbinds at o
   });
 });
 
-test('that value is what the manager does by default (the setting null)', async () => {
+test('that value is what the manager does by default (and when the setting is null)', async () => {
   const run = async (manager) => {
     const out = {};
     await withTwoSlots(manager, ({ rig, x, steam, pad, log, stopReporting }) => {
@@ -235,7 +225,12 @@ test('that value is what the manager does by default (the setting null)', async 
   const byDefault = await run({});
   const bySetting = await run({ unbindPlayerControllerSlotAfterUnavailableMs: { stoppedReporting: 0, disconnected: Infinity } });
   assert.deepEqual(bySetting, byDefault);
+  assert.deepEqual(await run({ unbindPlayerControllerSlotAfterUnavailableMs: null }), byDefault);
   assert.deepEqual(byDefault.exists, [false, true]);
+  const mgr = new ControllerManager();
+  assert.deepEqual(mgr.unbindPlayerControllerSlotAfterUnavailableMs, { stoppedReporting: 0, disconnected: Infinity });
+  mgr.unbindPlayerControllerSlotAfterUnavailableMs = null;
+  assert.deepEqual([mgr._slotKeptMs('stopped-reporting'), mgr._slotKeptMs('disconnected')], [0, Infinity], 'null goes back to the default');
 });
 
 test('{ stoppedReporting: Infinity, disconnected: 0 }: the other way round', async () => {
@@ -303,7 +298,7 @@ test('a WebHID controller that disconnects follows `disconnected`, not `stoppedR
 
 // ── Roster rows: position, ready, controllerKey ──
 
-test('controllerRoster: positionOf gives rows `position` and `ready`; seatOf, `seat` and `state` are the older names of the same', async () => {
+test('controllerRoster: positionOf gives rows `position` and `ready`', async () => {
   await withRig({}, (rig) => {
     const mgr = rig.mgr;
     const a = rig.pads.plug('dualsense');
@@ -317,7 +312,6 @@ test('controllerRoster: positionOf gives rows `position` and `ready`; seatOf, `s
     assert.deepEqual(rows.map((r) => [r.kind, r.slotted, r.position, r.ready]), [['slot', true, null, false], ['pad', false, null, false]]);
     assert.equal(rows[0].controllerKey, mgr.playerControllerSlots[0].controller.key);
     assert.equal(rows[1].controllerKey, mgr.controllerForGamepad(1).key);
-    assert.deepEqual(rows.map((r) => r.unitKey), rows.map((r) => r.controllerKey), 'older name, same value');
 
     rows = mgr.controllerRoster(pads, { positionOf: (id) => (id === 'P1' ? { player: 1 } : null) });
     assert.deepEqual([rows[0].player, rows[0].position, rows[0].ready], [1, null, false], 'a player number without a position');
@@ -325,15 +319,9 @@ test('controllerRoster: positionOf gives rows `position` and `ready`; seatOf, `s
     rows = mgr.controllerRoster(pads, { positionOf: () => ({ player: 1, position: place }) });
     assert.deepEqual(rows[0].position, place, "the app's words pass through untouched");
     assert.equal(rows[0].ready, false);
-    assert.deepEqual([rows[0].seat, rows[0].state], [rows[0].position, 'seated'], 'the older fields say the same');
 
     rows = mgr.controllerRoster(pads, { positionOf: () => ({ player: 1, position: { team: 'a' }, ready: true }) });
-    assert.deepEqual([rows[0].position, rows[0].ready, rows[0].state], [{ team: 'a', role: null }, true, 'ready']);
-
-    // The older option and shape give the same rows.
-    const older = mgr.controllerRoster(pads, { seatOf: () => ({ player: 1, seat: place, ready: true }) });
-    const newer = mgr.controllerRoster(pads, { positionOf: () => ({ player: 1, position: place, ready: true }) });
-    assert.deepEqual(older, newer);
+    assert.deepEqual([rows[0].position, rows[0].ready], [{ team: 'a', role: null }, true]);
 
     // The keyboard row takes a position too.
     const k = mgr.controllerRoster(pads, { keyboard: { player: 2, position: { label: 'KEYS' }, ready: true } }).at(-1);
@@ -345,13 +333,11 @@ test('controllerRoster: positionOf gives rows `position` and `ready`; seatOf, `s
 
 // ── Options under the model's words ──
 
-test('leaveGestureHoldMs, rebindCooldownMs and twinBindHoldMs are the options releaseHoldMs, reclaimCooldownMs and twinClaimHoldMs', async () => {
+test('the options leaveGestureHoldMs, rebindCooldownMs and twinBindHoldMs', async () => {
   const mgr = new ControllerManager({ leaveGestureHoldMs: 900, rebindCooldownMs: 400, twinBindHoldMs: 120 });
-  assert.deepEqual([mgr.opts.releaseHoldMs, mgr.opts.reclaimCooldownMs, mgr.opts.twinClaimHoldMs], [900, 400, 120]);
-  const older = new ControllerManager({ releaseHoldMs: 900, reclaimCooldownMs: 400, twinClaimHoldMs: 120 });
-  assert.deepEqual([older.opts.releaseHoldMs, older.opts.reclaimCooldownMs, older.opts.twinClaimHoldMs], [900, 400, 120]);
+  assert.deepEqual([mgr.opts.leaveGestureHoldMs, mgr.opts.rebindCooldownMs, mgr.opts.twinBindHoldMs], [900, 400, 120]);
   const byDefault = new ControllerManager();
-  assert.deepEqual([byDefault.opts.releaseHoldMs, byDefault.opts.reclaimCooldownMs, byDefault.opts.twinClaimHoldMs], [2000, 1500, 200]);
+  assert.deepEqual([byDefault.opts.leaveGestureHoldMs, byDefault.opts.rebindCooldownMs, byDefault.opts.twinBindHoldMs], [2000, 1500, 200]);
 
   // They do what they say: a 600 ms hold leaves, and the same controller waits 400 ms before a press binds again.
   await withRig({ manager: { leaveGestureHoldMs: 600, rebindCooldownMs: 400 } }, (rig) => {
@@ -377,7 +363,7 @@ test('leaveGestureHoldMs, rebindCooldownMs and twinBindHoldMs are the options re
 
 // ── What a frame changed ──
 
-test('ingestFrame returns the slots bound and unbound in that frame (beside the older claimed / released / why)', async () => {
+test('ingestFrame returns the slots bound and unbound in that frame', async () => {
   await withRig({ hid: [hidDevice.steamPuck('body-1')] }, (rig) => {
     const mgr = rig.mgr;
     const x = rig.pads.plug('switchpro');
@@ -403,7 +389,6 @@ test('ingestFrame returns the slots bound and unbound in that frame (beside the 
     rig.tick(mgr.controllerUnavailableAfterMs + 100);
     assert.deepEqual(seen.unbound, [{ slot: steam, reason: 'unavailable' }], 'the reason of the event');
     assert.equal(rig.lastResult.bound.length + rig.lastResult.unbound.length, 0, 'a quiet frame returns empty lists');
-    assert.deepEqual([rig.lastResult.claimed, rig.lastResult.released, rig.lastResult.why], [[], [], {}], 'the older fields are still there');
 
     mgr.unbindPlayerControllerSlot(pad, { reason: 'left' });
     rig.tick(50);

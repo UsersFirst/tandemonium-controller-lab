@@ -1,8 +1,8 @@
 // ============================================================
-// ControllerManager.connectHidForSlot — { prompt } gates the requestDevice scan
+// ControllerManager.connectHidDevice — { prompt } gates the requestDevice scan
 // ============================================================
 //
-// connectHidForSlot has two phases: (1) pool an already-approved-but-unpooled
+// connectHidDevice has two phases: (1) pool an already-approved-but-unpooled
 // device (getDevices, cheap), (2) fall back to requestDevice to grant a new one.
 // requestDevice in Electron enumerates every system HID device and briefly
 // blocks — a real stall on a redundant click when everything is already paired.
@@ -33,22 +33,22 @@ function withNavigator({ approved = [], onRequest }, fn) {
 }
 
 test('prompt:false never calls requestDevice, even when nothing is poolable', async () => {
-  const m = new ControllerManager({ slotIds: ['P1'] });
+  const m = new ControllerManager({ maxPlayerControllerSlots: 1 });
   m.poolDevice = async () => { throw new Error('should not pool'); };   // no candidate → not reached
   await withNavigator({ approved: [] }, async (calls) => {
-    const dev = await m.connectHidForSlot('P1', { prompt: false });
+    const dev = await m.connectHidDevice({ prompt: false });
     assert.equal(dev, null, 'returns null with nothing to pool');
     assert.equal(calls(), 0, 'requestDevice NOT called (no blocking scan)');
   });
 });
 
 test('prompt:true falls back to requestDevice when nothing is already approved', async () => {
-  const m = new ControllerManager({ slotIds: ['P1'] });
+  const m = new ControllerManager({ maxPlayerControllerSlots: 1 });
   let pooled = null;
   m.poolDevice = async (d) => { pooled = d; return { device: d }; };
   const newDev = { vendorId: 0x28de, productId: 0x1304, productName: 'Steam Controller Puck' };
   await withNavigator({ approved: [], onRequest: () => [newDev] }, async (calls) => {
-    const dev = await m.connectHidForSlot('P1', { prompt: true });
+    const dev = await m.connectHidDevice({ prompt: true });
     assert.equal(calls(), 1, 'requestDevice called to grant a new device');
     assert.equal(dev, newDev, 'returns the newly granted device');
     assert.equal(pooled, newDev, 'and pools it');
@@ -56,12 +56,12 @@ test('prompt:true falls back to requestDevice when nothing is already approved',
 });
 
 test('either mode pools an already-approved-but-unpooled device without requestDevice', async () => {
-  const m = new ControllerManager({ slotIds: ['P1'] });
+  const m = new ControllerManager({ maxPlayerControllerSlots: 1 });
   let pooled = null;
   m.poolDevice = async (d) => { pooled = d; return { device: d }; };
   const ds = { vendorId: 0x054c, productId: 0x0ce6, productName: 'DualSense Wireless Controller' };
   await withNavigator({ approved: [ds] }, async (calls) => {
-    const dev = await m.connectHidForSlot('P1', { prompt: false });
+    const dev = await m.connectHidDevice({ prompt: false });
     assert.equal(dev, ds, 'pooled the approved device');
     assert.equal(pooled, ds);
     assert.equal(calls(), 0, 'no requestDevice needed — it was already approved');
