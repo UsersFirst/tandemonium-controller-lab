@@ -24,6 +24,25 @@ body {
 }
 
 header { display: flex; align-items: center; gap: 1.4rem; margin-bottom: 2.4rem; }
+
+#phone-panel {
+  margin-left: auto; display: flex; align-items: center; gap: 1rem;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 1rem; padding: 0.7rem 1.1rem 0.7rem 0.7rem;
+}
+#phone-qr { width: 6.5rem; height: 6.5rem; border-radius: 0.5rem; background: #fff; image-rendering: pixelated; }
+.phone-text { display: flex; flex-direction: column; gap: 0.2rem; min-width: 12rem; }
+.phone-title { font-weight: 700; font-size: 1.05rem; }
+.phone-how, #phone-code, #phone-state { color: var(--muted); font-size: 0.8rem; }
+#phone-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+#phone-state:empty { display: none; }
+#phones { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.3rem; }
+#phones:empty { display: none; }
+.phone-chip {
+  --c: #4a9df8;
+  font-size: 0.72rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 999px;
+  color: #06121f; background: var(--c);
+}
 .mark { width: 6rem; height: auto; }
 h1 { font-size: 2.2rem; font-weight: 700; letter-spacing: -0.01em; }
 .sub { color: var(--muted); font-size: 1.1rem; margin-top: 0.3rem; }
@@ -86,6 +105,7 @@ footer a { color: #8aa; }
 
 @media (max-width: 600px) {
   header { flex-direction: column; text-align: center; gap: 0.8rem; }
+  #phone-panel { display: none; }
   .hint { display: none; }
 }
 

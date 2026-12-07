@@ -71,6 +71,7 @@ import {
 import { BladeAudio } from './blade-audio.js';
 import { COLORS, cssColor, MAX_PLAYERS, STALE_MS, BINDING_GRACE_MS, PhoneHost } from './blade-net.js';
 import { PlayerTable } from './blade-players.js';
+import { takeHandoff, hubFromReferrer, hubPhoneUrl, backToGamesUrl } from './play-handoff.js';
 import { phoneQuat, motionAim, pointerAim, aimRotation } from './blade-motion.js';
 import '../lib/ui/elements/uf-qr.js';
 
@@ -118,7 +119,7 @@ const ui = {
   score: $('score'), combo: $('combo'), timer: $('timer'), best: $('best'),
   hint: $('hint'), debug: $('debug'), flash: $('flash'), pipFrame: $('pip-frame'), countdown: $('countdown'),
   connect: $('btn-connect'), sound: $('btn-sound'), hilt: $('btn-hilt'), light: $('btn-light'),
-  inputSeg: $('input-seg'), recenter: $('btn-recenter'), quit: $('btn-quit'),
+  inputSeg: $('input-seg'), recenter: $('btn-recenter'), quit: $('btn-quit'), games: $('btn-games'),
   phone: $('btn-phone'), join: $('join'), joinQr: $('join-qr'), joinText: $('join-text'),
   joinPlayers: $('join-players'), joinClose: $('join-close'),
   card: $('card'),
@@ -880,9 +881,46 @@ const phoneHost = new PhoneHost({
       if (p.colorIdx !== f.color) setPlayerColor(p, f.color);
     }
   },
-  onStatus: () => renderJoin(),
+  onStatus: (st) => {
+    renderJoin();
+    // Opened from the games hub with its phones: take them over once the room is ours.
+    if (st === 'open' && handoffPending) {
+      handoffPending = false;
+      setTimeout(() => phoneHost.sendPhonesTo(phoneHost.link(PAD_PAGE)), 700);
+    }
+  },
 });
 setInterval(() => phoneHost.tick(), 2000);
+
+// ── The games hub (play.housetandem.com, lab #174) ──
+// The hub opens this page with its phone-pad room in the fragment. The room becomes this
+// tab's (the same shape as blade.room), and the phones still on the hub's phone page are
+// sent to blade-pad with the QR's link. "Games" sends the TV and the phones back.
+const HUB_STORE = 'blade.hub';
+let handoffPending = false;
+{
+  const handed = takeHandoff();
+  if (handed) {
+    try {
+      sessionStorage.setItem('blade.room', JSON.stringify(handed));
+      sessionStorage.setItem(HUB_STORE, hubFromReferrer(document.referrer));
+    } catch { /* private mode */ }
+    handoffPending = true;
+  }
+}
+const hubUrl = (() => { try { return sessionStorage.getItem(HUB_STORE); } catch { return null; } })();
+if (hubUrl && ui.games) {
+  ui.games.hidden = false;
+  ui.games.addEventListener('click', async () => {
+    const room = phoneHost.room;
+    if (room) {
+      await phoneHost.sendPhonesTo(hubPhoneUrl(room, hubUrl));
+      setTimeout(() => { phoneHost.close(); location.href = backToGamesUrl(room, hubUrl); }, 200);
+    } else {
+      location.href = hubUrl;
+    }
+  });
+}
 
 function openJoin() {
   phoneHost.connect();

@@ -1,7 +1,17 @@
 import { GAMES } from './games.js';
 import { nextTile, keyAction, padActions } from './nav.js';
+import { HubHost, loadRoom, COLORS } from './hub-net.js';
+import { takeHandoff, withHandoff } from './handoff.js';
+import qrcode from './vendor/qrcode-generator.js';
 
 const grid = document.getElementById('games');
+const ui = {
+  phones: document.getElementById('phones'),
+  qr: document.getElementById('phone-qr'),
+  code: document.getElementById('phone-code'),
+  panel: document.getElementById('phone-panel'),
+  state: document.getElementById('phone-state'),
+};
 
 for (const g of GAMES) {
   const a = document.createElement('a');
@@ -26,11 +36,14 @@ for (const g of GAMES) {
     s.textContent = p;
     plays.appendChild(s);
   }
+  a.addEventListener('click', (e) => { e.preventDefault(); openGame(g); });
+  a.addEventListener('focus', () => tellPhonesFocus());
   grid.appendChild(a);
 }
 
 const tiles = [...grid.querySelectorAll('.tile')];
 const current = () => Math.max(0, tiles.indexOf(document.activeElement));
+const focusedGame = () => GAMES[current()];
 const rects = () => tiles.map((t) => {
   const r = t.getBoundingClientRect();
   return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height };
@@ -39,7 +52,7 @@ const rects = () => tiles.map((t) => {
 function act(action) {
   if (!tiles.length) return;
   if (!tiles.includes(document.activeElement)) { tiles[0].focus(); return; }
-  if (action === 'ok') { document.activeElement.click(); return; }
+  if (action === 'ok') { openGame(focusedGame()); return; }
   if (action === 'back') return; // the hub is the top level: nothing to go back to
   const to = nextTile(rects(), current(), action);
   tiles[to].focus();
@@ -49,14 +62,12 @@ function act(action) {
 addEventListener('keydown', (e) => {
   const action = keyAction(e.key);
   if (!action) return;
-  // Enter on a focused link already opens it; let the browser do that.
-  if (action === 'ok' && e.key === 'Enter' && tiles.includes(document.activeElement)) return;
   e.preventDefault();
   act(action);
 });
 
 // Gamepads: poll only while one is connected.
-let held = new Map();
+const held = new Map();
 let polling = false;
 function poll() {
   const pads = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(Boolean);
@@ -69,9 +80,69 @@ function poll() {
   requestAnimationFrame(poll);
 }
 addEventListener('gamepadconnected', () => {
-  document.body.classList.add('has-pad');
   if (!polling) { polling = true; requestAnimationFrame(poll); }
 });
+
+// ── Phones as controllers ──
+// A room on the phone-pad relay for this tab (kept across a reload, or handed back by a game).
+const room = loadRoom(takeHandoff());
+let opening = false;
+
+const host = new HubHost(room, {
+  onPhones: (list) => { renderPhones(list); for (const n of list) helloPhone(n); },
+  onNav: (n, a) => { if (!opening) act(a); },
+  onStatus: (s) => { ui.state.textContent = s === 'open' ? '' : s === 'retrying' ? 'Reconnecting…' : 'Connecting…'; },
+});
+
+function helloPhone(n) {
+  host.send(n, { type: 'hub', phone: n, color: COLORS[n - 1], focus: focusedGame()?.name || '' });
+}
+function tellPhonesFocus() {
+  for (const n of host.connected()) helloPhone(n);
+}
+
+function renderPhones(list) {
+  ui.phones.textContent = '';
+  for (const n of list) {
+    const s = document.createElement('span');
+    s.className = 'phone-chip';
+    s.style.setProperty('--c', COLORS[n - 1]);
+    s.textContent = `Phone ${n}`;
+    ui.phones.appendChild(s);
+  }
+  ui.panel.classList.toggle('has-phones', list.length > 0);
+}
+
+function renderQr() {
+  const link = host.phoneLink(location.href);
+  const qr = qrcode(0, 'M');
+  qr.addData(link);
+  qr.make();
+  ui.qr.src = qr.createDataURL(6, 2);
+  ui.code.textContent = `${location.host}/phone · ${room.code}`;
+}
+
+/** Open a game on this screen; phones follow if the game takes the hand-off. */
+function openGame(g) {
+  if (!g || opening) return;
+  opening = true;
+  const phones = host.connected();
+  host.send(0, { type: 'opening', name: g.name, handoff: !!g.handoff && phones.length > 0 });
+  const go = () => {
+    host.close();
+    location.href = g.handoff && phones.length ? withHandoff(g.url, room) : g.url;
+  };
+  // Let the 'opening' message leave before the socket closes.
+  if (phones.length) setTimeout(go, 150); else go();
+}
+
+// Back from a game (browser Back restores this page from the cache): take the room again.
+addEventListener('pageshow', (e) => {
+  if (e.persisted) { opening = false; host.connect(); }
+});
+
+renderQr();
+host.connect();
 
 // Start with the first game focused, so a remote or pad works without a click.
 tiles[0]?.focus({ preventScroll: true });

@@ -20,7 +20,11 @@ const PUBLISHED = [
   ['web/brand/favicon-64.png', 'brand/favicon-64.png'],
   ['web/brand/apple-touch-icon.png', 'brand/apple-touch-icon.png'],
   ['web/brand/housetandem-controller.svg', 'brand/housetandem-controller.svg'],
+  // The QR on the TV (MIT; the UI kit's vendored copy).
+  ['packages/ui/src/third_party/qrcode-generator.js', 'vendor/qrcode-generator.js'],
 ];
+// The phone-pad relay the hub and its phones connect to (play/site/handoff.js PAD_RELAY).
+const PAD_RELAY = 'wss://tandemonium-remote.housetandem.com';
 const NEVER = /^(\..*|.*\.map|.*\.test\.[cm]?js|package(-lock)?\.json)$/i;
 const STAMP_RE = /(<span id="build-version">)[\s\S]*?(<\/span>)/;
 
@@ -37,7 +41,8 @@ function copyTree(from, to) {
   }
 }
 
-// The hub loads only its own files. Games open as top-level pages, never in a frame.
+// The hub loads only its own files and talks only to the phone-pad relay. Games open as
+// top-level pages, never in a frame.
 function headersFile(env) {
   const lines = [
     '/*',
@@ -46,7 +51,7 @@ function headersFile(env) {
     '  X-Frame-Options: DENY',
     '  Referrer-Policy: strict-origin-when-cross-origin',
     '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()',
-    "  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    `  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' ${PAD_RELAY}; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
   ];
   if (env !== 'production') lines.push('  X-Robots-Tag: noindex, nofollow');
   return lines.join('\n') + '\n';

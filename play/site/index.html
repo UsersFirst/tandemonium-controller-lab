@@ -17,6 +17,16 @@
       <h1>House Tandem Games</h1>
       <p class="sub">Pick a game. Play it on this screen with your phone as the controller.</p>
     </div>
+    <aside id="phone-panel" aria-label="Phone as controller">
+      <img id="phone-qr" alt="QR code: scan it to use your phone as controller" width="132" height="132">
+      <div class="phone-text">
+        <span class="phone-title">Phone as controller</span>
+        <span class="phone-how">Scan with your phone's camera</span>
+        <span id="phone-code"></span>
+        <span id="phone-state"></span>
+        <span id="phones"></span>
+      </div>
+    </aside>
   </header>
 
   <main>
@@ -26,7 +36,7 @@
   <footer>
     <p class="hint">
       <span class="k">←</span><span class="k">→</span><span class="k">↑</span><span class="k">↓</span> or D-pad to move
-      · <span class="k">OK</span> or <span class="k">A</span> to play
+      · <span class="k">OK</span> or <span class="k">A</span> to play · or scan the QR and use your phone
     </p>
     <p class="links"><a href="https://housetandem.com/">housetandem.com</a> · <a href="https://housetandem.com/privacy">Privacy</a></p>
     <p class="build-stamp"><span id="build-version">local build</span></p>
