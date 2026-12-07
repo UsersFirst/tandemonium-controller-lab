@@ -145,6 +145,20 @@ mgr.on('controller-refused', ({ controller, reason }) => …);           // 'no-
 | `team.withinTeamLimit`, `player.withinPlayerLimit` | False for a team past `maxTeams` / a player past `maxPlayersPerTeam` after a limit was lowered. Worked out, not stored. |
 | `'player-added-to-team'`, `'player-removed-from-team'`, `'controller-refused'`, `'teams-configured'` | Team events, heard with `mgr.on`. |
 
+### Changed in 0.15.0
+
+Additive: **phone controllers.** A phone is a controller like any other (`docs/CONTROLLERS-AND-PLAYERS.md`, *Phones are controllers*), so it can hold a real PlayerControllerSlot. Core cannot find a phone (it reaches the game through the game's own relay), so the game adds it and says whether it is connected:
+
+| Name | What it does |
+|---|---|
+| `mgr.addPhoneController({ name, available })` | Adds a phone controller and returns its `Controller` (`kind` and `connection` are `'phone'`). Available unless `available: false`. |
+| `mgr.setPhoneControllerAvailable(controller, available)` | The phone is connected, or not (`unavailableBecause` `'disconnected'`). Sends `'controller-availability-changed'` when that changes. |
+| `mgr.removePhoneController(controller, { reason })` | The game let the phone go: its slot is unbound (reason `'game'` unless given) and the controller is forgotten. |
+| `mgr.phoneControllers()` | The phone controllers the game added, Available or not. |
+| `controller.kind` | `'phone'`, `'webhid'` or `'gamepad'`. New on every controller. |
+
+The game binds a phone from code: `joinPlayerWithController(phone, { how: 'qr' })`, or `bindPlayerControllerSlot(player, phone)`. From then on the lab's rules hold for it as for any controller: its slot takes a place, so a press binds the next free place and never the phone's; the team limits count its player, so a press that would make one player too many is refused and that controller stays Available; a controller is in one slot; and its slot is kept while it is Unavailable as `unbindPlayerControllerSlotAfterUnavailableMs` says (not set: until the game unbinds it), and plays on when it is Available again. Unbinding a phone's slot does not wait for idle (nothing core reads is held on a phone), so its place is free for a bind from code at once. Core never binds a phone on a press and never reads its buttons: the phone's input is the game's. `controllerRoster()` lists an Available phone in no slot as a row of kind `'phone'`, and a phone in a slot as that slot's row (`connection: 'phone'`). Nothing changes for an app that adds no phone.
+
 ### Changed in 0.14.0
 
 **Breaking: every older name is removed** (step 8 of lab #176). The package has only the names of [`docs/CONTROLLERS-AND-PLAYERS.md`](../../docs/CONTROLLERS-AND-PLAYERS.md); that page's table *Older names, removed in step 8* gives each removed name and what to use. In short:
