@@ -85,7 +85,13 @@ During the detection time a controller may already be switched off and we can't 
 
 **Before a controller exists.** A device the browser hasn't shown us is not a controller yet: WebHID needs the person to pick the device once, and a Gamepad API pad appears only after its first button press. The interface asks for that with the word **connect** ("Connect a controller"). "Pair" is kept for real Bluetooth and Steam Puck radio pairing.
 
-**Recognising the same controller.** A slot remembers its controller's identity, so the controller is recognised when it is Available again. A browser can't always tell two identical controllers apart (WebHID gives no serial number). When it can't, the first of them to return takes the first waiting slot, so two players with identical controllers that both drop could come back swapped. This is a known limit and a rare case.
+**Recognising the same controller.** A slot remembers its controller's identity, so the controller is recognised when it is Available again. A browser can't always tell two identical controllers apart (WebHID gives no serial number). So:
+
+- A controller that was already there when the slot's controller went away is never taken for it. An identical controller nobody joined with stays Available with no slot.
+- A controller that comes back goes back to its slot with no press only when it is the one controller of its model not in use: no other controller of that model is Available with no slot (WebHID or Gamepad API).
+- When identical controllers like that are present, the returning controller presses a button to go back to its slot.
+
+Two players with identical controllers that both drop could still come back swapped (the first to press takes the first waiting slot). This is a known limit and a rare case.
 
 **"Active" is a different thing.** In a controller list, `active` and the "in use now" dot mean "has had input in the last second". An Available controller with no slot can be active.
 
@@ -100,7 +106,7 @@ A slot holds: its player, its controller, when it was bound, and how (`'press'`,
 
 **Unbind slot** removes it: `unbindPlayerControllerSlot(slot)`. Four things do that:
 
-- **The player:** the leave gesture (hold the PS button for 2 s), or Leave on a phone. After the gesture a short cooldown (1.5 s) stops the held press from binding a new slot.
+- **The player:** the leave gesture (hold the PS button for 2 s), or Leave on a phone. After a deliberate leave a short cooldown (1.5 s) stops the press still held on that controller from binding a new slot. Only that controller waits; another controller's press binds a slot at once. There is no cooldown when the game or the time unbinds a slot (a controller that went Unavailable isn't holding a button).
 - **The game.**
 - **Time:** the slot's controller has been Unavailable for longer than the game allows (next section).
 - **A duplicate:** the slot turned out to hold Steam's copy of a controller that already has a slot.
@@ -230,7 +236,7 @@ On a TV, **Join** makes the player and binds its slot in one step. In a Discord 
 | `mgr.players` | The players. Each has `playerControllerSlots`. |
 | `mgr.playerControllerSlots` | Every slot that exists. Each has `player`, `controller`, `how`, `boundAt`. |
 | `mgr.bindPlayerControllerSlot(player, controller, { how })` | Creates the slot and returns it. Refused when the controller is already in a slot, or the game's limit is reached. |
-| `mgr.unbindPlayerControllerSlot(slot, { reason })` | Removes the slot. The `reason` in the event: `'gesture'` (the player), `'unavailable'` (time), `'duplicate'`, `'game'` (the default from code). |
+| `mgr.unbindPlayerControllerSlot(slot, { reason, cooldown })` | Removes the slot. The `reason` in the event: `'gesture'` or `'left'` (the player), `'unavailable'` (time), `'duplicate'`, `'game'` (the default from code). Only `'gesture'` and `'left'` arm the 1.5 s cooldown; `cooldown: true` or `false` overrides that. |
 | `mgr.joinPlayerWithController(controller, { how })` | The lobby's one step: makes a player and binds its slot. Returns the player. |
 | `mgr.addPlayer(…)`, `mgr.removePlayer(player)` | For a game that makes players itself (a Discord Activity). Removing a player unbinds its slots, and the players after it in its team move up. |
 | `mgr.removePlayerWhenLastPlayerControllerSlotUnbound` | Setting: `true` (a lobby, the default) or `false` (the game removes players itself). A player kept with no slots keeps its place in its team. |

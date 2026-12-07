@@ -1561,7 +1561,8 @@ function syncPads() {
       // The manager just bound a slot to a gyro controller (a press): its player joins here.
       if (!table.joinPlayerWithController(pad, { how: 'press', now: performance.now() })) {
         // Four players already: unbind the manager's slot, so the controller stays Available.
-        manager.unbindPlayerControllerSlot(pad.coreSlot, { reason: 'game' });
+        // The press that bound it is still down: hold that controller off for the cooldown.
+        manager.unbindPlayerControllerSlot(pad.coreSlot, { reason: 'game', cooldown: true });
         flashHint('The game has four players.');
         continue;
       }
