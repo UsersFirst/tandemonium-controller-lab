@@ -81,7 +81,7 @@ mgr.removePlayerWhenLastPlayerControllerSlotUnbound = false;              // a s
 | `mgr.addPlayer({ id?, number?, …})`, `mgr.removePlayer(player)` | A player with no slots; removing one unbinds its slots first. |
 | `mgr.bindPlayerControllerSlot(player, controller, { how })` | Creates the slot and returns it. `null` when the controller is already in a slot, the limit is reached, or the player isn't one of `mgr.players`. Also `…ToGamepad(player, gamepad, pads)`, `…ToHidDevice(player, device)`, `…ToFirstAvailableGamepad(player, pads)`. |
 | `mgr.joinPlayerWithController(controller, { how })` | Makes a player and binds its slot. Returns the player, or `null`. |
-| `mgr.unbindPlayerControllerSlot(slot, { reason })` | Removes the slot. |
+| `mgr.unbindPlayerControllerSlot(slot, { reason, cooldown })` | Removes the slot. A deliberate leave (`'gesture'`, `'left'`) arms the re-bind cooldown on that controller; `'unavailable'`, `'duplicate'` and `'game'` don't. `cooldown: true` / `false` overrides the reason. |
 | `mgr.playerControllerSlotOf(controller)` | The slot that holds it, or `null`. |
 | `mgr.on(fn)` / `mgr.on(type, fn)` | `'player-controller-slot-bound' { slot }`, `'player-controller-slot-unbound' { slot, reason }`, `'controller-availability-changed' { controller, available, unavailableBecause }`. |
 | `mgr.bindPlayerControllerSlotOnPress` | Setting: does a fresh press bind a slot? |
@@ -95,6 +95,10 @@ mgr.removePlayerWhenLastPlayerControllerSlotUnbound = false;              // a s
 **The time setting.** `unbindPlayerControllerSlotAfterUnavailableMs` as a number covers both ways a slotted controller becomes Unavailable (it stopped reporting, or it disconnected), and the slot is unbound with reason `'unavailable'` when the time runs out. `null`, the default, is the behaviour before this setting: a controller that stopped reporting follows the older yes/no `releaseSilentSeats` (default: unbound at once), and a disconnected controller's slot is kept until something unbinds it.
 
 **A controller that comes back.** If its slot still exists it plays on in the same slot for the same player, with no press, and there is no bound event. A browser gives a returning device a new handle, so `slot.controller` is then a new record of the same physical controller.
+
+The browser can't tell identical controllers apart, so a controller goes back with no press only when it is the one controller of its model not in use. When an identical controller is Available with no slot (WebHID or Gamepad API), the returning one presses a button to go back. A controller that was already connected when the slot's controller went away is never taken for it.
+
+**The re-bind cooldown** (`opts.reclaimCooldownMs`, 1.5 s) follows the unbind reason: only a deliberate leave (`'gesture'`, `'left'`, and the older `releaseSlotToPool`) arms it, and it holds off only that controller's next press, never another controller binding a free slot.
 
 ### The older API
 
@@ -116,6 +120,8 @@ Only names that came in with 0.10 changed; nothing older did.
 - Not kept, because the model changed what they meant: `Slot` is no longer the same class as `PlayerControllerSlot`; `mgr.playerControllerSlots` no longer lists empty pre-made places (use `mgr.slots`); and the unbound event's reason for a controller that stopped reporting is `'unavailable'`, not `'silent'` (`Slot.releaseReason` keeps `'silent'`).
 - Removed: the roster row field `availability` (rows have `available` and `slotted`).
 - The bound and unbound events carry `{ slot }` and `{ slot, reason }`. The reasons `'silent'` and `'twin'` are now `'unavailable'` and `'duplicate'` (`Slot.releaseReason` keeps the older words).
+- Fixed: a controller coming back no longer takes an identical controller's place. With three identical DualSenses (two joined, one spare), when one joined DualSense dropped, the spare was pulled into its slot. Now a controller that was already connected when the slot's controller went away is never taken for it; a returning controller goes back with no press only when it is the one controller of its model not in use, and presses a button to go back when identical spares are present. This holds with `bindPlayerControllerSlotOnPress` on or off, for WebHID entries and Gamepad API pads; with presses on, the spare's press binds a slot of its own.
+- Changed: the re-bind cooldown (`reclaimCooldownMs`) follows the unbind reason. Only a deliberate leave (`'gesture'`, `'left'`, the older `releaseSlotToPool`) arms it; `unbindPlayerControllerSlot` with `'unavailable'`, `'duplicate'` or `'game'` (the default) no longer does, so a controller the game unbound presses straight back in. `unbindPlayerControllerSlot(slot, { cooldown: true })` (also on `removePlayer`) asks for it explicitly. The cooldown is now kept per controller (its Gamepad index, its WebHID device), not per slot: before, a WebHID press waited up to 1.5 s whenever the first free slot was cooling down, even from a different controller.
 - Fixed: `bindPlayerControllerSlotOnPress` set to false (`autoClaimSuspended` true) governs only binding a new slot. A controller going back to the slot it already has is never gated: a WebHID controller that disconnects and returns gets its WebHID source (the gyro) back in its kept slot, and a WebHID slot adopts its own Gamepad pad. Before, with presses binding no new slot (a full game, a navigator screen), a returning Steam Controller or a DualSense whose WebHID handle came back after its pad was never re-attached, and its slot ran out its time.
 
 ## One controller, one unit (0.7)
