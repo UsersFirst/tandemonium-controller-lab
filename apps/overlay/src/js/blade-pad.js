@@ -22,6 +22,7 @@ import {
   COLORS, cssColor, PHONE_CONTROLLER_NUMBERS, SEND_MS, encodeFrame, encodeControl, parsePadLink, socketUrl, phoneControllerRole, isSecret,
 } from './blade-net.js';
 import { phoneQuat, motionAim, pointerAim } from './blade-motion.js';
+import { isAllowedPhoneUrl } from './play-handoff.js';
 
 const $ = (id) => document.getElementById(id);
 const ui = {
@@ -178,6 +179,14 @@ function onMessage(data) {
       break;
     case 'hit':
       try { navigator.vibrate?.(25); } catch { /* not allowed */ }
+      break;
+    case 'go':
+      // The TV went back to House Tandem Games: follow it (play-handoff.js).
+      if (isAllowedPhoneUrl(m.url, location.origin)) {
+        S.stopped = true;
+        try { S.ws?.close(1000); } catch { /* closed */ }
+        location.href = m.url;
+      }
       break;
     case 'full':
       // Join refused. We stay connected and Available.

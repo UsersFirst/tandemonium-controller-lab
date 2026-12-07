@@ -50,6 +50,11 @@ jobs:
       - name: Site build test
         run: node --test test/site-build.test.mjs
 
+      # The games hub at play.housetandem.com (play/, scripts/build-play.js): what it
+      # publishes, its game list and tile navigation. Pure modules, no install.
+      - name: Games hub test
+        run: node --test test/play-hub.test.mjs
+
       # Energy Blade: the phone-controller frame and pairing link, and the phone aim
       # maths (pure modules, no install).
       - name: Energy Blade tests

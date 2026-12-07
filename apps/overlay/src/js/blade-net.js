@@ -230,6 +230,22 @@ export class PhoneHost {
   }
 
   get code() { return this._room?.code || ''; }
+  /** The room ({code, hostKey, shared}), for handing it back to the games hub. */
+  get room() { return this._room; }
+
+  /**
+   * Send every connected phone to another page (the games hub's hand-off, play-handoff.js)
+   * and open their phone controller numbers to the QR again, so they can come back with it.
+   */
+  async sendPhonesTo(url) {
+    for (const [n, s] of [...this.phoneControllers]) {
+      if (s.state !== 'here') continue;
+      this.send(n, { type: 'go', url });
+      this.phoneControllers.delete(n);
+      await this._openToQr(n);
+      this.onGone(n);
+    }
+  }
   link(page) { return this._room ? padLink(page, this._room.code, this._room.shared) : ''; }
 
   connect() {

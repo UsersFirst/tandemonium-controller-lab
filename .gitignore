@@ -28,3 +28,7 @@ design/audit/*.json
 # Cloudflare site build (scripts/build-site.js) and wrangler state.
 /public/
 /.wrangler/
+
+# Games hub build (scripts/build-play.js) and its wrangler state.
+/play/public/
+/play/.wrangler/

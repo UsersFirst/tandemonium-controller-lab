@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+  <title>Phone as controller · House Tandem Games</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+  <link rel="stylesheet" href="phone.css">
+</head>
+<body>
+  <header>
+    <span id="who">Phone as controller</span>
+    <span id="status">Connecting…</span>
+  </header>
+
+  <section class="now">
+    <span class="label">On the TV</span>
+    <span id="focus">House Tandem Games</span>
+    <p id="msg"></p>
+  </section>
+
+  <div id="pad">
+    <div class="dpad">
+      <button data-a="up" class="up" aria-label="Up">▲</button>
+      <button data-a="left" class="left" aria-label="Left">◀</button>
+      <button data-a="ok" class="ok" aria-label="OK">OK</button>
+      <button data-a="right" class="right" aria-label="Right">▶</button>
+      <button data-a="down" class="down" aria-label="Down">▼</button>
+    </div>
+    <button data-a="back" class="back">Back</button>
+  </div>
+
+  <script src="js/ht-config.js"></script>
+  <script src="js/ht-analytics.js"></script>
+  <script type="module" src="phone.js"></script>
+</body>
+</html>
