@@ -23,7 +23,7 @@
 //              (0 first), as controller-core 0.12 sends them. The lab has no
 //              words for them: the badge shows `labels.places[orderInTeam]`
 //              and the list line `labels.teams[teamNumber - 1]` when the game
-//              passes them (Tandemonium: places Captain, Stoker), else P<n>.
+//              passes them (e.g. places First, Second), else P<n>.
 //   position   a place the game keeps itself, apart from the lab's teams
 //              (Tandemonium's seats today), with `label` + `tone` for the
 //              badge; it wins over the team words. `ready` on top.
@@ -49,10 +49,10 @@
 // `takePosition` are for a game that keeps its own positions; a game on the
 // lab's teams passes `places` (and `teams`) instead:
 //
-//   roster.labels = { slots: 'seats', places: ['Captain', 'Stoker'], teams: ['Team blue', 'Team red'] };
+//   roster.labels = { slots: 'seats', places: ['First', 'Second'], teams: ['Team blue', 'Team red'] };
 //
 // variant="strip" (lobby screens): one chip per controller. A chip that has
-//   taken a place carries its badge in the team / role colour (Captain, Stoker,
+//   taken a place carries its badge in the team / role colour (First, Second,
 //   P1–P4); the rest say "press ✕ to join" with the glyph for THAT controller,
 //   or "slots full" once `capacity` places are taken. Always visible, wraps to
 //   more rows — the #428 review's answer to "with 8 controllers I need to see
@@ -104,7 +104,7 @@ import { personTag } from './uf-person.js';
  * @property {string} [ready]  list chip, and the strip's word, for a ready player ('READY')
  * @property {string} [unavailable]  a slotted row whose controller is Unavailable ('Unavailable')
  * @property {string} [takePosition]  set it when players pick a position after they join ('take a seat'): places are then counted by position
- * @property {string[]} [places]  the game's word for each order in a team (['Captain', 'Stoker']): a row's badge, from its `orderInTeam`
+ * @property {string[]} [places]  the game's word for each order in a team (['First', 'Second']): a row's badge, from its `orderInTeam`
  * @property {string[]} [teams]  the game's word for each team (['Team blue', 'Team red']): the list line, from its `teamNumber`
  * @property {string} [beyondLimit]  a chip for a row with `withinLimits: false` (Tandemonium after Versus: 'WATCHING'); none by default
  */
@@ -142,7 +142,8 @@ const readyOf = (r) => (r.state ? r.state === 'ready' : !!r.ready && slottedOf(r
 // else the `positioned` or `slotted` label) and is coloured by position.tone — one of the
 // kit's position colours. The roster never reads team or role names (a game
 // passes its own vocabulary).
-const TONES = ['captain', 'stoker', 'team-a', 'team-b', 'accent', 'info'];
+// 'captain' / 'stoker': deprecated tone names (kit ≤ 0.8), the same colours as 'first' / 'second'.
+const TONES = ['first', 'second', 'team-a', 'team-b', 'accent', 'info', 'captain', 'stoker'];
 /** @param {RosterRow} r */
 const positionTone = (r) => { const p = positionOf(r); return p && p.tone && TONES.includes(p.tone) ? p.tone : 'accent'; };
 /** "SEATED" → "Seated". @param {string} s */
@@ -177,8 +178,8 @@ export class UfControllerRoster extends UfElement {
     uf-controller-roster .ucr-dot.on { background: var(--uf-color-accent); box-shadow: 0 0 8px var(--uf-color-accent); }
     uf-controller-roster .ucr-badge { font: 800 .72em/1 var(--uf-font-mono); padding: .3em .5em; border-radius: 6px; color: var(--uf-color-bg); background: var(--_tone); }
     uf-controller-roster .ucr-chip[data-tone] { border-color: color-mix(in srgb, var(--_tone) 60%, transparent); }
-    uf-controller-roster [data-tone="captain"] { --_tone: var(--uf-color-captain); }
-    uf-controller-roster [data-tone="stoker"]  { --_tone: var(--uf-color-stoker); }
+    uf-controller-roster [data-tone="first"], uf-controller-roster [data-tone="captain"] { --_tone: var(--uf-color-first); }
+    uf-controller-roster [data-tone="second"], uf-controller-roster [data-tone="stoker"] { --_tone: var(--uf-color-second); }
     uf-controller-roster [data-tone="team-a"]  { --_tone: var(--uf-color-team-a); }
     uf-controller-roster [data-tone="team-b"]  { --_tone: var(--uf-color-team-b); }
     uf-controller-roster [data-tone="accent"]  { --_tone: var(--uf-color-accent); }

@@ -17,7 +17,7 @@ Typed, build-free Web Components and design tokens shared by Tandemonium and the
 | `uf-button` | the one button; `sub` (second line), `align="start"`, `size="pill"` (icon + label) |
 | `uf-chip` | status tag |
 | `uf-step` / `uf-flow` | a screen / one active screen with history; `attachFocus()` also scopes any linked `uf-system-bar` |
-| `uf-player-controller` | a player and its controller in a lobby: open · candidate · joined · ready · locked; `position` is the game's word for the place (Captain, Player 3…), `order` the player's order in its lab team; `hint` may hold a glyph. Was `uf-seat`, which still works (deprecated) |
+| `uf-player-controller` | a player and its controller in a lobby: open · candidate · joined · ready · locked; `position` is the game's word for the place (First, Player 3…), `order` the player's order in its lab team; `hint` may hold a glyph. Was `uf-seat`, which still works (deprecated) |
 | `uf-team` | the team box around `uf-player-controller`s (`tone` team-a · team-b · coop); `playerControllers()` lists them. Given a lab Team (`team`, `capacity`, `labels.places`) it renders the team's players in order, then the open places |
 | `uf-controller-roster` | every connected controller: `variant="strip"` under the players, `"list"` in a Controls sheet; `rows` = core's `controllerRoster()`; a row is `available` (the controller's) and `slotted` (a slot exists for it), `active` is input in the last second, `teamNumber` / `orderInTeam` its player's lab team; `labels` are the game's own words for slots, places and teams |
 | `uf-controller-glyph` | a button prompt matching the controller (`button` role/position, `family` or page default via `UfControllerGlyph.setDefault`) |
@@ -44,8 +44,11 @@ Typed, build-free Web Components and design tokens shared by Tandemonium and the
   ```js
   teamEl.team = mgr.teams[0];
   teamEl.capacity = mgr.maxPlayersPerTeam;
-  teamEl.labels = { places: ['Captain', 'Stoker'], tones: ['captain', 'stoker'] };   // Tandemonium's words for order 0 and 1
+  teamEl.labels = { places: ['First', 'Second'], tones: ['first', 'second'] };   // the game's words for order 0 and 1
   ```
+
+  Tandemonium passes Captain / Stoker as labels.
+- **Tones `first` / `second`** (and `--uf-color-first` / `--uf-color-second`) colour order 0 and 1 in a team. The older tone names and tokens from kit 0.8 and before still work with the same colours, deprecated, so a game built on them keeps its look.
 - **`<uf-player-controller order="…">`**: the player's order in its lab team (0 first, `-1` when not said). `position` stays the game's word for it.
 - **`<uf-controller-roster>`** reads `teamNumber` and `orderInTeam` on a row (core 0.12 sends them on slot rows). The labels `places` and `teams` (lists of words) name them: the badge shows `places[orderInTeam]`, the list line `teams[teamNumber - 1] · places[orderInTeam]`. A row's own `position` still wins. With neither label set nothing changes. `positioned` and `takePosition` are unchanged: they are for a game that keeps positions of its own, picked after joining (Tandemonium's seats today).
 - **Past a lowered limit** (core's `team.withinTeamLimit` / `player.withinPlayerLimit` false): `<uf-team>` marks the player's element `data-beyond-limit` and shows `labels.beyondLimit` as its line when the game gives one (Tandemonium: 'watching'); the roster adds a `labels.beyondLimit` chip for a row with `withinLimits: false`. Nothing shows by default.
@@ -99,7 +102,7 @@ The roster's words, only once a page sends rows in the new shape (core 0.11's `c
 
 0.4 also adds `uf-card layout=row` (+ `meta`, `level`/`levelMax` pips) for upgrade lists and `uf-sheet tone` + `headline` for result screens.
 
-Text sizes ramp automatically from 1024px to TV sizes at 1920px (`tokens.css`); `--uf-stage-inset` reserves room for an art panel. Position words (captain, team names…) always come from the app. Plan: [`docs/UI-KIT-TV-COMPONENTS.md`](../../docs/UI-KIT-TV-COMPONENTS.md).
+Text sizes ramp automatically from 1024px to TV sizes at 1920px (`tokens.css`); `--uf-stage-inset` reserves room for an art panel. Position words (place names, team names…) always come from the app. Plan: [`docs/UI-KIT-TV-COMPONENTS.md`](../../docs/UI-KIT-TV-COMPONENTS.md).
 
 ```
 npm run typecheck            # tsc --checkJs, no emit

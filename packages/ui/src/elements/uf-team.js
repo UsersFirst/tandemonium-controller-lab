@@ -4,7 +4,7 @@
 // ============================================================
 //
 //   <uf-team tone="team-a" heading="TEAM BLUE"> <uf-player-controller …></uf-player-controller> <uf-player-controller …></uf-player-controller> </uf-team>
-//   <uf-team tone="coop" heading="YOUR TANDEM"> <uf-player-controller position="Captain" tone="captain" …> <uf-player-controller position="Stoker" tone="stoker" …> </uf-team>
+//   <uf-team tone="coop" heading="YOUR TANDEM"> <uf-player-controller position="First" tone="first" …> <uf-player-controller position="Second" tone="second" …> </uf-team>
 //
 // Keeps its authored children (the <uf-player-controller>s the app renders;
 // the deprecated <uf-seat> tag is laid out the same) and adds a title row.
@@ -21,7 +21,7 @@
 //
 //   teamEl.team = mgr.teams[0];
 //   teamEl.capacity = mgr.maxPlayersPerTeam;
-//   teamEl.labels = { places: ['Captain', 'Stoker'], tones: ['captain', 'stoker'] };   // Tandemonium
+//   teamEl.labels = { places: ['First', 'Second'], tones: ['first', 'second'] };   // the game's words for order 0 and 1
 //   teamEl.describePlayer = (player, order) => ({ who: player.name, state: player.ready ? 'ready' : 'joined' });   // optional
 //
 // A team or player past the game's current limits (core's team.withinTeamLimit
@@ -47,8 +47,8 @@ import './uf-player-controller.js';   // the places it renders from a lab Team
 /**
  * The game's words for a team's places (the lab has none).
  * @typedef {object} TeamLabels
- * @property {string[]} [places]  the word for each order: ['Captain', 'Stoker']. Default: '1', '2', …
- * @property {string[]} [tones]   the tone for each order ('captain' | 'stoker' | 'team-a' | 'team-b'). Default: the box's team tone, else 'captain'
+ * @property {string[]} [places]  the word for each order: ['First', 'Second']. Default: '1', '2', …
+ * @property {string[]} [tones]   the tone for each order ('first' | 'second' | 'team-a' | 'team-b'). Default: the box's team tone, else 'first'
  * @property {string} [open]      the name line of an open place ('OPEN')
  * @property {string} [openHint]  authored HTML under an open place (may hold a <uf-controller-glyph>)
  * @property {string} [unavailable]  the controller line while the player's controller is Unavailable ('Unavailable')
@@ -56,10 +56,11 @@ import './uf-player-controller.js';   // the places it renders from a lab Team
  */
 /**
  * What one <uf-player-controller> shows (its props).
- * @typedef {{ who?: string, dev?: string, hint?: string, state?: 'open' | 'candidate' | 'joined' | 'ready' | 'locked', tone?: 'captain' | 'stoker' | 'team-a' | 'team-b', badge?: string, pic?: string, source?: string, position?: string }} PlayerControllerView
+ * @typedef {{ who?: string, dev?: string, hint?: string, state?: 'open' | 'candidate' | 'joined' | 'ready' | 'locked', tone?: 'first' | 'second' | 'team-a' | 'team-b' | 'captain' | 'stoker', badge?: string, pic?: string, source?: string, position?: string }} PlayerControllerView
  */
 
-const PLAYER_TONES = ['captain', 'stoker', 'team-a', 'team-b'];
+// 'captain' / 'stoker': deprecated tone names (kit ≤ 0.8), the same colours as 'first' / 'second'.
+const PLAYER_TONES = ['first', 'second', 'team-a', 'team-b', 'captain', 'stoker'];
 
 /**
  * The default view of a lab player: its name (else P<number>), its first
@@ -91,7 +92,7 @@ export class UfTeam extends UfElement {
 
   /** @override */ static styles = `
     uf-team {
-      --_tone: var(--uf-color-captain);
+      --_tone: var(--uf-color-first);
       box-sizing: border-box; display: flex; flex-wrap: wrap; gap: var(--uf-space-3); align-content: flex-start; align-items: stretch; min-width: 0;
       padding: var(--uf-space-3); border-radius: var(--uf-radius-lg);
       border: 2px solid color-mix(in srgb, var(--_tone) 50%, transparent);
@@ -157,7 +158,7 @@ export class UfTeam extends UfElement {
     const L = this.#labels;
     const players = team.players;
     const n = Math.max(players.length, this.capacity || 0);
-    const boxTone = this.tone === 'team-a' || this.tone === 'team-b' ? this.tone : 'captain';
+    const boxTone = this.tone === 'team-a' || this.tone === 'team-b' ? this.tone : 'first';
     /** @type {(PlayerControllerView & { order: number, beyond: boolean })[]} */ const out = [];
     for (let order = 0; order < n; order++) {
       const tone = /** @type {PlayerControllerView['tone']} */ (L.tones && PLAYER_TONES.includes(L.tones[order]) ? L.tones[order] : boxTone);

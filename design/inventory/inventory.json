@@ -172,14 +172,14 @@
       "section": "colour · semantic (game accent = the 37-use #44ff66 green)"
     },
     {
-      "name": "--uf-color-captain",
+      "name": "--uf-color-first",
       "value": "#7ae09a",
       "note": "",
       "group": "color",
       "section": "colour · seats & teams (game values; the lab's lobby adopts them)"
     },
     {
-      "name": "--uf-color-stoker",
+      "name": "--uf-color-second",
       "value": "#ff9e6b",
       "note": "",
       "group": "color",
@@ -576,7 +576,7 @@
           "name": "seat",
           "attribute": "seat",
           "type": "string",
-          "default": "Captain"
+          "default": "First"
         },
         {
           "name": "who",
@@ -607,12 +607,12 @@
           "attribute": "tone",
           "type": "enum",
           "values": [
-            "captain",
-            "stoker",
+            "first",
+            "second",
             "team-a",
             "team-b"
           ],
-          "default": "captain"
+          "default": "first"
         },
         {
           "name": "badge",
@@ -626,12 +626,12 @@
       "dataAttrs": [],
       "tokensUsed": [
         "--uf-color-accent",
-        "--uf-color-captain",
+        "--uf-color-first",
         "--uf-color-fg",
         "--uf-color-fg-muted",
         "--uf-color-line-soft",
         "--uf-color-scrim",
-        "--uf-color-stoker",
+        "--uf-color-second",
         "--uf-color-surface-3",
         "--uf-color-team-a",
         "--uf-color-team-b",

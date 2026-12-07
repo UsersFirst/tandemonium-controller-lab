@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Tandemonium · Player Navigator</title>
+<title>Player Navigator · House Tandem Lab</title>
 <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
 <!-- @usersfirst/ui: tokens first (so nothing paints without them), elements via the importmap below. -->
 <link rel="stylesheet" href="./lib/ui/tokens.css">
@@ -35,7 +35,7 @@
   /* mode buttons: full-width two-line uf-buttons */
   #mode > uf-button { width: 100%; }
 
-  /* positions: <uf-team> boxes of <uf-player-controller> elements, then a <uf-controller-roster> strip of every controller (layout only here) */
+  /* places: <uf-team> boxes of <uf-player-controller> elements, then a <uf-controller-roster> strip of every controller (layout only here) */
   .teams { display: flex; align-items: stretch; justify-content: center; gap: 14px; width: 100%; margin: 4px 0; }
   .teams > uf-team { flex: 1 1 0; }
   .vs { align-self: center; font: 800 var(--uf-size-lg)/1 inherit; opacity: .5; letter-spacing: 1px; }
@@ -66,7 +66,7 @@
 </head>
 <body>
 <div id="drag-bar"></div>
-<div id="app-title">TANDEM<b>ONIUM</b> · PLAYER NAVIGATOR</div>
+<div id="app-title">PLAYER <b>NAVIGATOR</b></div>
 <div id="connectbar">
   <span id="ctrl-count">no controllers</span>
   <uf-button size="sm" id="btn-ctrl-list" title="Show every controller: available and slotted" aria-expanded="false">Controllers ▾</uf-button>
@@ -76,7 +76,7 @@
 <div id="ctrl-panel" hidden>
   <div class="cp-head">CONTROLLERS <span id="cp-note"></span></div>
   <div id="cp-list"></div>
-  <div class="cp-legend"><uf-chip tone="info">AVAILABLE</uf-chip> connected, no slot yet · <uf-chip tone="warn">SLOTTED</uf-chip> pressed a button: a player has joined · <uf-chip>IN POSITION</uf-chip> Captain / Stoker · <uf-chip tone="accent">READY</uf-chip> locked in · <b class="cp-live">●</b> being used now</div>
+  <div class="cp-legend"><uf-chip tone="info">AVAILABLE</uf-chip> connected, no slot yet · <uf-chip tone="warn">SLOTTED</uf-chip> pressed a button: a player has joined · <uf-chip>IN A TEAM</uf-chip> First / Second · <uf-chip>WATCHING</uf-chip> no place in this mode · <uf-chip tone="accent">READY</uf-chip> locked in · <b class="cp-live">●</b> being used now</div>
 </div>
 
 <div class="stage">

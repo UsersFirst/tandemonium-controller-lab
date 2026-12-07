@@ -47,8 +47,8 @@ _Generated 2026-10-18T20:09:56.921Z. Re-run: `npm run ui:inventory`. Report page
 
 | token | value | used by elements | note |
 |---|---|---:|---|
-| `--uf-color-captain` | `#7ae09a` | 1 |  |
-| `--uf-color-stoker` | `#ff9e6b` | 1 |  |
+| `--uf-color-first` | `#7ae09a` | 1 |  |
+| `--uf-color-second` | `#ff9e6b` | 1 |  |
 | `--uf-color-team-a` | `#4c7dff` | 1 | game --versus-team-a · P1/P3 lightbar blue |
 | `--uf-color-team-b` | `#ff4560` | 1 | game --versus-team-b · --tandem-player2 |
 
@@ -169,11 +169,11 @@ _UfSeat · packages/ui/src/elements/uf-seat.js · 86 lines · owns its DOM · 5 
 
 | prop | attribute | type | default |
 |---|---|---|---|
-| `seat` | `seat` | string | `Captain` |
+| `seat` | `seat` | string | `First` |
 | `who` | `who` | string | `OPEN` |
 | `dev` | `dev` | string | `""` |
 | `state` | `state` | `open` \| `joined` \| `ready` \| `locked` | `open` |
-| `tone` | `tone` | `captain` \| `stoker` \| `team-a` \| `team-b` | `captain` |
+| `tone` | `tone` | `first` \| `second` \| `team-a` \| `team-b` | `first` |
 | `badge` | `badge` | string | `""` |
 
 - events: —

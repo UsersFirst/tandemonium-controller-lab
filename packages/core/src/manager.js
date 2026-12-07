@@ -496,7 +496,7 @@ export class Player {
    * The team this player is in, or null (a player of the manager is always in
    * one, unless an older claim… call made it when every team was full). Its
    * order in the team is `player.team.players.indexOf(player)`: the lab has no
-   * name for it; a game maps it to its own words (Captain, Stoker).
+   * name for it; a game maps it to its own words (First, Second…).
    * @returns {Team|null}
    */
   get team() { return this._team; }

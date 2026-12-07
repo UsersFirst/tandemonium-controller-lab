@@ -115,7 +115,7 @@ mgr.on('player-removed-from-team', ({ player, team, reason }) => …);   // 'pla
 mgr.on('controller-refused', ({ controller, reason }) => …);           // 'no-team-has-room': it stays Available
 ```
 
-- **The order is the place.** The lab has no name for a player's place in a team. A game maps the order to its own words: Tandemonium's index 0 is the Captain, index 1 the Stoker.
+- **The order is the place.** The lab has no name for a player's place in a team. A game maps the order to its own words (index 0 First, index 1 Second, say). Tandemonium passes Captain / Stoker as labels.
 - **Close the gap.** When a player leaves a team (removed, or moved), the players after it move up.
 - **Where a new player goes.** The first team with no players; otherwise the team with the fewest players that still has room (ties: the first such team). `addPlayer` and `joinPlayerWithController` take `team` to name it instead.
 - **Every team full.** A press that would make a player binds no slot: the controller stays Available, and the manager sends `'controller-refused'` (at most once a second per controller). `addPlayer` and `joinPlayerWithController` return `null`.
@@ -249,7 +249,7 @@ manager.controllerRoster(navigator.getGamepads(), {
 - **`available` and `slotted` (0.11):** two independent facts. `available` is the controller's: connected and reporting. `slotted` says a PlayerControllerSlot exists for it. An Available controller with no slot is listed, but it doesn't play until a press binds a slot. A slotted controller that stopped reporting stays in the list with `available: false`; one that disconnected has a row only when you pass `includeUnavailable: true` (so older callers see what they saw before). The keyboard row is always Available, and core makes no slot for it: it reads `slotted` when the app gives it a player or a seat.
 - **`state` (the older field):** a slotted row is `joined`. The app's `seatOf` makes it `seated` or `ready`. Pooled WebHID devices and pads in no slot are `connected`. It is unchanged.
 - **What the roster filters:** one row per controller (0.7): a pad that belongs to a WebHID controller (live or frozen) is that controller's row, Steam's XInput twins are never rows, and Unavailable controllers no slot holds, stuck-stick Bluetooth ghost pads and pads the host's `padFilter` rejects are left out. Rows carry `connected` (the older field: false when `available` is false) and `unitKey`.
-- **A player's position in the game belongs to the app.** Core stores no position. The roster's `seat` field and `seatOf` option (older names, kept) carry it (a team, a role, a place on the bike). Core only reports what the app tells it through `seatOf`, and it has no vocabulary for positions: `team` and `role` are whatever the game calls them, and `label` / `tone` tell a UI what to print on the row's badge and how to colour it. Tandemonium passes captain and stoker; another game would pass its own.
+- **A player's position in the game belongs to the app.** Core stores no position. The roster's `seat` field and `seatOf` option (older names, kept) carry it (a team, a role, a place on the bike). Core only reports what the app tells it through `seatOf`, and it has no vocabulary for positions: `team` and `role` are whatever the game calls them, and `label` / `tone` tell a UI what to print on the row's badge and how to colour it. Each game passes its own words.
 
 ## Connecting a second controller (host HID picker)
 

@@ -119,9 +119,9 @@ A controller that becomes Available after its slot was unbound is Available with
 
 ### Slots, teams and the game's words
 
-A slot binds a controller to a player and says nothing about where the player is. Where a player is, is its **team** and its **order** in that team (see *Team*). The lab has no words for a place: Captain and Stoker are Tandemonium's words for order 0 and 1 in a team, and the game maps the order to them.
+A slot binds a controller to a player and says nothing about where the player is. Where a player is, is its **team** and its **order** in that team (see *Team*). The lab has no words for a place; the lab's own screens say First and Second for order 0 and 1, and a game maps the order to its own words. Tandemonium passes Captain / Stoker as labels.
 
-- A controller list says "slots" and SLOTTED by default ("2 of 4 slots taken"). A game passes its own words to the list: for slots ("2 of 2 seats taken"), for each order in a team (Captain, Stoker) and for each team (Team blue, Team red).
+- A controller list says "slots" and SLOTTED by default ("2 of 4 slots taken"). A game passes its own words to the list: for slots ("2 of 2 seats taken"), for each order in a team (First, Second) and for each team (Team blue, Team red).
 - How many slots can exist is a limit the game sets (`maxPlayerControllerSlots`). There are no empty slots waiting. How many players there can be is set by the teams (next section).
 
 ## Player
@@ -140,7 +140,7 @@ A team is an ordered group of players.
 - **The lab sets how many teams there are and how many players each team holds**, and enforces both. It counts players, not PlayerControllerSlots: a player may later hold several controllers, and one player is one place.
 - **Defaults: 2 teams of 2 players.** A game sets its own in its configuration: Energy Blade is 1 team of 4, a solo game 1 team of 1.
 - **Teams exist as configured.** An empty team is still a team. Players joining and leaving don't make or remove teams.
-- **A player's place in a team is its order in the team's list.** It has no other name in the lab. A game gives the order its own words: Tandemonium's index 0 is the Captain and index 1 the Stoker.
+- **A player's place in a team is its order in the team's list.** It has no other name in the lab. A game gives the order its own words (the lab's screens say First and Second).
 - **No gaps.** When a player leaves a team, the players after it move up. There are no empty places in a team, for the same reason there is no empty slot.
 - **When every team is full,** a controller whose press would add a player stays Available, with no PlayerControllerSlot, like any controller the game refuses.
 - **Which team a new player joins:** the first team with no players; otherwise the team with the fewest players that still has room (on a tie, the first such team). A game may name the team instead, for example the bike a player chose in Versus.
@@ -182,8 +182,8 @@ A game can also refuse a controller it can't use (`padFilter`). That is the game
 
 | Game | Teams × players | The game's words for the order |
 |---|---|---|
-| Tandemonium Versus | 2 × 2 (a team is a bike) | 0 Captain, 1 Stoker |
-| Tandemonium co-op, and its menus | 1 × 2; `configureTeams({ maxTeams: 2 })` on entering Versus, back to 1 on leaving (team 2 stays and watches) | 0 Captain, 1 Stoker |
+| Tandemonium Versus | 2 × 2 (a team is a bike) | the game's labels for 0 and 1 |
+| Tandemonium co-op, and its menus | 1 × 2; `configureTeams({ maxTeams: 2 })` on entering Versus, back to 1 on leaving (team 2 stays and watches) | the game's labels for 0 and 1 |
 | A solo ride | 1 × 1 | |
 | Energy Blade | 1 × 4 (co-op, one team score) | none |
 | The lab's multi overlay | 1 × 16 (no sides) | none |
@@ -273,7 +273,7 @@ controller-core 0.12, the UI kit 0.9 and the lab's own apps follow the model (la
 | A team is an ordered group of players | `mgr.teams`, `team.players`, `player.team`, `movePlayerToTeam`. The placement rule, close the gap and "full → Available" are in core (`packages/core/test/team.test.js`). Roster rows carry `teamNumber`, `orderInTeam` and `withinLimits`. Lowering a limit at runtime keeps everyone (`configureTeams`, `withinTeamLimit`, `withinPlayerLimit`). |
 | The game's words for places | Core has none. `<uf-team team>` renders a team's players in order and takes the game's words in `labels.places`; `<uf-controller-roster>` takes `labels.places` and `labels.teams`; `<uf-player-controller>` prints the game's word as `position` and the lab's `order`. |
 | Events carry `{ slot }` | `mgr.on(…)`: `'player-controller-slot-bound'` `{ slot }`, `'player-controller-slot-unbound'` `{ slot, reason }`. |
-| Apps | Energy Blade is 1 team of 4 and the multi overlay 1 team of 16. The player navigator is 1 team as large as its slot limit: its Captain / Stoker and Team Blue / Red are still its own positions, picked after joining, as in Tandemonium today. The three use only these names. Energy Blade's own players (`blade-players.js`) have the same shape. All three keep a slot for 30 s after its controller became Unavailable, then unbind it (`apps/overlay/src/js/slot-grace.js`). |
+| Apps | Energy Blade is 1 team of 4 and the multi overlay 1 team of 16. The player navigator sets its teams per mode as Tandemonium will: Ride together 1 × 2, Versus 2 × 2, Solo 1 × 1 (the Second place shown locked). A press joins the team the placement rule picks, ◀▶ and ▲▼ are `movePlayerToTeam`, and when every place is taken the controller stays Available. Its words for order 0 and 1 are First and Second. The multi overlay stays 1 × 16: it shows every controller's 3D model and has no places or teams to pick, so its one team only counts players. The three use only these names. Energy Blade's own players (`blade-players.js`) have the same shape. All three keep a slot for 30 s after its controller became Unavailable, then unbind it (`apps/overlay/src/js/slot-grace.js`). |
 
 **Details the model doesn't say**
 
@@ -303,7 +303,7 @@ The names 0.10 added for an earlier draft of this page are deprecated aliases on
 ## Words we don't use
 
 - **Seat.** Not in the lab. A game may use it as its own word; Tandemonium does, for places on the bike. The element is `<uf-player-controller>`; `<uf-seat>` is its older name.
-- **Position**, **place**, **Captain**, **Stoker** for where a player is in a team. In the lab it is the player's **order** in its team. A game maps the order to its own words.
+- **Position**, **place**, or a game's place names for where a player is in a team. In the lab it is the player's **order** in its team. A game maps the order to its own words.
 - **Slot** on its own, **PlayerController** on its own (in Unreal that is the player's agent object). Say `PlayerControllerSlot`.
 - **Slotted** as a controller state, **participation**, **presence**, **latent**, **discovered**, **silent**, **gone**, **orphan**, **claimed**, **released**, **active** (for "in a slot").
 - **Remote** for a phone controller. **Hook up** and **plug in** for connecting a controller.
