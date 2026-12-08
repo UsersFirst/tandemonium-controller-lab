@@ -18,8 +18,6 @@
   }
   header h1 { font-size: var(--uf-size-lg); font-weight: 700; }
   header h1 a { color: var(--uf-color-fg); text-decoration: none; }
-  /* Opened from House Tandem Games: the phones' D-pad moves the focus. Show it from across the room. */
-  body.tv-nav :focus { outline: 3px solid var(--uf-color-accent) !important; outline-offset: 3px; }
   header nav { display: flex; gap: var(--uf-space-4); align-items: center; font-size: var(--uf-size-sm); color: var(--uf-color-fg-muted); }
   .stars { color: var(--uf-color-warn); font-weight: 700; }
   main { max-width: 1680px; margin: 0 auto; padding: var(--uf-space-5); }
@@ -82,6 +80,9 @@
     .workbench { position: static; }
     .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
+  /* Opened from House Tandem Games: the phones' D-pad moves the focus. Show it from across the room.
+     Last in the sheet, so it wins over the tiles' and buttons' own focus styles. */
+  body.tv-nav :focus { outline: 3px solid var(--uf-color-accent); outline-offset: 3px; }
 </style>
 </head>
 <body>
