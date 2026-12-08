@@ -48,6 +48,8 @@
   .chip.warn { border-color: var(--uf-color-warn); color: var(--uf-color-warn); }
   button.chip { cursor: pointer; font-family: inherit; }
   button.chip:hover { border-color: var(--uf-color-line); }
+  /* A phone's Menu moves the focus: show it plainly, from across the room. */
+  body.tv-nav :focus { outline: 3px solid var(--uf-color-accent); outline-offset: 3px; }
   .seg { display: inline-flex; border-radius: var(--uf-radius-pill); border: 1px solid var(--uf-color-line-soft); overflow: hidden; }
   .seg[hidden] { display: none; }
   .seg button {

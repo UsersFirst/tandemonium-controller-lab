@@ -69,7 +69,8 @@ import {
   TouchGate, SwipeDetector,
 } from '@usersfirst/controller-core/swing';
 import { BladeAudio } from './blade-audio.js';
-import { COLORS, cssColor, MAX_PLAYERS, STALE_MS, BINDING_GRACE_MS, PhoneHost } from './blade-net.js';
+import { COLORS, cssColor, MAX_PLAYERS, STALE_MS, BINDING_GRACE_MS, PhoneHost, MENU_OPS } from './blade-net.js';
+import { moveFocus, focusLabel } from './tv-focus.js';
 import { PlayerTable } from './blade-players.js';
 import { takeHandoff, hubFromReferrer, hubPhoneUrl, backToGamesUrl } from './play-handoff.js';
 import { phoneQuat, motionAim, pointerAim, aimRotation } from './blade-motion.js';
@@ -803,7 +804,28 @@ const phones = new Map();
 /** Tell a phone controller what it is now: Player n, or Available. */
 function tellPhone(ph) {
   const p = table.playerOf(ph);
-  phoneHost.send(ph.phoneControllerNumber, p ? { type: 'welcome', player: p.number, color: p.colorIdx } : { type: 'available', full: table.full });
+  const hub = fromHub();
+  phoneHost.send(ph.phoneControllerNumber, p ? { type: 'welcome', player: p.number, color: p.colorIdx, hub } : { type: 'available', full: table.full, hub });
+}
+
+/** Did this tab come from House Tandem Games? (Its "← Games" button is shown.) */
+function fromHub() { try { return !!sessionStorage.getItem('blade.hub'); } catch { return false; } }
+
+/**
+ * A phone's Menu: move the TV's focus among the buttons on screen (the phone-as-controller
+ * dialog when it is open, otherwise the top bar), press the focused one, or go back.
+ */
+function menuNav(phoneControllerNumber, op) {
+  if (op === 'games') { if (ui.games && !ui.games.hidden) ui.games.click(); return; }
+  if (op === 'back') {
+    if (!ui.join.hidden) closeJoin();
+    else { document.activeElement?.blur?.(); document.body.classList.remove('tv-nav'); }
+  } else {
+    document.body.classList.add('tv-nav');
+    moveFocus(op, ui.join.hidden ? { root: document.querySelector('.bar'), first: ui.view } : { root: ui.join });
+  }
+  const focused = document.body.classList.contains('tv-nav') ? focusLabel(document.activeElement) : '';
+  phoneHost.send(phoneControllerNumber, { type: 'menu-focus', label: focused });
 }
 
 const phoneHost = new PhoneHost({
@@ -847,6 +869,7 @@ const phoneHost = new PhoneHost({
   onControl: (phoneControllerNumber, op) => {
     const ph = phones.get(phoneControllerNumber);
     if (!ph) return;
+    if (MENU_OPS.includes(op)) { menuNav(phoneControllerNumber, op); return; }
     if (op === 'join') {
       if (table.playerOf(ph)) { tellPhone(ph); return; }   // a slot already holds it: say so again
       const p = table.joinPlayerWithController(ph, { how: 'press', now: performance.now() });

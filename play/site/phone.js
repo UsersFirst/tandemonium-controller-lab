@@ -96,7 +96,9 @@ function onMessage(data) {
       break;
     case 'opening':
       ui.focus.textContent = String(m.name || '');
-      ui.msg.textContent = m.handoff
+      ui.msg.textContent = m.stays
+        ? 'Opening on the TV. Keep using this phone: the arrows move around the game, Back comes back here.'
+        : m.handoff
         ? 'Opening on the TV. This phone follows in a moment…'
         : 'Open on the TV now. This game has its own way to connect a phone: follow the TV.';
       break;

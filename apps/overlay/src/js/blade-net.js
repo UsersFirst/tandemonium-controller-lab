@@ -106,15 +106,18 @@ export function decodeFrame(buf, offset = 0) {
 
 export const CONTROL_FRAME = 0x62;
 export const CONTROL_BYTES = 2;
-const CONTROL_OPS = { join: 1, leave: 2 };
+// join/leave: the player's slot. up…ok/back: the phone's Menu moving the TV's focus.
+// games: back to House Tandem Games (only when the TV came from the games hub).
+const CONTROL_OPS = { join: 1, leave: 2, up: 3, down: 4, left: 5, right: 6, ok: 7, back: 8, games: 9 };
+export const MENU_OPS = ['up', 'down', 'left', 'right', 'ok', 'back', 'games'];
 
-/** A control frame from the phone. @param {'join'|'leave'} op */
+/** A control frame from the phone. @param {'join'|'leave'|'up'|'down'|'left'|'right'|'ok'|'back'|'games'} op */
 export function encodeControl(op) {
   if (!CONTROL_OPS[op]) throw new Error(`Unknown control: ${op}`);
   return new Uint8Array([CONTROL_FRAME, CONTROL_OPS[op]]);
 }
 
-/** @param {Uint8Array} buf @param {number} [offset] @returns {'join'|'leave'|null} */
+/** @param {Uint8Array} buf @param {number} [offset] @returns {string|null} one of CONTROL_OPS */
 export function decodeControl(buf, offset = 0) {
   if (!buf || buf.length < offset + CONTROL_BYTES || buf[offset] !== CONTROL_FRAME) return null;
   return Object.keys(CONTROL_OPS).find((k) => CONTROL_OPS[k] === buf[offset + 1]) || null;
@@ -124,7 +127,7 @@ export function decodeControl(buf, offset = 0) {
  * What the host got from a phone through the relay: the relay's phone controller number,
  * then the phone's frame.
  * @param {Uint8Array} bytes
- * @returns {{phoneControllerNumber: number, aim: ReturnType<typeof decodeFrame>}|{phoneControllerNumber: number, control: 'join'|'leave'}|null}
+ * @returns {{phoneControllerNumber: number, aim: ReturnType<typeof decodeFrame>}|{phoneControllerNumber: number, control: string}|null}
  */
 export function decodeFromPhone(bytes) {
   if (!bytes || bytes.length < 2) return null;
@@ -202,7 +205,7 @@ export function socketUrl(code, role, key) {
  *     onDisconnected(phoneControllerNumber),              // Unavailable; its phone controller number is kept for BINDING_GRACE_MS
  *     onGone(phoneControllerNumber),                      // the grace ran out (or the host closed): forget it
  *     onFrame(phoneControllerNumber, aim, t),             // an aim frame
- *     onControl(phoneControllerNumber, 'join' | 'leave'), // a press on the phone
+ *     onControl(phoneControllerNumber, op),               // a press on the phone: join, leave, or a Menu op
  *   });
  *   host.connect(); host.link(pageUrl); host.send(phoneControllerNumber, msg); host.close();
  */

@@ -12,6 +12,7 @@ import {
   handoffFragment, parseHandoff, withHandoff, takeHandoff, backToGamesUrl, hubPhoneUrl, isAllowedPhoneUrl,
   hubFromReferrer, sendPhonesTo, PLAY_HUB,
 } from '../play/site/handoff.js';
+import { nearestInDirection, focusLabel } from '../play/site/tv-focus.js';
 import { parsePhoneMsg, loadRoom, socketUrl } from '../play/site/hub-net.js';
 
 const require = createRequire(import.meta.url);
@@ -24,7 +25,7 @@ test('the build publishes the hub, its icons and headers, nothing else', () => {
     '_headers', 'app.js', 'brand/apple-touch-icon.png', 'brand/favicon-64.png', 'brand/favicon.svg',
     'brand/housetandem-mark.svg', 'games.js', 'handoff.js', 'hub-net.js', 'hub.css', 'index.html',
     'js/ht-analytics.js', 'js/ht-config.js', 'js/vendor/posthog-array.js', 'nav.js',
-    'phone.css', 'phone.html', 'phone.js', 'vendor/qrcode-generator.js',
+    'phone.css', 'phone.html', 'phone.js', 'tv-focus.js', 'vendor/qrcode-generator.js',
   ]);
 });
 
@@ -51,7 +52,7 @@ test('the security policy lets the hub reach only itself, the phone-pad relay an
 test('the hub lists its games and leaves out Tandemonium, SandHands, Carnival Wheel and Timber Tandem', () => {
   const ids = GAMES.map((g) => g.id);
   assert.deepEqual(ids, ['dice', 'roulette', 'coins', 'blade', 'strudel']);
-  assert.deepEqual(GAMES.filter((g) => g.handoff).map((g) => g.id), ['blade']);
+  assert.deepEqual(GAMES.filter((g) => g.handoff).map((g) => g.id), ['blade', 'strudel']);
   assert.equal(new Set(ids).size, ids.length);
   for (const g of GAMES) {
     assert.match(g.url, /^https:\/\/[a-z]+\.housetandem\.com\//, g.id);
@@ -141,10 +142,25 @@ test('the hub that opened a game is the one its phones go back to', () => {
   assert.equal(hubFromReferrer(''), PLAY_HUB);
 });
 
-test('Energy Blade carries an identical copy of handoff.js', () => {
-  const a = fs.readFileSync(new URL('../play/site/handoff.js', import.meta.url), 'utf8');
-  const b = fs.readFileSync(new URL('../apps/overlay/src/js/play-handoff.js', import.meta.url), 'utf8');
-  assert.equal(b.replace(/\r\n/g, '\n'), a.replace(/\r\n/g, '\n'));
+test('the games keep identical copies of the hub files they use', () => {
+  const read = (p) => fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const copies = {
+    'play/site/handoff.js': ['apps/overlay/src/js/play-handoff.js', 'apps/strudel/web/hub/handoff.js'],
+    'play/site/hub-net.js': ['apps/strudel/web/hub/hub-net.js'],
+    'play/site/tv-focus.js': ['apps/overlay/src/js/tv-focus.js', 'apps/strudel/web/hub/tv-focus.js'],
+  };
+  for (const [src, list] of Object.entries(copies)) for (const copy of list) assert.equal(read(copy), read(src), copy);
+});
+
+test('TV focus moves to the nearest control in a direction', () => {
+  // A row of three buttons over one wide button.
+  const rects = [{ x: 0, y: 0, w: 10, h: 10 }, { x: 20, y: 0, w: 10, h: 10 }, { x: 40, y: 0, w: 10, h: 10 }, { x: 0, y: 30, w: 50, h: 10 }];
+  assert.equal(nearestInDirection(rects, 0, 'right'), 1);
+  assert.equal(nearestInDirection(rects, 1, 'left'), 0);
+  assert.equal(nearestInDirection(rects, 2, 'right'), 2, 'nothing further: stay');
+  assert.equal(nearestInDirection(rects, 1, 'down'), 3);
+  assert.equal(nearestInDirection(rects, 3, 'up'), 1, 'up from the wide button: the one above its centre');
+  assert.equal(focusLabel({ getAttribute: () => null, textContent: '  ▶ Play\n mine ' }), '▶ Play mine');
 });
 
 test('the hub reads only nav messages from phones', () => {

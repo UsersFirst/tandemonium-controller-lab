@@ -58,6 +58,21 @@
   #join .big { font-size: var(--uf-size-xl); font-weight: 650; line-height: 1.2; }
   #join .small { font-size: var(--uf-size-sm); color: var(--uf-color-fg-muted); line-height: 1.45; }
   #leave { margin-left: auto; }
+  /* Menu: a D-pad that moves the focus on the TV. */
+  #menu {
+    flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--uf-space-3);
+    border-radius: var(--uf-radius-lg); border: 2px solid var(--uf-color-line-soft); background: var(--uf-color-surface);
+    padding: var(--uf-space-4); touch-action: manipulation;
+  }
+  #menu[hidden] { display: none; }
+  #menu .now { font-size: var(--uf-size-sm); color: var(--uf-color-fg-muted); text-align: center; }
+  #menu .now b { display: block; color: var(--uf-color-fg); font-size: var(--uf-size-lg); margin-top: 4px; min-height: 1.3em; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 4.6rem); grid-template-rows: repeat(3, 4.6rem); gap: 0.5rem; }
+  .dpad button { font-size: 1.5rem; border-radius: 1rem; padding: 0; }
+  .dpad .up { grid-area: 1 / 2; } .dpad .left { grid-area: 2 / 1; } .dpad .ok { grid-area: 2 / 2; font-size: 1.1rem; font-weight: 700; }
+  .dpad .right { grid-area: 2 / 3; } .dpad .down { grid-area: 3 / 2; }
+  .dpad button.held, #menu .row button.held { background: var(--uf-color-accent-soft); }
+  #menu-btn.on { background: var(--uf-color-accent-soft); }
   #msg { font-size: var(--uf-size-sm); color: var(--uf-color-fg-muted); text-align: center; min-height: 1.3em; }
 </style>
 </head>
@@ -71,7 +86,23 @@
   <span class="seg" id="input-seg"><button type="button" data-mode="touch">Touch</button><button type="button" data-mode="motion">Motion</button></span>
   <button id="ahead" type="button" hidden>Set straight ahead</button>
   <button id="leave" type="button" hidden>Leave</button>
+  <button id="menu-btn" type="button">Menu</button>
 </div>
+<section id="menu" hidden aria-label="Menu: move around the TV">
+  <div class="now">On the TV<b id="menu-focus">Press an arrow</b></div>
+  <div class="dpad">
+    <button type="button" data-op="up" class="up" aria-label="Up">▲</button>
+    <button type="button" data-op="left" class="left" aria-label="Left">◀</button>
+    <button type="button" data-op="ok" class="ok">OK</button>
+    <button type="button" data-op="right" class="right" aria-label="Right">▶</button>
+    <button type="button" data-op="down" class="down" aria-label="Down">▼</button>
+  </div>
+  <div class="row">
+    <button type="button" data-op="back">Back</button>
+    <button type="button" id="menu-games" data-op="games" hidden>← Games</button>
+    <button type="button" id="menu-done">Done</button>
+  </div>
+</section>
 <button id="join" type="button" disabled>
   <span class="big" id="join-big">Connecting…</span>
   <span class="small" id="join-small"></span>
