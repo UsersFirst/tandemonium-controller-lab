@@ -10,10 +10,14 @@
 //   3. Only the host's controller drives the game menus (isHostController).
 //   4. The role never passes on its own. The host's controller Unavailable for
 //      hostPromptAfterUnavailableMs → the host prompt; the controller coming
-//      back ends it; otherwise the first press on any controller (one bound to
-//      another player too) makes that controller's player the host. DONE ends
-//      the prompt.
-//   5. The host leaving → the same prompt straight away (the next frame).
+//      back ends it; otherwise the confirm button (A, ✕; owner: only that
+//      button) on any controller (one bound to another player too) makes that
+//      controller's player the host. DONE ends the "unavailable" prompt.
+//   5. The host leaving → the same prompt straight away (the next frame),
+//      with no DONE: it stays until a controller takes the role or a player
+//      joins.
+//   Owner: the prompt shows only while a controller that could take the role
+//   is here (a pad, WebHID controller or phone controller; not the host's).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -449,11 +453,6 @@ test('owner: no other controller that could take the role → no prompt; one con
     rig.tick(11000);
     assert.equal(mgr.hostTakerConnected(), false);
     assert.equal(mgr.hostPrompt, null, 'solo: no prompt at 11 s (no other controller)');
-    // A phone controller does not count (its press is the game's).
-    const phone = mgr.addPhoneController({ name: 'Phone' });
-    rig.tick(100);
-    assert.equal(mgr.hostPrompt, null, 'a phone controller does not bring it');
-    mgr.removePhoneController(phone);
     const b = rig.pads.plug('xbox');
     rig.tick(100);
     assert.equal(mgr.hostTakerConnected(), true);
@@ -464,4 +463,154 @@ test('owner: no other controller that could take the role → no prompt; one con
     assert.equal(mgr.hostPrompt, null);
     assert.ok(of(log, 'host-prompt-changed').some((e) => e.shown && e.reason === 'unavailable'));
   });
+});
+
+test('owner: a phone controller counts (its "Become host" button): it brings the prompt and takeHostWithController takes it', async () => {
+  await withRig({ manager: KEPT }, async (rig) => {
+    const mgr = rig.mgr;
+    const a = rig.pads.plug('dualsense');
+    rig.tick(100);
+    pressA(rig, a);
+    rig.pads.unplug(a);
+    rig.tick(11000);
+    assert.equal(mgr.hostPrompt, null);
+    const phone = mgr.addPhoneController({ name: 'Phone' });
+    rig.tick(100);
+    assert.equal(mgr.hostPrompt && mgr.hostPrompt.reason, 'unavailable', 'a phone controller is here: the prompt');
+    const p = mgr.takeHostWithController(phone);
+    assert.ok(p);
+    assert.equal(mgr.host, p);
+    assert.equal(mgr.playerControllerSlotOf(phone).player, p);
+    assert.equal(mgr.hostPrompt, null);
+  });
+});
+
+test('owner: only the confirm button takes the role: pedals (triggers), bumpers, sticks, the d-pad and other buttons never do', async () => {
+  await withRig({ manager: KEPT }, async (rig) => {
+    const mgr = rig.mgr;
+    const a = rig.pads.plug('xbox');
+    const b = rig.pads.plug('xbox');
+    rig.tick(100);
+    pressA(rig, a);
+    pressA(rig, b);
+    const p1 = slotOfPad(mgr, a).player;
+    const p2 = slotOfPad(mgr, b).player;
+    rig.pads.unplug(a);
+    rig.tick(10100);
+    assert.ok(mgr.hostPrompt);
+    for (const name of ['RT', 'LT', 'LB', 'RB', 'B', 'X', 'Y', 'UP', 'START']) {
+      rig.tapPad(b, name, 80).tick(50);
+      assert.equal(mgr.host, p1, name + ' does not take the role');
+    }
+    rig.pads.stick(b, 0, 1); rig.tick(80); rig.pads.stick(b, 0, 0); rig.tick(50);
+    assert.equal(mgr.host, p1, 'a stick does not take it');
+    assert.ok(mgr.hostPrompt, 'the prompt stays up');
+    rig.tapPad(b, 'A', 80).tick(50);
+    assert.equal(mgr.host, p2, 'A takes it');
+  });
+});
+
+test('owner: the confirm button per controller: ✕ (the bottom face button) on PlayStation, the right face button in Nintendo order (the GameSir Cyclone, swapAB)', async () => {
+  await withRig({ manager: KEPT }, async (rig) => {
+    const mgr = rig.mgr;
+    const host = rig.pads.plug('xbox');
+    const ds = rig.pads.plug('dualsense');
+    const sw = rig.pads.plug('Gamepad (STANDARD GAMEPAD Vendor: 057e Product: 2009)');   // GameSir Cyclone, Switch mode
+    rig.tick(100);
+    pressA(rig, host);
+    pressA(rig, ds);
+    pressA(rig, sw);
+    pressA(rig, sw, 'B');
+    const pDs = slotOfPad(mgr, ds).player;
+    const pSw = slotOfPad(mgr, sw).player;
+    assert.equal(mgr.controllerForGamepad(ds).confirmButton, 0);
+    assert.equal(mgr.controllerForGamepad(sw).confirmButton, 1);
+    assert.equal(mgr.controllerForGamepad(sw).backButton, 0);
+    rig.pads.unplug(host);
+    rig.tick(10100);
+    assert.ok(mgr.hostPrompt);
+    rig.tapPad(sw, 'A', 80).tick(50);   // index 0: Nintendo B, the back button
+    assert.notEqual(mgr.host, pSw, 'the Switch Pro\'s index-0 button is its back button: no');
+    rig.tapPad(sw, 'B', 80).tick(50);   // index 1: Nintendo A, its confirm
+    assert.equal(mgr.host, pSw, 'its confirm takes it');
+    assert.ok(pDs);
+    assert.equal(mgr.controllerForGamepad(ds).identity.glyphFamily, 'playstation');
+  });
+});
+
+test('owner: during the prompt, a free controller\'s pedal press joins as usual but does not take the role', async () => {
+  await withRig({ manager: KEPT }, async (rig) => {
+    const mgr = rig.mgr;
+    const { a, b, p1 } = twoPlayers(rig);
+    rig.pads.unplug(a);
+    rig.tick(10100);
+    assert.ok(mgr.hostPrompt);
+    const c = rig.pads.plug('xbox');
+    rig.tick(100);
+    rig.tapPad(c, 'RT', 80).tick(mgr.opts.twinBindHoldMs + 50);
+    assert.equal(mgr.host, p1, 'a pedal never takes it');
+    assert.ok(mgr.hostPrompt);
+    assert.ok(b);
+  });
+});
+
+test('owner: the "left" prompt has no DONE; it stays until a controller takes the role or a player joins', async () => {
+  await withRig({ manager: KEPT }, async (rig) => {
+    const mgr = rig.mgr;
+    const { a, b } = twoPlayers(rig);
+    mgr.unbindPlayerControllerSlot(slotOfPad(mgr, a), { reason: 'left' });
+    rig.tick(100);
+    assert.equal(mgr.hostPrompt && mgr.hostPrompt.reason, 'left');
+    assert.equal(mgr.dismissHostPrompt(), false, 'no DONE on "left"');
+    rig.tick(60000);
+    assert.equal(mgr.hostPrompt && mgr.hostPrompt.reason, 'left', 'still up');
+    const c = rig.pads.plug('xbox');
+    rig.tick(100);
+    rig.tapPad(c, 'RT', 80).tick(mgr.opts.twinBindHoldMs + 50);
+    const pc = slotOfPad(mgr, c);
+    assert.ok(pc, 'a new player joined');
+    assert.equal(mgr.host, pc.player, 'the player who joins is the host');
+    assert.equal(mgr.hostPrompt, null);
+    assert.ok(b);
+  });
+});
+
+test('owner: DONE on "unavailable", then the host leaves: the "left" prompt (a game with players always gets a host)', async () => {
+  await withRig({ manager: KEPT }, async (rig) => {
+    const mgr = rig.mgr;
+    const { a, b, p2 } = twoPlayers(rig);
+    rig.pads.unplug(a);
+    rig.tick(10100);
+    assert.equal(mgr.dismissHostPrompt(), true);
+    mgr.removePlayer(slotOfPad(mgr, a) ? slotOfPad(mgr, a).player : mgr.host);
+    rig.tick(100);
+    assert.equal(mgr.host, null);
+    assert.equal(mgr.hostPrompt && mgr.hostPrompt.reason, 'left');
+    rig.tapPad(b, 'A', 80).tick(50);
+    assert.equal(mgr.host, p2);
+  });
+});
+
+test('showHostPrompt: a game that undid a take shows the prompt again at once', () => {
+  const mgr = new ControllerManager({ maxPlayerControllerSlots: 4, ...KEPT });
+  assert.equal(mgr.showHostPrompt(), false, 'no players');
+  const a = mgr.addPlayer();
+  mgr.addPlayer();
+  const log = recordMgr(mgr);
+  assert.equal(mgr.showHostPrompt('unavailable'), true);
+  assert.deepEqual(mgr.hostPrompt && mgr.hostPrompt.reason, 'unavailable');
+  assert.equal(mgr.showHostPrompt(), false, 'one shows already');
+  assert.equal(mgr.host, a);
+  assert.deepEqual(of(log, 'host-prompt-changed'), [{ shown: true, reason: 'unavailable', host: a }]);
+});
+
+test('a host with no slot that never had one (a keyboard player) is not "left": no prompt even with other controllers here', () => {
+  const mgr = new ControllerManager({ maxPlayerControllerSlots: 4, ...KEPT });
+  const kb = mgr.addPlayer();
+  const phone = mgr.addPhoneController();
+  mgr.joinPlayerWithController(phone, { how: 'qr' });
+  mgr.ingestFrame(pads(), 1000);
+  mgr.ingestFrame(pads(), 30000);
+  assert.equal(mgr.host, kb);
+  assert.equal(mgr.hostPrompt, null);
 });

@@ -329,11 +329,12 @@
   document.getElementById('demo-roster-full').rows = rows.map((r, i) => (i < 2 ? { ...r, position: { ...r.position, team: 'coop', label: i ? 'Second' : 'First', tone: i ? 'second' : 'first' } } : r));
   document.getElementById('demo-roster-full').labels = { slots: 'seats', slotted: 'JOINED', positioned: 'SEATED', takePosition: 'take a seat' };
   document.getElementById('demo-roster-list').rows = rows;
-  // uf-host-prompt: one element, three cases; DONE closes it.
+  // uf-host-prompt: one element, three cases; DONE closes 'unavailable'. 'left' has no DONE: in this gallery a click on the backdrop closes it.
   const hp = document.getElementById('demo-host-prompt');
-  const hpCases = { controller: { controller: 'controller', reason: 'unavailable', qr: '' }, phone: { controller: 'phone', reason: 'unavailable', qr: 'https://tandemonium.jimandi.love/phone/?code=AS64W5' }, left: { controller: 'controller', reason: 'left', qr: '' } };
+  const hpCases = { controller: { controller: 'controller', reason: 'unavailable', qr: '', confirm: 'A or ✕', phones: true }, phone: { controller: 'phone', reason: 'unavailable', qr: 'https://tandemonium.jimandi.love/phone/?code=AS64W5', confirm: 'A', phones: false }, left: { controller: 'controller', reason: 'left', qr: '', confirm: '✕', phones: false } };
   for (const b of document.querySelectorAll('[data-host-prompt]')) b.addEventListener('click', () => { Object.assign(hp, hpCases[b.dataset.hostPrompt]); hp.open = true; });
   hp.addEventListener('uf-host-prompt:done', () => { hp.open = false; });
+  hp.addEventListener('click', (e) => { if (e.target === hp) hp.open = false; });
   // uf-sheet + uf-system-bar demos.
   const sheet = document.getElementById('demo-sheet');
   document.getElementById('demo-sheet-open').addEventListener('click', () => sheet.show());

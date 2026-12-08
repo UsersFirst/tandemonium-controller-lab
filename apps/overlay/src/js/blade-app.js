@@ -73,7 +73,7 @@ import { COLORS, cssColor, MAX_PLAYERS, STALE_MS, BINDING_GRACE_MS, PhoneHost } 
 import { PlayerTable } from './blade-players.js';
 import { phoneQuat, motionAim, pointerAim, aimRotation } from './blade-motion.js';
 import '../lib/ui/elements/uf-qr.js';
-import '../lib/ui/elements/uf-host-prompt.js';
+import { confirmLabelFor } from '../lib/ui/elements/uf-host-prompt.js';
 
 // ── Tunables ──
 const BLADE_R0 = 0.17;            // hilt top (blade base), metres from the wrist pivot
@@ -782,9 +782,10 @@ manager.on((type, data) => {
   }
 });
 // ── Host prompt (docs/CONTROLLERS-AND-PLAYERS.md, *Host*; lab #196) ──
-// The host's controller has been Unavailable for 10 s, or the host left: connect it
-// again, or press a button on any controller (core makes that player the host). A
-// press that took the role is not also a menu press: that pad's buttons re-prime.
+// The host's controller has been Unavailable for 10 s, or the host left, while another
+// controller is here: connect it again, or press the confirm button (A, ✕) on another
+// controller (core makes that player the host). A press that took the role is not also a
+// menu press: that pad's buttons re-prime. A pad's back / Start closes "unavailable".
 const hostPromptEl = /** @type {any} */ (document.getElementById('host-prompt'));
 let promptWho = '';
 function hostWho(labPlayer) {
@@ -800,6 +801,7 @@ function syncHostPrompt() {
   hostPromptEl.who = promptWho || 'The host';
   hostPromptEl.controller = 'controller';
   hostPromptEl.reason = prompt.reason;
+  hostPromptEl.confirm = hostConfirmLabel();
   hostPromptEl.open = true;
 }
 manager.on((type, data) => {
@@ -810,6 +812,28 @@ manager.on((type, data) => {
   }
 });
 if (hostPromptEl) hostPromptEl.addEventListener('uf-host-prompt:done', () => { manager.dismissHostPrompt(); syncHostPrompt(); });
+
+/** The confirm button's label for the controllers that could take the role (A, ✕, or both). */
+function hostConfirmLabel() {
+  const mine = new Set(manager.hostControllers());
+  return confirmLabelFor(manager.controllers().filter((c) => c.available && c.kind !== 'phone' && !mine.has(c)).map((c) => c.identity.glyphFamily));
+}
+/** A pad's back button or Start closes the "unavailable" prompt like DONE (a pad's confirm takes the role). */
+const _hostCloseHeld = new Map();
+function pollHostPromptClose(pads) {
+  const p = manager.hostPrompt;
+  if (!p || p.reason !== 'unavailable') { _hostCloseHeld.clear(); return; }
+  for (const c of manager.controllers()) {
+    if (!c.available || c.kind === 'phone') continue;
+    const gp = c.frame(pads);
+    const b = gp && gp.buttons ? gp.buttons : [];
+    const down = !!((b[c.backButton] && b[c.backButton].pressed) || (b[9] && b[9].pressed));
+    const was = _hostCloseHeld.get(c);
+    _hostCloseHeld.set(c, down);
+    if (was === false && down) { manager.dismissHostPrompt(); syncHostPrompt(); return; }
+  }
+}
+
 const sessionPads = () => pads.filter((p) => p.session);
 const firstPad = () => pads.find((p) => p.session) || null;
 window.__blade = { manager, pads, table, get phones() { return phones; }, get players() { return players; }, get state() { return S; }, setInputMode: (m) => setInputMode(m) };   // DevTools
@@ -1777,6 +1801,7 @@ function frame() {
 
   const gamepads = (navigator.getGamepads && navigator.getGamepads()) || [];
   manager.ingestFrame(gamepads, now);
+  pollHostPromptClose(gamepads);
   syncPads();
   for (const pad of pads) readButtons(pad, gamepads, now);
 

@@ -3,23 +3,27 @@
 // <uf-host-prompt> — the host prompt: the host's controller is gone.
 // ============================================================
 //
-//   <uf-host-prompt who="Player 1" controller="controller" reason="unavailable" open></uf-host-prompt>
-//   <uf-host-prompt who="Player 1" controller="phone" qr="https://…/remote/?pad=…" open></uf-host-prompt>
-//   <uf-host-prompt who="Player 2" reason="left" open></uf-host-prompt>
+//   <uf-host-prompt who="Player 1" controller="controller" reason="unavailable" confirm="A or ✕" open></uf-host-prompt>
+//   <uf-host-prompt who="Player 1" controller="phone" qr="https://…/phone/?pad=…" open></uf-host-prompt>
+//   <uf-host-prompt who="Player 2" reason="left" phones open></uf-host-prompt>
 //
 // One player, the host, leads a game: their controller drives its menus
 // (docs/CONTROLLERS-AND-PLAYERS.md, *Host*; lab #196). When the host's
 // controller has been Unavailable for the lab's 10 s, or the host left, the
-// game shows this: connect it again, or press a button on any controller.
-// controller-core decides when (`mgr.hostPrompt`, 'host-prompt-changed') and
-// who takes the role on a press; this element only says so, and offers DONE.
+// game shows this: connect it again, or press the confirm button (A; ✕ on
+// PlayStation: `confirm`, see confirmLabelFor) on another controller, or tap
+// "Become host" on a phone controller (`phones`). controller-core decides when
+// (`mgr.hostPrompt`, 'host-prompt-changed') and who takes the role; this
+// element only says so. DONE shows on the "unavailable" prompt only: the
+// "left" prompt stays until someone takes the role (owner, lab #196).
 //
 // The words follow the house rules: "connect", "phone as controller" /
 // "phone controller"; never "remote", "plug in", "hook up" or "pair".
 // `heading` and `message` replace the default words (a game that adds its own
 // rule, e.g. "to play as Player 1"). With `qr`, a phone can connect from the
-// code. A press is the way out, so Back and Escape do not close it: only DONE
-// does (event uf-host-prompt:done; the host calls mgr.dismissHostPrompt()).
+// code. On the "unavailable" prompt DONE has the focus, and DONE or Escape
+// close it (event uf-host-prompt:done; the app calls mgr.dismissHostPrompt(),
+// and closes it on a pad's back or Start too). Nothing closes "left".
 // Sized for a TV at 1920×1080 and for a phone held sideways (844×390): on a
 // short screen the code shrinks and the card scrolls if it must.
 
@@ -28,19 +32,39 @@ import './uf-button.js';
 import './uf-qr.js';
 
 /**
+ * The confirm button's label for the controllers that could take the role: ✕ for PlayStation,
+ * A for every other family (Xbox, Steam, Nintendo order, generic). Both, when both are here.
+ * @param {Array<string>} families  glyph families (controller.identity.glyphFamily)
+ * @returns {string}
+ */
+export function confirmLabelFor(families = []) {
+  /** @type {string[]} */
+  const labels = [];
+  for (const f of families) {
+    if (f === 'keyboard') continue;
+    const l = f === 'playstation' ? '✕' : 'A';
+    if (!labels.includes(l)) labels.push(l);
+  }
+  return labels.length ? labels.join(' or ') : 'A';
+}
+
+/**
  * The prompt's words for who, what they had and why.
- * @param {{ who?: string, controller?: 'controller'|'phone', reason?: 'unavailable'|'left', qr?: boolean }} o
+ * @param {{ who?: string, controller?: 'controller'|'phone', reason?: 'unavailable'|'left', qr?: boolean,
+ *   confirm?: string, phones?: boolean }} o  confirm: the confirm button's label (confirmLabelFor);
+ *   phones: a phone controller is here (it has a "Become host" button)
  * @returns {{ heading: string, message: string }}
  */
-export function hostPromptWords({ who = 'Player 1', controller = 'controller', reason = 'unavailable', qr = false } = {}) {
+export function hostPromptWords({ who = 'Player 1', controller = 'controller', reason = 'unavailable', qr = false, confirm = 'A', phones = false } = {}) {
   const name = who || 'The host';
-  const press = 'press a button on any controller to lead the game';
+  const phone = phones ? ', or tap Become host on a phone controller' : '';
   if (reason === 'left') {
     return {
       heading: `${name} left`,
-      message: `Press a button on any controller to lead the game${qr ? ', or scan the code to use your phone as a controller' : ''}.`,
+      message: `Press ${confirm} on a controller to lead the game${phone}${qr ? ', or scan the code to use your phone as a controller' : ''}.`,
     };
   }
+  const press = `press ${confirm} on another controller to lead the game${phone}`;
   if (controller === 'phone') {
     return {
       heading: `${name}’s phone controller disconnected`,
@@ -60,6 +84,8 @@ export class UfHostPrompt extends UfElement {
     heading: prop.string(''),
     message: prop.string(''),
     qr: prop.string(''),
+    confirm: prop.string('A'),
+    phones: prop.boolean(false),
     doneLabel: prop.string('DONE'),
     open: prop.boolean(false),
   };
@@ -101,6 +127,12 @@ export class UfHostPrompt extends UfElement {
   /** A link a phone opens to connect (drawn as a QR code). @returns {string} */ get qr() { return this.get('qr'); }
   /** @param {string} v */ set qr(v) { this.set('qr', v); }
 
+  /** The confirm button's label (confirmLabelFor). @returns {string} */ get confirm() { return this.get('confirm'); }
+  /** @param {string} v */ set confirm(v) { this.set('confirm', v); }
+
+  /** A phone controller is here (it has a "Become host" button). @returns {boolean} */ get phones() { return this.get('phones'); }
+  /** @param {boolean} v */ set phones(v) { this.set('phones', v); }
+
   /** @returns {string} */ get doneLabel() { return this.get('doneLabel'); }
   /** @param {string} v */ set doneLabel(v) { this.set('doneLabel', v); }
 
@@ -114,11 +146,22 @@ export class UfHostPrompt extends UfElement {
     this.addEventListener('click', (e) => {
       if ((/** @type {HTMLElement} */ (e.target)).closest('.uf-host-prompt__done')) this.emit('uf-host-prompt:done', {});
     });
+    // Escape closes the "unavailable" prompt like DONE; nothing closes "left".
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.isConnected && this.open && this.reason === 'unavailable') this.emit('uf-host-prompt:done', {});
+    });
+  }
+
+  /** @override */
+  afterRender() {
+    // DONE has the focus, so Enter / a click works at once.
+    const done = /** @type {HTMLElement|null} */ (this.querySelector('.uf-host-prompt__done'));
+    if (this.open && done) queueMicrotask(() => { try { done.focus(); } catch { /* not focusable yet */ } });
   }
 
   /** @override */
   render() {
-    const words = hostPromptWords({ who: this.who, controller: this.controller, reason: this.reason, qr: !!this.qr });
+    const words = hostPromptWords({ who: this.who, controller: this.controller, reason: this.reason, qr: !!this.qr, confirm: this.confirm, phones: this.phones });
     const heading = this.heading || words.heading;
     const message = this.message || words.message;
     const short = typeof window !== 'undefined' && window.innerHeight <= 520;
@@ -126,7 +169,7 @@ export class UfHostPrompt extends UfElement {
       + `<h2 class="uf-host-prompt__heading">${esc(heading)}</h2>`
       + (this.qr ? `<uf-qr value="${esc(this.qr)}" size="${short ? 150 : 280}"></uf-qr>` : '')
       + `<p class="uf-host-prompt__message">${esc(message)}</p>`
-      + `<uf-button variant="accent" class="uf-host-prompt__done">${esc(this.doneLabel)}</uf-button>`
+      + (this.reason === 'unavailable' ? `<uf-button variant="accent" class="uf-host-prompt__done">${esc(this.doneLabel)}</uf-button>` : '')
       + `</div>`;
   }
 }
