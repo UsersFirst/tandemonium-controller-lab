@@ -48,6 +48,8 @@
   .chip.warn { border-color: var(--uf-color-warn); color: var(--uf-color-warn); }
   button.chip { cursor: pointer; font-family: inherit; }
   button.chip:hover { border-color: var(--uf-color-line); }
+  /* A phone's Menu moves the focus: show it plainly, from across the room. */
+  body.tv-nav :focus { outline: 3px solid var(--uf-color-accent); outline-offset: 3px; }
   .seg { display: inline-flex; border-radius: var(--uf-radius-pill); border: 1px solid var(--uf-color-line-soft); overflow: hidden; }
   .seg[hidden] { display: none; }
   .seg button {
@@ -178,6 +180,7 @@
       <button class="chip" id="btn-hilt" type="button" title="First person: show the hilt, or only the blade (L1 / I)">Hilt: shown</button>
       <button class="chip warn" id="btn-sound" type="button">Sound off: click</button>
       <button class="chip" id="btn-quit" type="button" hidden>Close</button>
+      <button class="chip" id="btn-games" type="button" hidden title="Back to House Tandem Games, with the phones">← Games</button>
     </div>
     <div class="score">
       <div class="big" id="score">0</div>

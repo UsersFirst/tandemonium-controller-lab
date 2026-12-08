@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>House Tandem Games</title>
+  <meta name="description" content="Party games from House Tandem: play on a TV or a laptop, with your phone as the controller.">
+  <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="brand/favicon-64.png" sizes="64x64" type="image/png">
+  <link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+  <link rel="stylesheet" href="hub.css">
+</head>
+<body>
+  <header>
+    <img class="mark" src="brand/housetandem-mark.svg" alt="" width="1378" height="476">
+    <div>
+      <h1>House Tandem</h1>
+      <p class="sub">Pick a game. Play it on this screen with your phone as the controller. Move together. Play together.</p>
+    </div>
+    <aside id="phone-panel" aria-label="Phone as controller">
+      <img id="phone-qr" alt="QR code: scan it to use your phone as controller" width="132" height="132">
+      <div class="phone-text">
+        <span class="phone-title">Phone as controller</span>
+        <span class="phone-how">Scan with your phone's camera</span>
+        <span id="phone-code"></span>
+        <span id="phone-state"></span>
+        <span id="phones"></span>
+      </div>
+    </aside>
+  </header>
+
+  <main>
+    <nav id="games" aria-label="Games"></nav>
+  </main>
+
+  <footer>
+    <p class="hint">
+      <span class="k">←</span><span class="k">→</span><span class="k">↑</span><span class="k">↓</span> or D-pad to move
+      · <span class="k">OK</span> or <span class="k">A</span> to play · or scan the QR and use your phone
+    </p>
+    <p class="links"><a href="https://housetandem.com/">housetandem.com</a> · <a href="https://housetandem.com/privacy">Privacy</a></p>
+    <p class="optout"><button type="button" id="ht-optout" hidden>Turn off analytics</button> <span id="ht-optout-status"></span></p>
+    <p class="build-stamp"><span id="build-version">local build</span></p>
+  </footer>
+
+  <!-- House Tandem analytics: cookieless PostHog via e.housetandem.com (see housetandem.com/privacy). -->
+  <script src="js/ht-config.js"></script>
+  <script src="js/ht-analytics.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

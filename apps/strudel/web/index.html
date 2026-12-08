@@ -80,6 +80,9 @@
     .workbench { position: static; }
     .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
+  /* Opened from House Tandem Games: the phones' D-pad moves the focus. Show it from across the room.
+     Last in the sheet, so it wins over the tiles' and buttons' own focus styles. */
+  body.tv-nav :focus { outline: 3px solid var(--uf-color-accent); outline-offset: 3px; }
 </style>
 </head>
 <body>

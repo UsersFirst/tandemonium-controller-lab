@@ -69,8 +69,10 @@ import {
   TouchGate, SwipeDetector,
 } from '@usersfirst/controller-core/swing';
 import { BladeAudio } from './blade-audio.js';
-import { COLORS, cssColor, MAX_PLAYERS, STALE_MS, BINDING_GRACE_MS, PhoneHost } from './blade-net.js';
+import { COLORS, cssColor, MAX_PLAYERS, STALE_MS, BINDING_GRACE_MS, PhoneHost, MENU_OPS } from './blade-net.js';
+import { moveFocus, focusLabel } from './tv-focus.js';
 import { PlayerTable } from './blade-players.js';
+import { takeHandoff, hubFromReferrer, hubPhoneUrl, backToGamesUrl } from './play-handoff.js';
 import { phoneQuat, motionAim, pointerAim, aimRotation } from './blade-motion.js';
 import '../lib/ui/elements/uf-qr.js';
 import { confirmLabelFor } from '../lib/ui/elements/uf-host-prompt.js';
@@ -119,7 +121,7 @@ const ui = {
   score: $('score'), combo: $('combo'), timer: $('timer'), best: $('best'),
   hint: $('hint'), debug: $('debug'), flash: $('flash'), pipFrame: $('pip-frame'), countdown: $('countdown'),
   connect: $('btn-connect'), sound: $('btn-sound'), hilt: $('btn-hilt'), light: $('btn-light'),
-  inputSeg: $('input-seg'), recenter: $('btn-recenter'), quit: $('btn-quit'),
+  inputSeg: $('input-seg'), recenter: $('btn-recenter'), quit: $('btn-quit'), games: $('btn-games'),
   phone: $('btn-phone'), join: $('join'), joinQr: $('join-qr'), joinText: $('join-text'),
   joinPlayers: $('join-players'), joinClose: $('join-close'),
   card: $('card'),
@@ -856,7 +858,28 @@ const phones = new Map();
 /** Tell a phone controller what it is now: Player n, or Available. */
 function tellPhone(ph) {
   const p = table.playerOf(ph);
-  phoneHost.send(ph.phoneControllerNumber, p ? { type: 'welcome', player: p.number, color: p.colorIdx } : { type: 'available', full: table.full });
+  const hub = fromHub();
+  phoneHost.send(ph.phoneControllerNumber, p ? { type: 'welcome', player: p.number, color: p.colorIdx, hub } : { type: 'available', full: table.full, hub });
+}
+
+/** Did this tab come from House Tandem Games? (Its "← Games" button is shown.) */
+function fromHub() { try { return !!sessionStorage.getItem('blade.hub'); } catch { return false; } }
+
+/**
+ * A phone's Menu: move the TV's focus among the buttons on screen (the phone-as-controller
+ * dialog when it is open, otherwise the top bar), press the focused one, or go back.
+ */
+function menuNav(phoneControllerNumber, op) {
+  if (op === 'games') { if (ui.games && !ui.games.hidden) ui.games.click(); return; }
+  if (op === 'back') {
+    if (!ui.join.hidden) closeJoin();
+    else { document.activeElement?.blur?.(); document.body.classList.remove('tv-nav'); }
+  } else {
+    document.body.classList.add('tv-nav');
+    moveFocus(op, ui.join.hidden ? { root: document.querySelector('.bar'), first: ui.view } : { root: ui.join });
+  }
+  const focused = document.body.classList.contains('tv-nav') ? focusLabel(document.activeElement) : '';
+  phoneHost.send(phoneControllerNumber, { type: 'menu-focus', label: focused });
 }
 
 const phoneHost = new PhoneHost({
@@ -900,6 +923,7 @@ const phoneHost = new PhoneHost({
   onControl: (phoneControllerNumber, op) => {
     const ph = phones.get(phoneControllerNumber);
     if (!ph) return;
+    if (MENU_OPS.includes(op)) { menuNav(phoneControllerNumber, op); return; }
     if (op === 'join') {
       if (table.playerOf(ph)) { tellPhone(ph); return; }   // a slot already holds it: say so again
       const p = table.joinPlayerWithController(ph, { how: 'press', now: performance.now() });
@@ -934,9 +958,46 @@ const phoneHost = new PhoneHost({
       if (p.colorIdx !== f.color) setPlayerColor(p, f.color);
     }
   },
-  onStatus: () => renderJoin(),
+  onStatus: (st) => {
+    renderJoin();
+    // Opened from the games hub with its phones: take them over once the room is ours.
+    if (st === 'open' && handoffPending) {
+      handoffPending = false;
+      setTimeout(() => phoneHost.sendPhonesTo(phoneHost.link(PAD_PAGE)), 700);
+    }
+  },
 });
 setInterval(() => phoneHost.tick(), 2000);
+
+// ── The games hub (play.housetandem.com, lab #174) ──
+// The hub opens this page with its phone-pad room in the fragment. The room becomes this
+// tab's (the same shape as blade.room), and the phones still on the hub's phone page are
+// sent to blade-pad with the QR's link. "Games" sends the TV and the phones back.
+const HUB_STORE = 'blade.hub';
+let handoffPending = false;
+{
+  const handed = takeHandoff();
+  if (handed) {
+    try {
+      sessionStorage.setItem('blade.room', JSON.stringify(handed));
+      sessionStorage.setItem(HUB_STORE, hubFromReferrer(document.referrer));
+    } catch { /* private mode */ }
+    handoffPending = true;
+  }
+}
+const hubUrl = (() => { try { return sessionStorage.getItem(HUB_STORE); } catch { return null; } })();
+if (hubUrl && ui.games) {
+  ui.games.hidden = false;
+  ui.games.addEventListener('click', async () => {
+    const room = phoneHost.room;
+    if (room) {
+      await phoneHost.sendPhonesTo(hubPhoneUrl(room, hubUrl));
+      setTimeout(() => { phoneHost.close(); location.href = backToGamesUrl(room, hubUrl); }, 200);
+    } else {
+      location.href = hubUrl;
+    }
+  });
+}
 
 function openJoin() {
   phoneHost.connect();
