@@ -1402,6 +1402,17 @@ export class ControllerManager {
    * only notes the buttons it holds, so a button already held is no press.
    * @param {number} now @param {Array<Gamepad|null>} pads
    */
+  /**
+   * Is a controller here that could take the host with a press? An Available controller that
+   * is not a phone (core reads pads and WebHID controllers; a phone's press is the game's) and
+   * is not in the host's slots. The 'unavailable' host prompt shows only while one is.
+   * @returns {boolean}
+   */
+  hostTakerConnected() {
+    const mine = new Set(this.hostControllers());
+    return this.controllers().some((c) => c && c.kind !== 'phone' && c.available && !mine.has(c));
+  }
+
   _updateHost(now, pads) {
     if (this._hostLeftPending) {
       if (this._host && this._hostCheckAvailable()) { /* it came back */ }
@@ -1411,8 +1422,13 @@ export class ControllerManager {
     const h = this._host;
     if (h && h.playerControllerSlots.length && !this._hostCheckAvailable()) {
       if (this._hostUnavailableSince == null) this._hostUnavailableSince = now;
+      // Owner, lab #196: only when another controller could take the role with a press (a pad
+      // or WebHID controller other than the host's, bound or free; a phone's press is the
+      // game's). With none, no prompt (the game's own disconnect pause covers it); one that
+      // connects later, while the host's is still Unavailable past the time, brings it then.
       if (!this._hostPrompt && !this._hostPromptDismissed
-        && now - this._hostUnavailableSince >= this.hostPromptAfterUnavailableMs) this._showHostPrompt('unavailable', now);
+        && now - this._hostUnavailableSince >= this.hostPromptAfterUnavailableMs
+        && this.hostTakerConnected()) this._showHostPrompt('unavailable', now);
     }
     const prompt = this._hostPrompt;
     if (!prompt || !this.takeHostOnPress) return;

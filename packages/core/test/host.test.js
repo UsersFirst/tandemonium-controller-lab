@@ -30,6 +30,9 @@ const of = (log, type) => log.filter(([t]) => t === type).map(([, d]) => d);
 const pressA = (rig, pad, name = 'A') => rig.tapPad(pad, name, 60).tick(rig.mgr.opts.twinBindHoldMs + 50);
 const slotOfPad = (mgr, i) => mgr.playerControllerSlotOf(mgr.controllerForGamepad(i));
 const KEPT = { unbindPlayerControllerSlotAfterUnavailableMs: Infinity };
+/** One free Gamepad API pad, idle (for tests that drive the manager without the rig). */
+const pads = () => [{ index: 0, id: 'Xbox 360 Controller (XInput STANDARD GAMEPAD)', connected: true, mapping: 'standard', timestamp: 1,
+  axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) }];
 
 /** Two players on two pads: P1 (the host) and P2. */
 function twoPlayers(rig) {
@@ -351,6 +354,7 @@ test('the unavailable prompt turns into "left" when the slot-kept time unbinds t
 
 test('a phone host: Unavailable 10 s → the prompt; the phone back → it ends; takeHostWithController for a press core does not read', async () => {
   const mgr = new ControllerManager({ maxPlayerControllerSlots: 4, maxTeams: 1, maxPlayersPerTeam: 3, ...KEPT });
+  // A pad is here (free): a controller that could take the role with a press, so the prompt shows.
   const phone = mgr.addPhoneController({ name: 'Phone 1' });
   const p1 = mgr.joinPlayerWithController(phone, { how: 'qr' });
   const phone2 = mgr.addPhoneController({ name: 'Phone 2' });
@@ -358,25 +362,25 @@ test('a phone host: Unavailable 10 s → the prompt; the phone back → it ends;
   assert.equal(mgr.host, p1);
   assert.equal(mgr.takeHostWithController(phone2), null, 'no prompt: a press takes nothing');
   mgr.setPhoneControllerAvailable(phone, false);
-  mgr.ingestFrame([], 1000);
+  mgr.ingestFrame(pads(), 1000);
   assert.equal(mgr.hostControllerUnavailableSince, 1000);
-  mgr.ingestFrame([], 10999);
+  mgr.ingestFrame(pads(), 10999);
   assert.equal(mgr.hostPrompt, null);
-  mgr.ingestFrame([], 11000);
+  mgr.ingestFrame(pads(), 11000);
   assert.equal(mgr.hostPrompt && mgr.hostPrompt.reason, 'unavailable');
   mgr.setPhoneControllerAvailable(phone, true);
   assert.equal(mgr.hostPrompt, null, 'the phone back ends it at once');
   mgr.setPhoneControllerAvailable(phone, false);
-  mgr.ingestFrame([], 20000);
-  mgr.ingestFrame([], 30000);
+  mgr.ingestFrame(pads(), 20000);
+  mgr.ingestFrame(pads(), 30000);
   assert.ok(mgr.hostPrompt);
   assert.equal(mgr.takeHostWithController(phone2), p2);
   assert.equal(mgr.host, p2);
   assert.equal(mgr.hostPrompt, null);
   // A free controller: bound first by the free-place rule, then the host.
   mgr.setPhoneControllerAvailable(phone2, false);
-  mgr.ingestFrame([], 40000);
-  mgr.ingestFrame([], 50001);
+  mgr.ingestFrame(pads(), 40000);
+  mgr.ingestFrame(pads(), 50001);
   assert.ok(mgr.hostPrompt);
   const phone3 = mgr.addPhoneController({ name: 'Phone 3' });
   const p3 = mgr.takeHostWithController(phone3);
@@ -405,8 +409,8 @@ test('setHost during the prompt ends it ("game")', () => {
   mgr.joinPlayerWithController(phone);
   const other = mgr.addPlayer();
   mgr.setPhoneControllerAvailable(phone, false);
-  mgr.ingestFrame([], 0);
-  mgr.ingestFrame([], 10000);
+  mgr.ingestFrame(pads(), 0);
+  mgr.ingestFrame(pads(), 10000);
   assert.ok(mgr.hostPrompt);
   const log = recordMgr(mgr);
   mgr.setHost(other);
@@ -429,5 +433,35 @@ test('a kept slot for a gone pad, unbound by the game: no wait for idle (another
     assert.equal(mgr.isWaitingForControllerIdle(number), false, 'the gone pad\'s place is free at once');
     assert.equal(mgr.isWaitingForControllerIdle(p2.number), true, 'a pad that is here still waits for idle');
     assert.ok(c);
+  });
+});
+
+test('owner: no other controller that could take the role → no prompt; one connecting later brings it; its press takes it', async () => {
+  await withRig({ manager: KEPT }, async (rig) => {
+    const mgr = rig.mgr;
+    const a = rig.pads.plug('dualsense');
+    rig.tick(100);
+    pressA(rig, a);
+    const p1 = slotOfPad(mgr, a).player;
+    assert.equal(mgr.host, p1);
+    const log = recordMgr(mgr);
+    rig.pads.unplug(a);
+    rig.tick(11000);
+    assert.equal(mgr.hostTakerConnected(), false);
+    assert.equal(mgr.hostPrompt, null, 'solo: no prompt at 11 s (no other controller)');
+    // A phone controller does not count (its press is the game's).
+    const phone = mgr.addPhoneController({ name: 'Phone' });
+    rig.tick(100);
+    assert.equal(mgr.hostPrompt, null, 'a phone controller does not bring it');
+    mgr.removePhoneController(phone);
+    const b = rig.pads.plug('xbox');
+    rig.tick(100);
+    assert.equal(mgr.hostTakerConnected(), true);
+    assert.equal(mgr.hostPrompt && mgr.hostPrompt.reason, 'unavailable', 'a second pad connects: the prompt now');
+    pressA(rig, b);
+    const pb = slotOfPad(mgr, b).player;
+    assert.equal(mgr.host, pb, 'its press (a free pad: bound first) takes the role');
+    assert.equal(mgr.hostPrompt, null);
+    assert.ok(of(log, 'host-prompt-changed').some((e) => e.shown && e.reason === 'unavailable'));
   });
 });
