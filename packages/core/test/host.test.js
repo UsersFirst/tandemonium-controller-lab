@@ -538,7 +538,7 @@ test('owner: the confirm button per controller: ✕ (the bottom face button) on 
   });
 });
 
-test('owner: during the prompt, a free controller\'s pedal press joins as usual but does not take the role', async () => {
+test('owner: during the prompt, a free controller’s generic press (pedal, bumper, stick, d-pad, B, Start) does nothing: no join; its A joins and takes the role', async () => {
   await withRig({ manager: KEPT }, async (rig) => {
     const mgr = rig.mgr;
     const { a, b, p1 } = twoPlayers(rig);
@@ -547,10 +547,34 @@ test('owner: during the prompt, a free controller\'s pedal press joins as usual 
     assert.ok(mgr.hostPrompt);
     const c = rig.pads.plug('xbox');
     rig.tick(100);
-    rig.tapPad(c, 'RT', 80).tick(mgr.opts.twinBindHoldMs + 50);
-    assert.equal(mgr.host, p1, 'a pedal never takes it');
+    const log = recordMgr(mgr);
+    for (const name of ['RT', 'LT', 'RB', 'LB', 'UP', 'B', 'START', 'X', 'Y']) {
+      rig.tapPad(c, name, 80).tick(mgr.opts.twinBindHoldMs + 50);
+      rig.tick(1100);
+    }
+    assert.equal(slotOfPad(mgr, c), null, 'no join, no seat');
+    assert.equal(of(log, 'controller-refused').length, 0, 'no refusal either');
+    assert.equal(mgr.host, p1, 'nothing takes it');
     assert.ok(mgr.hostPrompt);
+    rig.tapPad(c, 'A', 80).tick(mgr.opts.twinBindHoldMs + 50);
+    const pc = slotOfPad(mgr, c);
+    assert.ok(pc, 'A joins');
+    assert.equal(mgr.host, pc.player, 'and that join takes the role');
+    assert.equal(mgr.hostPrompt, null);
     assert.ok(b);
+  });
+});
+
+test('owner: outside a prompt, joining is unchanged (a pedal press joins)', async () => {
+  await withRig({ manager: KEPT }, async (rig) => {
+    const mgr = rig.mgr;
+    const a = rig.pads.plug('xbox');
+    const b = rig.pads.plug('xbox');
+    rig.tick(100);
+    pressA(rig, a);
+    rig.tapPad(b, 'RT', 80).tick(mgr.opts.twinBindHoldMs + 50);
+    assert.ok(slotOfPad(mgr, b), 'a pedal joins as before');
+    assert.equal(mgr.host, slotOfPad(mgr, a).player);
   });
 });
 
@@ -567,9 +591,13 @@ test('owner: the "left" prompt has no DONE; it stays until a controller takes th
     const c = rig.pads.plug('xbox');
     rig.tick(100);
     rig.tapPad(c, 'RT', 80).tick(mgr.opts.twinBindHoldMs + 50);
+    rig.tapPad(c, 'RB', 80).tick(mgr.opts.twinBindHoldMs + 50);
+    assert.equal(slotOfPad(mgr, c), null, 'a free pad’s trigger or bumper does not join under "left"');
+    assert.equal(mgr.hostPrompt && mgr.hostPrompt.reason, 'left');
+    rig.tapPad(c, 'A', 80).tick(mgr.opts.twinBindHoldMs + 50);
     const pc = slotOfPad(mgr, c);
-    assert.ok(pc, 'a new player joined');
-    assert.equal(mgr.host, pc.player, 'the player who joins is the host');
+    assert.ok(pc, 'its A joins');
+    assert.equal(mgr.host, pc.player, 'and is the host');
     assert.equal(mgr.hostPrompt, null);
     assert.ok(b);
   });
