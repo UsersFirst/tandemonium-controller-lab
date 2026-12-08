@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Builds play.housetandem.com (the House Tandem games hub) into play/public/ for Cloudflare
-// Workers static assets: the hub's files, the brand icons, and the response headers.
+// Workers static assets: the hub's files (with its own copy of the House Tandem double-controller logo,
+// from housetandem-web images/logos), and the response headers.
 //
 //   node scripts/build-play.js                      production
 //   node scripts/build-play.js --env staging        staging and previews: not indexed
@@ -16,10 +17,6 @@ const { buildStamp, files } = require('./build-site.js');
 const REPO = path.join(__dirname, '..');
 const PUBLISHED = [
   ['play/site', ''],
-  ['web/brand/favicon.svg', 'brand/favicon.svg'],
-  ['web/brand/favicon-64.png', 'brand/favicon-64.png'],
-  ['web/brand/apple-touch-icon.png', 'brand/apple-touch-icon.png'],
-  ['web/brand/housetandem-controller.svg', 'brand/housetandem-controller.svg'],
   // The QR on the TV (MIT; the UI kit's vendored copy).
   ['packages/ui/src/third_party/qrcode-generator.js', 'vendor/qrcode-generator.js'],
   // House Tandem analytics: the shared loader and the pinned PostHog SDK (play/site/js/ht-config.js

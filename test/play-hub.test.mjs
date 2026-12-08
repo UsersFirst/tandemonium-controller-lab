@@ -22,7 +22,7 @@ test('the build publishes the hub, its icons and headers, nothing else', () => {
   const { files } = build({ out: temp() });
   assert.deepEqual(files, [
     '_headers', 'app.js', 'brand/apple-touch-icon.png', 'brand/favicon-64.png', 'brand/favicon.svg',
-    'brand/housetandem-controller.svg', 'games.js', 'handoff.js', 'hub-net.js', 'hub.css', 'index.html',
+    'brand/housetandem-mark.svg', 'games.js', 'handoff.js', 'hub-net.js', 'hub.css', 'index.html',
     'js/ht-analytics.js', 'js/ht-config.js', 'js/vendor/posthog-array.js', 'nav.js',
     'phone.css', 'phone.html', 'phone.js', 'vendor/qrcode-generator.js',
   ]);
