@@ -19,6 +19,10 @@
 // place is taken, a controller's press makes no player: it stays Available.
 // On top of that we add mode selection, a join→ready gate, and per-controller
 // lightbar + rumble feedback (DualSense today).
+// Host (lab #196): the first player to join leads; only the host's controller
+// drives the mode menu (the lobby screen stays per player), and the host prompt
+// (<uf-host-prompt>) shows when the host's controller has been Unavailable for
+// 10 s or the host left.
 //
 // This is the seam that will become Tandemonium's real lobby. Fixing any
 // WebHID quirk belongs in packages/core, which flows here (workspace) and
@@ -30,7 +34,7 @@ import { ControllerManager, ControllerRegistry, MAX_CONTROLLERS } from '@usersfi
 // Importing registers the elements; lobby.html links tokens.css. Screen state
 // lives in <uf-flow>, places are <uf-player-controller> elements driven from
 // the manager's teams, buttons are <uf-button>.
-import { UfControllerGlyph } from '@usersfirst/ui';
+import { UfControllerGlyph, confirmLabelFor } from '@usersfirst/ui';
 import { UNAVAILABLE_SLOT_KEPT_MS } from './slot-grace.js';
 
 // The teams limit the players (set per mode below); the slot limit is the
@@ -508,7 +512,58 @@ manager.on((type, data) => {
   else if (type === 'controller-refused') flashConnectMsg('every place is taken');
   // A kept slot's controller became Unavailable or Available again: its card says so.
   else if (type === 'controller-availability-changed' && manager.playerControllerSlotOf(data.controller) && state.screen === 'lobby') render();
+  // Host (lab #196): the host prompt follows core; a press that took the role is not also a menu press.
+  else if (type === 'host-prompt-changed') syncHostPrompt();
+  else if (type === 'host-changed' && data.reason === 'prompt' && data.host) {
+    for (const s of data.host.playerControllerSlots) edge.delete(s.id);
+  }
 });
+
+// ── Host prompt (docs/CONTROLLERS-AND-PLAYERS.md, *Host*) ──
+// The host's controller has been Unavailable for 10 s, or the host left, while another
+// controller is here: the prompt says connect it again, or press the confirm button
+// (A, ✕) on another controller (core then makes that controller's player the host).
+// DONE, Escape, or a pad's back / Start dismiss the "unavailable" prompt; "left" has no DONE.
+const hostPromptEl = /** @type {any} */ ($('host-prompt'));
+/** The host the prompt is about: kept when core removed it (the 'left' case has no host). */
+let _promptWho = null;
+function syncHostPrompt() {
+  const prompt = manager.hostPrompt;
+  if (!hostPromptEl) return;
+  if (!prompt) { hostPromptEl.open = false; _promptWho = null; return; }
+  const host = prompt.host || _promptWho;
+  if (host) _promptWho = host;
+  const c = host && host.playerControllerSlots[0] ? host.playerControllerSlots[0].controller : null;
+  hostPromptEl.who = host ? `Player ${host.number}` : 'The host';
+  hostPromptEl.controller = c && c.kind === 'phone' ? 'phone' : 'controller';
+  hostPromptEl.reason = prompt.reason;
+  hostPromptEl.confirm = hostConfirmLabel();
+  hostPromptEl.open = true;
+}
+manager.on('host-changed', ({ previous, host }) => { if (!host && previous) _promptWho = previous; });
+if (hostPromptEl) hostPromptEl.addEventListener('uf-host-prompt:done', () => { manager.dismissHostPrompt(); syncHostPrompt(); });
+
+/** The confirm button's label for the controllers that could take the role (A, ✕, or both). */
+function hostConfirmLabel() {
+  const mine = new Set(manager.hostControllers());
+  return confirmLabelFor(manager.controllers().filter((c) => c.available && c.kind !== 'phone' && !mine.has(c)).map((c) => c.identity.glyphFamily));
+}
+/** A pad's back button or Start closes the "unavailable" prompt like DONE (a pad's confirm takes the role). */
+const _hostCloseHeld = new Map();
+function pollHostPromptClose(pads) {
+  const p = manager.hostPrompt;
+  if (!p || p.reason !== 'unavailable') { _hostCloseHeld.clear(); return; }
+  for (const c of manager.controllers()) {
+    if (!c.available || c.kind === 'phone') continue;
+    const gp = c.frame(pads);
+    const b = gp && gp.buttons ? gp.buttons : [];
+    const down = !!((b[c.backButton] && b[c.backButton].pressed) || (b[9] && b[9].pressed));
+    const was = _hostCloseHeld.get(c);
+    _hostCloseHeld.set(c, down);
+    if (was === false && down) { manager.dismissHostPrompt(); syncHostPrompt(); return; }
+  }
+}
+
 // Entering the lobby: every slot that already exists (bound on the mode screen) is a player who has joined.
 function syncPlayers() {
   for (const s of manager.playerControllerSlots) playerJoined(s);
@@ -524,9 +579,14 @@ function primeOrEdges(slot, gp) {
   if (!edge.has(slot.id)) { edge.set(slot.id, btns(gp)); return null; }
   return edges(slot.id, gp);
 }
+// The mode menu is the game's menu: only the host's controller drives it (the
+// mouse too). Every slot is still primed, so a player who becomes the host
+// mid-screen does not act on a button already held. The lobby screen is a
+// per-player screen: each player readies and moves their own place.
 function driveMode(pads) {
   for (const s of manager.playerControllerSlots) {
     const e = primeOrEdges(s, s.effectiveGamepad(pads)); if (!e) continue;
+    if (!manager.isHostController(s.controller)) continue;
     if (e.a) { enterMode(MODES[modeIdx]); return; }
     if (e.up) setModeIdx(modeIdx - 1); else if (e.down) setModeIdx(modeIdx + 1);
   }
@@ -549,10 +609,12 @@ function driveLobby(pads) {
   if (start && allReady()) goLevel();
 }
 
-// Every family=auto button prompt follows P1's controller (core identity).
+// Every family=auto button prompt follows the host's controller (core identity),
+// else the first slot's.
 let _glyphKey = '';
 function syncGlyphFamily() {
-  const p1 = manager.playerControllerSlots[0];
+  const host = manager.host;
+  const p1 = (host && host.playerControllerSlots[0]) || manager.playerControllerSlots[0];
   const id = p1 ? manager.playerControllerSlotIdentity(p1) : null;
   const key = id ? id.glyphFamily + (id.swapAB ? '/swap' : '') : 'generic';
   if (key === _glyphKey) return;
@@ -572,6 +634,7 @@ function loop() {
   _lastTs = now;
   try {
     manager.ingestFrame(pads, now);
+    pollHostPromptClose(pads);
     if (state.screen === 'mode') driveMode(pads);
     else if (state.screen === 'lobby') { driveLobby(pads); updateRoster(pads); }
     syncGlyphFamily();

@@ -7,6 +7,7 @@ export { UfElement, prop, coerce, esc, kebab } from './uf-element.js';
 export { FocusController } from './focus-controller.js';
 export { GamepadInput, ManualInput } from './inputs.js';
 // uf:elements — the scaffolder appends one line per element below this marker.
+export { UfHostPrompt, hostPromptWords, confirmLabelFor } from './elements/uf-host-prompt.js';
 export { UfAchievementSheet } from './elements/uf-achievement-sheet.js';
 export { UfAchievementDetail } from './elements/uf-achievement-detail.js';
 export { UfAchievementGrid } from './elements/uf-achievement-grid.js';

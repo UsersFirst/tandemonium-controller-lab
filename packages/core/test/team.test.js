@@ -171,7 +171,8 @@ test('the last slot unbound removes the player (lobby default) and closes the ga
     const log = recordMgr(mgr);
     mgr.unbindPlayerControllerSlot(first.playerControllerSlots[0], { now: rig.now });
     assert.deepEqual(mgr.teams[0].players, [second, third]);
-    assert.deepEqual(log.map(([t]) => t), ['player-removed-from-team', 'player-controller-slot-unbound'],
+    // (The first player was the host: 'host-changed' follows, see host.test.js.)
+    assert.deepEqual(log.map(([t]) => t).filter((t) => !t.startsWith('host-')), ['player-removed-from-team', 'player-controller-slot-unbound'],
       'the team event comes first, so a listener of the slot event sees the team as it now is');
   });
 });
