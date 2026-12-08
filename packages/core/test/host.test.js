@@ -642,3 +642,32 @@ test('a host with no slot that never had one (a keyboard player) is not "left": 
   assert.equal(mgr.host, kb);
   assert.equal(mgr.hostPrompt, null);
 });
+
+test('_pressMayJoin: a press held back for its hardware report (Steam twin hold) counts as the buttons it had, even let go; not a held pedal', () => {
+  const mgr = new ControllerManager({ maxPlayerControllerSlots: 4 });
+  const idle = { buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+  assert.equal(mgr._pressMayJoin(null, idle, null), true, 'no prompt: any press joins');
+  mgr._hostPrompt = { reason: 'left', since: 0, seen: new Map() };
+  const held = Array.from({ length: 17 }, (_, i) => i === 0);
+  assert.equal(mgr._pressMayJoin(null, idle, held), true, 'a quick A tap let go during the hold still joins');
+  const pedal = Array.from({ length: 17 }, (_, i) => i === 7);
+  assert.equal(mgr._pressMayJoin(null, idle, pedal), false, 'a held-back trigger does not');
+  assert.equal(mgr._pressMayJoin(null, idle, null), false);
+});
+
+test('owner: a quick confirm tap during the prompt joins (a free pad, 20 ms)', async () => {
+  await withRig({ manager: KEPT, steam: [{ index: 0, handle: '100', type: '1' }, { index: 1, handle: '101', type: '1' }, { index: 2, handle: '102', type: '1' }] }, async (rig) => {
+    const mgr = rig.mgr;
+    const { a, p1 } = twoPlayers(rig);
+    rig.pads.unplug(a);
+    rig.tick(10100);
+    assert.ok(mgr.hostPrompt, 'the prompt');
+    const c = rig.pads.plug('xbox');
+    rig.tick(300);
+    rig.tapPad(c, 'A', 20).tick(mgr.opts.twinBindHoldMs + 100);
+    const pc = slotOfPad(mgr, c);
+    assert.ok(pc, 'the quick tap joins');
+    assert.notEqual(mgr.host, p1);
+    assert.equal(mgr.host, pc.player, 'and takes the role');
+  });
+});
