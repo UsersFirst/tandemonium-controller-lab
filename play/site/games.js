@@ -6,6 +6,8 @@
 // plays   how you play it; shown as small labels on the tile
 // handoff true when the game takes the hub's phone controllers (handoff.js): the TV opens
 //         it with the room in the fragment and the game sends each phone its page.
+//         'stay': the game takes the room, and the phones stay on the hub's phone page
+//         (their D-pad moves the game's focus; Back at the top returns to the hub).
 //         Otherwise phones are told to follow the TV, where the game connects its own.
 export const GAMES = [
   {
@@ -49,8 +51,9 @@ export const GAMES = [
     id: 'strudel',
     name: 'Advent of Strudel',
     url: 'https://lab.housetandem.com/strudel/',
+    handoff: 'stay',
     blurb: 'Twenty-five music puzzles written in code, and a fiftieth star.',
-    plays: ['Keyboard'],
+    plays: ['Keyboard', 'Phone as controller'],
     hue: 230,
     glyph: '♪',
   },

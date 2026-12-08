@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   encodeFrame, decodeFrame, isNewerSeq, padLink, parsePadLink, makeCode, makeSecret, isCode, isSecret, socketUrl, phoneControllerRole, sha256hex, FRAME_BYTES,
-  encodeControl, decodeControl, decodeFromPhone, CONTROL_BYTES, PhoneHost, BINDING_GRACE_MS,
+  encodeControl, decodeControl, decodeFromPhone, CONTROL_BYTES, PhoneHost, BINDING_GRACE_MS, MENU_OPS,
 } from '../src/js/blade-net.js';
 import {
   PlayerTable, bindPlayerControllerSlot, unbindPlayerControllerSlot,
@@ -78,10 +78,10 @@ test('an aim of zero points the blade into the screen; pointer centre is straigh
   assert.ok(left.x < -0.4, 'positive yaw turns left');
 });
 
-// ── Control frames (Join / Leave) ──
+// ── Control frames (Join / Leave, and the phone's Menu) ──
 
 test('a control frame round-trips, is not an aim frame, and fits the relay limit', () => {
-  for (const op of ['join', 'leave']) {
+  for (const op of ['join', 'leave', ...MENU_OPS]) {
     const buf = encodeControl(op);
     assert.equal(buf.length, CONTROL_BYTES);
     assert.ok(buf.length <= 64);
@@ -90,7 +90,8 @@ test('a control frame round-trips, is not an aim frame, and fits the relay limit
     assert.equal(decodeControl(new Uint8Array([2, ...buf]), 1), op, 'with the phone controller number in front');
   }
   assert.equal(decodeControl(encodeFrame({ seq: 1, yaw: 0, pitch: 0, lit: false, valid: false, color: 0 })), null, 'an aim frame is not a control frame');
-  assert.equal(decodeControl(new Uint8Array([0x62, 9])), null, 'unknown control');
+  assert.equal(decodeControl(new Uint8Array([0x62, 99])), null, 'unknown control');
+  assert.deepEqual(MENU_OPS, ['up', 'down', 'left', 'right', 'ok', 'back', 'games']);
   assert.equal(decodeControl(new Uint8Array([0x62])), null, 'too short');
   assert.throws(() => encodeControl('dance'));
 });

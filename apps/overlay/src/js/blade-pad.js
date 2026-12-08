@@ -29,6 +29,7 @@ const ui = {
   status: $('status'), color: $('color'), seg: $('input-seg'), ahead: $('ahead'),
   pad: $('pad'), big: $('pad-big'), small: $('pad-small'), dot: $('dot'), msg: $('msg'),
   join: $('join'), joinBig: $('join-big'), joinSmall: $('join-small'), leave: $('leave'),
+  menuBtn: $('menu-btn'), menu: $('menu'), menuFocus: $('menu-focus'), menuGames: $('menu-games'), menuDone: $('menu-done'),
 };
 const JOIN_RETRY_MS = 2000;
 
@@ -58,6 +59,8 @@ const S = {
   aim: { yaw: 0, pitch: 0 },
   aimValid: false,
   motion: { q: null, ahead: null, listening: false },
+  menu: false,          // the Menu D-pad is showing instead of Join / the play pad
+  hub: false,           // the game screen came from House Tandem Games: offer "← Games"
 };
 
 function setStatus(text, kind = '') {
@@ -155,6 +158,7 @@ function onMessage(data) {
     case 'available':
       // The game has us as an Available phone controller.
       S.hostHere = true;
+      S.hub = !!m.hub;
       S.full = !!m.full;
       S.player = 0;
       if (S.slot === 'slotted' || S.slot === 'asking') {
@@ -170,12 +174,16 @@ function onMessage(data) {
       // Our slot is bound: we are Player n.
       S.hostHere = true;
       S.player = Number(m.player) || 0;
+      S.hub = !!m.hub;
       if (!S.colorChosen && Number.isInteger(m.color) && COLORS[m.color]) setColor(m.color);
       if (S.slot === 'leaving') { sendControl('leave'); break; }   // the Leave press didn't arrive: send it again
       S.slot = 'slotted';
       S.full = false;
       ui.msg.textContent = '';
       showStatus();
+      break;
+    case 'menu-focus':
+      ui.menuFocus.textContent = typeof m.label === 'string' && m.label ? m.label.slice(0, 40) : 'Press an arrow';
       break;
     case 'hit':
       try { navigator.vibrate?.(25); } catch { /* not allowed */ }
@@ -261,8 +269,11 @@ setInterval(() => {
 function render() {
   const slotted = S.slot === 'slotted';
   const motion = S.mode === 'motion';
-  ui.pad.hidden = !slotted;
-  ui.join.hidden = slotted;
+  ui.menu.hidden = !S.menu;
+  ui.menuBtn.classList.toggle('on', S.menu);
+  ui.menuGames.hidden = !S.hub;
+  ui.pad.hidden = !slotted || S.menu;
+  ui.join.hidden = slotted || S.menu;
   ui.leave.hidden = !slotted;
   ui.ahead.hidden = !(slotted && motion);
   let big, small = '', can = false;
@@ -292,6 +303,26 @@ function render() {
     ui.small.textContent = 'Tilt the phone like a steering wheel to swing left and right; tip it to swing up and down.';
   }
 }
+
+// ── Menu: the phone's D-pad moves the focus on the TV ──
+
+function setMenu(on) {
+  S.menu = on;
+  if (on) { S.fingers.clear(); setLit(false); ui.dot.hidden = true; }
+  else sendControl('back');   // the TV lets go of its focus
+  render();
+}
+ui.menuBtn.addEventListener('click', () => setMenu(!S.menu));
+ui.menuDone.addEventListener('click', () => setMenu(false));
+ui.menu.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('[data-op]');
+  if (!b) return;
+  e.preventDefault();
+  b.classList.add('held');
+  setTimeout(() => b.classList.remove('held'), 120);
+  sendControl(b.dataset.op);
+  try { navigator.vibrate?.(12); } catch { /* not allowed */ }
+});
 
 // ── Sending ──
 

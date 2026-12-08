@@ -3,6 +3,7 @@
 // engine evaluates the code, and lib/check.mjs (shared with the CLI) compares events.
 import { events, compare, describe, strudelLink, playbackCode } from './lib/check.mjs';
 import { renderMarkdown } from './markdown.js';
+import { startHubTv } from './hub-tv.js';
 
 const $ = (id) => document.getElementById(id);
 const pad = (n) => String(n).padStart(2, '0');
@@ -62,7 +63,7 @@ async function showCalendar() {
         el('span', { className: 'name', textContent: 'Coming soon' })));
       continue;
     }
-    tiles.push(el('a', { className: 'tile', href: `?day=${d}` },
+    tiles.push(el('a', { className: 'tile', href: `?day=${d}`, ariaLabel: `Day ${d}: ${info.title}, ${got} of 2 stars` },
       el('span', { className: 'num', textContent: d }),
       el('span', { className: 'name', textContent: info.title }),
       el('span', { className: 'got', textContent: '★'.repeat(got) + '☆'.repeat(2 - got) })));
@@ -312,4 +313,9 @@ function wire() {
 grantFinalStar();
 showStarCount();
 const n = Number(new URLSearchParams(location.search).get('day'));
-if (Number.isInteger(n) && n >= 1 && n <= 25) { wire(); showDay(n); } else showCalendar();
+const onDay = Number.isInteger(n) && n >= 1 && n <= 25;
+if (onDay) { wire(); showDay(n); } else showCalendar();
+
+// Opened from House Tandem Games on a TV: the hub's phones move the focus here (hub-tv.js).
+// Back on a day goes to the calendar; Back on the calendar goes back to the games hub.
+startHubTv({ onBack: () => { if (!onDay) return false; location.href = './'; return true; }, track });

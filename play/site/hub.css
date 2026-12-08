@@ -43,7 +43,7 @@ header { display: flex; align-items: center; gap: 1.4rem; margin-bottom: 2.4rem;
   font-size: 0.72rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 999px;
   color: #06121f; background: var(--c);
 }
-.mark { width: 6rem; height: auto; }
+.mark { width: 10rem; height: auto; flex: none; }
 h1 { font-size: 2.2rem; font-weight: 700; letter-spacing: -0.01em; }
 .sub { color: var(--muted); font-size: 1.1rem; margin-top: 0.3rem; }
 
@@ -51,8 +51,9 @@ main { flex: 1; }
 
 #games {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
-  gap: 1.4rem;
+  /* Five across on a TV or laptop; text keeps its size, so narrower screens take fewer. */
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1.2rem;
 }
 
 .tile {
@@ -80,7 +81,8 @@ main { flex: 1; }
     radial-gradient(circle at 30% 25%, hsl(var(--hue) 80% 62% / 0.85), transparent 60%),
     linear-gradient(135deg, hsl(var(--hue) 60% 30%), hsl(calc(var(--hue) + 40) 55% 18%));
 }
-.glyph { font-size: clamp(5.5rem, 8vw, 8.5rem); line-height: 1; color: #fff; text-shadow: 0 0.2rem 1rem rgba(0, 0, 0, 0.4); }
+.tile { container-type: inline-size; }
+.glyph { font-size: 5rem; font-size: 34cqi; line-height: 1; color: #fff; text-shadow: 0 0.2rem 1rem rgba(0, 0, 0, 0.4); }
 
 .body { display: flex; flex-direction: column; gap: 0.45rem; padding: 1rem 1.1rem 1.2rem; }
 .name { font-size: 1.35rem; font-weight: 700; }
@@ -107,6 +109,10 @@ footer a { color: #8aa; }
 #ht-optout-status { font-size: 0.8rem; }
 .build-stamp { color: #565d6b; font-size: 0.7rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .build-stamp a { color: inherit; text-decoration: none; }
+
+@media (max-width: 1000px) { #games { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) { #games { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 460px) { #games { grid-template-columns: 1fr; } }
 
 @media (max-width: 600px) {
   header { flex-direction: column; text-align: center; gap: 0.8rem; }
