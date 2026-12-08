@@ -52,7 +52,7 @@ test('the security policy lets the hub reach only itself, the phone-pad relay an
 test('the hub lists its games and leaves out Tandemonium, SandHands, Carnival Wheel and Timber Tandem', () => {
   const ids = GAMES.map((g) => g.id);
   assert.deepEqual(ids, ['dice', 'roulette', 'coins', 'blade', 'strudel']);
-  assert.deepEqual(GAMES.filter((g) => g.handoff).map((g) => g.id), ['blade', 'strudel']);
+  assert.deepEqual(GAMES.filter((g) => g.handoff).map((g) => g.id), ['dice', 'roulette', 'coins', 'blade', 'strudel']);
   assert.equal(new Set(ids).size, ids.length);
   for (const g of GAMES) {
     assert.match(g.url, /^https:\/\/[a-z]+\.housetandem\.com\//, g.id);

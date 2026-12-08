@@ -99,7 +99,7 @@ function onMessage(data) {
       ui.msg.textContent = m.stays
         ? 'Opening on the TV. Keep using this phone: the arrows move around the game, Back comes back here.'
         : m.handoff
-        ? 'Opening on the TV. This phone follows in a moment…'
+        ? 'Opening on the TV. The phones the game uses follow in a moment; any others stay here.'
         : 'Open on the TV now. This game has its own way to connect a phone: follow the TV.';
       break;
     case 'go':
