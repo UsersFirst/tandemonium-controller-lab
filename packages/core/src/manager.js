@@ -3635,6 +3635,9 @@ export class ControllerManager {
     if (!s) return identityOf(null);
     if (s._phone) return s._phone.identity;
     if (s.driver && s.driver.entry) return identityOf(s.driver.entry);
+    // 0.17 · Steam Input holds it: named from Steam's slot type, not the XInput pad's id.
+    const held = this._controllerOfPlace(s);
+    if (held && held.heldBySteam) return held.identity;
     if (s.controllerLabel) {
       const byLabel = identifyGamepadId(s.controllerLabel);
       if (byLabel.entry) return byLabel;
@@ -3761,7 +3764,7 @@ export class ControllerManager {
       if (Math.max(0, ...axes.slice(0, 4).map((a) => Math.abs(a || 0))) > 0.5) continue;   // stuck-stick BT ghost
       const vp = ControllerRegistry.parseGamepadVendorProduct(gp.id);
       if (vp && pooledVp.has(vp.vendorId + ':' + vp.productId)) continue;   // already a pooled row
-      const id = identifyGamepadId(gp.id);
+      const id = pinfo && pinfo.unit && pinfo.unit.heldBySteam ? pinfo.unit.identity : identifyGamepadId(gp.id);
       rows.push({
         key: 'g:' + gp.index, kind: 'pad', slotId: null, gamepadIndex: gp.index,
         available: true, slotted: false, player: null, position: null, ready: false,

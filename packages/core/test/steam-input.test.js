@@ -76,6 +76,11 @@ test('the playtest case on the rig: the held DualSense is named for what it is, 
     assert.equal(c.identity.shortName, 'DualSense');
     assert.equal(c.identity.glyphFamily, 'playstation');
     assert.equal(c.identity.entry, null, 'no entry of ours: no gyro capability');
+    assert.equal(rig.slot('P1').state, 'bound');
+    assert.equal(rig.mgr.playerControllerSlotIdentity(rig.pcs('P1')).name, 'DualSense (Steam Input)', 'the slot is named the same');
+    assert.equal(rig.roster()[0].name, 'DualSense (Steam Input)', 'and so is its roster row');
+    rig.unbind('P1'); rig.tick(50);
+    assert.equal(rig.roster()[0].name, 'DualSense (Steam Input)', 'in no slot too');
     const r = rig.mgr.steamInputCheck({ pads: rig.pads.snapshot() });
     assert.equal(r.verdict, 'steam-holds-gyro');
     assert.equal(r.controllers.length, 1);
