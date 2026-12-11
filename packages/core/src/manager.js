@@ -25,6 +25,7 @@
 
 import { ControllerRegistry } from './drivers/controller-registry.js';
 import { identityOf, identifyGamepadId, identifyHidDevice, connectionOf, KEYBOARD_IDENTITY } from './device-identity.js';
+import { steamInputCheck } from './steam-input.js';
 import {
   Controller, DEFAULT_CONTROLLER_UNAVAILABLE_AFTER_MS, hidUnavailableBecause, lastReportOf,
   isSteamControllerEntry, isXInputPadId, steamSlotForPadIndex, steamTypeFamily, isUnknownSteamType,
@@ -2687,6 +2688,17 @@ export class ControllerManager {
    * @param {Array<{index:number, handle:string|number, type:string|number}>|null|undefined} map
    */
   setSteamInputMap(map) { this._steamMap = Array.isArray(map) ? map : null; }
+
+  /**
+   * 0.17 · The Steam Input check: is Steam holding a motion controller that
+   * WebHID would read (so it has lost its gyro)? A plain report an app shows or
+   * logs; see steam-input.js. Uses the slot map last given to setSteamInputMap.
+   * @param {{ pads?: any[], launch?: any, appName?: string }} [o]
+   * @returns {import('./steam-input.js').SteamInputCheck}
+   */
+  steamInputCheck({ pads = [], launch = null, appName } = {}) {
+    return steamInputCheck({ steamMap: this._steamMap, controllers: this.allControllers(), pads, launch, appName });
+  }
 
   /**
    * The Available controllers a player could use right now, oldest first: one

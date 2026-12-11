@@ -19,7 +19,7 @@ test('the pages and their files are published at the same paths as before', () =
   const { out, files } = build({ out: temp() });
   for (const name of [
     'index.html', 'brand/favicon.svg', 'brand/housetandem-controller.svg',
-    'overlay/index.html', 'overlay/multi.html', 'overlay/lobby.html', 'overlay/inventory.html', 'overlay/js/app.js',
+    'overlay/index.html', 'overlay/multi.html', 'overlay/lobby.html', 'overlay/inventory.html', 'overlay/steam-input.html', 'overlay/js/app.js',
     'overlay/lib/controller-core/index.js', 'overlay/lib/controller-visualizer/index.js',
     'overlay/lib/ui/index.js', 'overlay/lib/ui/tokens.css',
     'ui/gallery.html', 'ui/src/index.js', 'ui/src/tokens.css',

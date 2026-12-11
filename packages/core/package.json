@@ -1,6 +1,6 @@
 {
   "name": "@usersfirst/controller-core",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "type": "module",
   "license": "MIT",
   "scripts": {
@@ -16,7 +16,8 @@
     "./imu-analysis": "./src/imu-analysis.js",
     "./swing": "./src/swing.js",
     "./drivers/*": "./src/drivers/*.js",
-    "./device-identity": "./src/device-identity.js"
+    "./device-identity": "./src/device-identity.js",
+    "./steam-input": "./src/steam-input.js"
   },
   "files": [
     "src",

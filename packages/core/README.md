@@ -145,6 +145,17 @@ mgr.on('controller-refused', ({ controller, reason }) => …);           // 'no-
 | `team.withinTeamLimit`, `player.withinPlayerLimit` | False for a team past `maxTeams` / a player past `maxPlayersPerTeam` after a limit was lowered. Worked out, not stored. |
 | `'player-added-to-team'`, `'player-removed-from-team'`, `'controller-refused'`, `'teams-configured'` | Team events, heard with `mgr.on`. |
 
+### Changed in 0.17.0
+
+Additive: **the Steam Input check** (`src/steam-input.js`). Under Steam a DualSense, DualShock 4 or Switch Pro that Steam Input holds reaches the page only as Steam's virtual XInput pad: no motion sensors, and a pad id that says "Xbox 360". A playtester's DualSense showed up as "Xbox Wireless (BT)" with gyro steering "not available" for exactly this reason.
+
+- **The check.** `mgr.steamInputCheck({ pads, launch, appName })` (or the pure `steamInputCheck({ steamMap, controllers, pads, launch })`) returns a plain report: `verdict` (`'not-steam'`, `'ok'`, `'steam-holds-gyro'`), a `summary` sentence, the `steps` a player takes, `held` (motion controllers Steam lists that WebHID does not read, by type), and the slots, controllers and pads behind it. `steamInputCheckText(report)` is the same as text for a log or the clipboard. A controller counts as held when Steam's slot map lists more controllers of its family than WebHID reads, so the verdict is known at launch, before any press.
+- **A held controller is named for what it is.** `controller.heldBySteam` is true for a pad-only controller whose Steam slot is a PS4, PS5 or Switch Pro type. Its `identity` is then `DualSense (Steam Input)` (PlayStation prompts) instead of the first Xbox entry; `identity.entry` stays `null`, so it has none of our capabilities, and `identity.viaSteamInput` is `true`. Xbox pads, unknown types and Steam Controllers keep their identity.
+- **What Steam said at launch.** `parseSteamLaunch(env)` reads `SteamAppId` and `EnableConfiguratorSupport` (the mask of controller types Steam Input is on for in this launch; not in Valve's public docs, so it is shown as evidence and the slot map decides). `steamControllerSettingsUrl(appId)` is the `steam://controllerconfig/<appid>` link.
+- **What an app cannot do.** Steam has no call that lets a running game switch Steam Input off. The fixes are the game's Steamworks settings (per app id, per controller type) and the player's own setting for the game, which the app can open with the link above.
+
+The lab's **Steam Input check** window (tray menu, `apps/overlay/src/steam-input.html`) renders the report for the controllers here, and replays the cases without Steam (`?show=held`).
+
 ### Changed in 0.16.0
 
 Additive: **Host** (lab #196, `docs/CONTROLLERS-AND-PLAYERS.md`, *Host*). One player leads the game: the host's controller drives the game's menus (the keyboard and mouse drive them too; they are not lab controllers). The role is on the Player, so it survives that player's controller changing, and at most one player has it.

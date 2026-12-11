@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Steam Input check</title>
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./lib/ui/tokens.css">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px; background: var(--uf-color-bg); color: var(--uf-color-fg); font-family: var(--uf-font-ui); }
+  h1 { font-size: 18px; margin: 0 0 2px; }
+  h2 { font-size: 11px; margin: 20px 0 4px; color: var(--uf-color-fg-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  p.sub { margin: 0 0 14px; color: var(--uf-color-fg-muted); font-size: 12.5px; max-width: 900px; line-height: 1.5; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 12.5px; }
+  select, button { background: #2a2a3e; color: var(--uf-color-fg); border: 1.5px solid #44445e; border-radius: 9px;
+    padding: 6px 11px; font: 600 13px var(--uf-font-ui); cursor: pointer; }
+  button:hover, select:hover { background: #383852; border-color: #6a6a8e; }
+  button[hidden] { display: none; }
+  #verdict { border-radius: 12px; padding: 14px 16px; border: 1.5px solid #44445e; background: #1d1d2c; max-width: 900px; }
+  #verdict[data-verdict="ok"] { border-color: #2c7a4d; background: #12281c; }
+  #verdict[data-verdict="steam-holds-gyro"] { border-color: #b5822a; background: #2b2212; }
+  #verdict b { display: block; font-size: 15px; line-height: 1.4; }
+  #verdict ol { margin: 10px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.6; }
+  #verdict .acts { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  table { border-collapse: collapse; width: 100%; max-width: 900px; font-size: 12.5px; }
+  th, td { text-align: left; padding: 6px 9px; border-bottom: 1px solid #2a2a3e; }
+  th { color: var(--uf-color-fg-muted); font-weight: 600; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+  td.dim, .dim { color: var(--uf-color-fg-muted); }
+  .ok { color: var(--uf-color-accent); font-weight: 700; } .warn { color: #ffd27f; font-weight: 700; }
+  .empty { color: var(--uf-color-fg-muted); padding: 8px 0; font-size: 12.5px; }
+  td select { padding: 3px 6px; font-size: 12px; }
+</style>
+</head>
+<body>
+  <h1>Steam Input check</h1>
+  <p class="sub">
+    Is Steam Input holding a controller we could read ourselves? A DualSense, DualShock 4 or Switch Pro that Steam holds
+    reaches a game only as a plain "Xbox 360" pad: no tilt steering. This window shows what the page really sees, and
+    replays the cases without Steam. The lab has no Steamworks, so on real hardware pick what each XInput pad really is.
+  </p>
+  <div class="bar">
+    <label for="scenario">Show</label>
+    <select id="scenario"></select>
+    <span id="launch" class="dim"></span>
+  </div>
+  <div id="verdict" role="status"></div>
+  <h2>What Steam says (XInput slots)</h2><div id="slots"></div>
+  <h2>Controllers, as a game lists them</h2><div id="controllers"></div>
+  <h2>Gamepad API pads</h2><div id="pads"></div>
+
+<script>
+// Dynamic importmap — local vendor in Electron, CDN on web (mirrors lobby.html).
+(function () {
+  const isElectron = navigator.userAgent.includes('Electron');
+  const threeMap = isElectron
+    ? { "three": "./lib/three.module.js", "three/addons/": "./lib/addons/" }
+    : { "three": "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/" };
+  const s = document.createElement('script');
+  s.type = 'importmap';
+  s.textContent = JSON.stringify({ imports: { ...threeMap, "@usersfirst/controller-core": "./lib/controller-core/index.js" } });
+  document.currentScript.after(s);
+})();
+</script>
+<script type="module" src="js/steam-input.js"></script>
+</body>
+</html>
