@@ -61,7 +61,7 @@ test('Steam lists a PS5 controller WebHID does not read: held, known before any 
   assert.deepEqual(r.held, [{ family: 'dualsense', typeName: 'PlayStation 5', count: 1 }]);
   assert.match(r.summary, /holding a PlayStation 5 controller/);
   assert.equal(r.steps.length, 3);
-  assert.match(r.steps[1], /Disable Steam Input/);
+  assert.match(r.steps[1], /Use Steam Input Translation/);
   assert.equal(r.settingsUrl, 'steam://controllerconfig/4510250');
   assert.match(steamInputCheckText(r), /Steam slots: 0=PlayStation 5\[13\]/);
 });
