@@ -12,7 +12,6 @@ import { ControllerManager, steamInputCheck, steamInputCheckText, parseSteamLaun
 
 const api = window.electronAPI;
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const XINPUT = 'Xbox 360 Controller (XInput STANDARD GAMEPAD)';
 const PLAYTEST = parseSteamLaunch({ SteamAppId: '4510250', EnableConfiguratorSupport: '1' });
@@ -74,16 +73,24 @@ function liveInputs() {
   return { report: manager.steamInputCheck({ pads, launch, appName: 'the game' }), pads };
 }
 
-// ── Render ──
+// ── Render ── (built as DOM nodes, never innerHTML: names come from devices)
+/** el('td', { className: 'dim' }, 'text', node, …) */
+function el(tag, props = {}, ...kids) {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids.flat().filter((k) => k != null && k !== false).map((k) => (k instanceof Node ? k : String(k))));
+  return n;
+}
+const span = (className, text) => el('span', { className }, text);
 const GYRO_LABEL = {
-  'webhid': '<span class="ok">ours (WebHID)</span>',
-  'steam-layout': 'Steam\'s layout (on the left stick)',
-  'held-by-steam': '<span class="warn">none: Steam Input holds it</span>',
-  'none': '<span class="dim">none</span>',
+  'webhid': () => span('ok', 'ours (WebHID)'),
+  'steam-layout': () => 'Steam\'s layout (on the left stick)',
+  'held-by-steam': () => span('warn', 'none: Steam Input holds it'),
+  'none': () => span('dim', 'none'),
 };
 const table = (head, rows) => rows.length
-  ? `<table><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`
-  : '<div class="empty">None.</div>';
+  ? el('table', {}, el('thead', {}, el('tr', {}, head.map((h) => el('th', {}, h)))),
+    el('tbody', {}, rows.map((r) => el('tr', {}, r.map((c) => el('td', {}, c))))))
+  : el('div', { className: 'empty' }, 'None.');
 
 let lastSig = '';
 let lastReport = null;
@@ -104,35 +111,40 @@ function render() {
 
   const v = $('verdict');
   v.dataset.verdict = report.verdict;
-  v.innerHTML = `<b>${esc(report.summary)}</b>`
-    + (report.steps.length ? `<ol>${report.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : '')
-    + `<div class="acts">`
-    + (report.verdict === 'steam-holds-gyro' ? `<button id="open-steam"${report.settingsUrl ? '' : ' disabled title="No Steam app id in this launch"'}>Open Steam's controller settings</button>` : '')
-    + `<button id="copy">Copy report</button><span id="copied" class="dim"></span></div>`;
-  const open = $('open-steam');
-  if (open) open.onclick = () => { if (api && api.openSteamUrl) api.openSteamUrl(report.settingsUrl); else location.href = report.settingsUrl; };
-  $('copy').onclick = async () => {
-    try { await navigator.clipboard.writeText(steamInputCheckText(lastReport)); $('copied').textContent = 'Copied.'; }
-    catch { $('copied').textContent = 'Could not copy.'; }
-  };
-
-  $('slots').innerHTML = table(['Slot', 'Steam says', 'Loses tilt steering when held'],
-    report.slots.map((s) => [s.index, `${esc(s.typeName)} <span class="dim">[${esc(s.type)}]</span>`, s.losesGyro ? '<span class="warn">yes</span>' : '<span class="dim">no</span>']));
-  $('controllers').innerHTML = table(['Controller', 'Reaches the page by', 'Steam says', 'Tilt steering'],
-    report.controllers.map((c) => [esc(c.name) + (c.available ? '' : ' <span class="dim">(unavailable)</span>'),
-      `${esc(c.sources.join(' + ') || '-')} <span class="dim">${esc(c.connection)}</span>`, esc(c.steamTypeName || '—'), GYRO_LABEL[c.gyro]]));
-  const typeOptions = (cur) => ['<option value="">not said</option>']
-    .concat(['13', '5', '10', '3', '14'].map((t) => `<option value="${t}"${cur === t ? ' selected' : ''}>${esc(STEAM_INPUT_TYPE_NAMES[t])}</option>`)).join('');
-  $('pads').innerHTML = table(['#', 'Id', live ? 'Really is (stands in for Steam)' : ''],
-    report.pads.map((p) => [p.index, esc(p.id),
-      live && p.xinput ? `<select data-pad="${p.index}">${typeOptions(saidType.get(p.index) || '')}</select>` : (p.xinput ? '<span class="dim">XInput: no real name</span>' : '')]));
-  for (const sel of $('pads').querySelectorAll('select[data-pad]')) {
-    sel.onchange = () => { saidType.set(Number(sel.dataset.pad), sel.value); lastSig = ''; render(); };
+  const copied = span('dim', '');
+  const copy = el('button', { id: 'copy', onclick: async () => {
+    try { await navigator.clipboard.writeText(steamInputCheckText(lastReport)); copied.textContent = 'Copied.'; }
+    catch { copied.textContent = 'Could not copy.'; }
+  } }, 'Copy report');
+  let open = null;
+  if (report.verdict === 'steam-holds-gyro') {
+    open = el('button', { id: 'open-steam', onclick: () => { if (api && api.openSteamUrl) api.openSteamUrl(report.settingsUrl); else location.href = report.settingsUrl; } },
+      'Open Steam\'s controller settings');
+    if (!report.settingsUrl) { open.disabled = true; open.title = 'No Steam app id in this launch'; }
   }
+  v.replaceChildren(el('b', {}, report.summary),
+    report.steps.length ? el('ol', {}, report.steps.map((x) => el('li', {}, x))) : null,
+    el('div', { className: 'acts' }, open, copy, copied));
+
+  $('slots').replaceChildren(table(['Slot', 'Steam says', 'Loses tilt steering when held'],
+    report.slots.map((x) => [x.index, [x.typeName, ' ', span('dim', `[${x.type}]`)], x.losesGyro ? span('warn', 'yes') : span('dim', 'no')])));
+  $('controllers').replaceChildren(table(['Controller', 'Reaches the page by', 'Steam says', 'Tilt steering'],
+    report.controllers.map((c) => [[c.name, c.available ? null : [' ', span('dim', '(unavailable)')]],
+      [c.sources.join(' + ') || '-', ' ', span('dim', c.connection)], c.steamTypeName || '—', (GYRO_LABEL[c.gyro] || GYRO_LABEL.none)()])));
+  const typeSelect = (p) => {
+    const cur = saidType.get(p.index) || '';
+    const sel = el('select', { onchange: () => { saidType.set(p.index, sel.value); lastSig = ''; render(); } },
+      el('option', { value: '' }, 'not said'),
+      ['13', '5', '10', '3', '14'].map((t) => el('option', { value: t, selected: cur === t }, STEAM_INPUT_TYPE_NAMES[t])));
+    sel.dataset.pad = String(p.index);
+    return sel;
+  };
+  $('pads').replaceChildren(table(['#', 'Id', live ? 'Really is (stands in for Steam)' : ''],
+    report.pads.map((p) => [p.index, p.id, live && p.xinput ? typeSelect(p) : (p.xinput ? span('dim', 'XInput: no real name') : '')])));
 }
 
 const scenarioEl = $('scenario');
-scenarioEl.innerHTML = Object.entries(SCENARIOS).map(([k, s]) => `<option value="${k}">${esc(s.label)}</option>`).join('');
+scenarioEl.replaceChildren(...Object.entries(SCENARIOS).map(([k, x]) => el('option', { value: k }, x.label)));
 const want = new URLSearchParams(location.search).get('show');
 if (want && SCENARIOS[want]) scenarioEl.value = want;
 scenarioEl.onchange = () => { lastSig = ''; render(); };
