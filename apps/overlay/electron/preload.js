@@ -73,6 +73,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onHidControllersSnapshot: (callback) =>
     ipcRenderer.on('hid-controllers-snapshot', (_, list) => callback(list)),
 
+  // ── Steam Input check ──
+  openSteamInputWindow: () => ipcRenderer.invoke('open-steam-input-window'),
+  // What Steam put in the environment at launch (SteamAppId, EnableConfiguratorSupport).
+  getSteamLaunch: () => ipcRenderer.invoke('steam-launch-env'),
+  // Opens steam://controllerconfig/<appid> only.
+  openSteamUrl: (url) => ipcRenderer.invoke('open-steam-url', url),
+
   // ── Controllers window → overlay selection ──
   // The detached Controllers list sends the clicked controller's key; the main
   // overlay receives it and switches which controller drives the visualization.

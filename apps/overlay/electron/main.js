@@ -159,6 +159,33 @@ function openInventoryWindow() {
   inventoryWindow.on('closed', () => { inventoryWindow = null; });
 }
 
+// ── Steam Input check window ──
+// What Steam put in this process's environment at launch (core's
+// parseSteamLaunch reads it), and a way to open a steam:// link.
+let steamInputWindow = null;
+function steamLaunchEnv() {
+  const e = process.env;
+  return {
+    SteamAppId: e.SteamAppId, SteamGameId: e.SteamGameId, SteamClientLaunch: e.SteamClientLaunch,
+    EnableConfiguratorSupport: e.EnableConfiguratorSupport,
+  };
+}
+function openSteamInputWindow() {
+  if (steamInputWindow && !steamInputWindow.isDestroyed()) { steamInputWindow.focus(); return; }
+  steamInputWindow = new BrowserWindow({
+    width: 980, height: 720,
+    title: 'Steam Input check',
+    backgroundColor: '#14141f',
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      preload: path.join(__dirname, 'preload.js'),
+    },
+  });
+  steamInputWindow.loadFile(path.join(__dirname, '..', 'src', 'steam-input.html'));
+  steamInputWindow.on('closed', () => { steamInputWindow = null; });
+}
+
 // Which size profile this launch uses. Single source of truth so the window
 // creation and the "reset to default" handler agree on key + default size.
 function getSizeMode() {
@@ -284,6 +311,7 @@ function updateTrayMenu() {
     },
     { type: 'separator' },
     { label: 'Controller Inventory…', click: openInventoryWindow },
+    { label: 'Steam Input check…', click: openSteamInputWindow },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
   ]);
@@ -379,6 +407,16 @@ app.whenReady().then(() => {
   // Controller inventory window + its HID serial source (node-hid in main).
   ipcMain.handle('open-inventory-window', () => { openInventoryWindow(); return { opened: true }; });
   ipcMain.handle('list-hid-controllers', () => hidControllerList());
+
+  // Steam Input check window.
+  ipcMain.handle('open-steam-input-window', () => { openSteamInputWindow(); return { opened: true }; });
+  ipcMain.handle('steam-launch-env', () => steamLaunchEnv());
+  ipcMain.handle('open-steam-url', (_event, url) => {
+    // Only Steam's own controller-settings link, never an arbitrary URL from a page.
+    if (typeof url !== 'string' || !/^steam:\/\/controllerconfig\/\d+$/.test(url)) return { opened: false };
+    shell.openExternal(url);
+    return { opened: true };
+  });
 
   // Detached HUD windows — a generic mechanism (issue #64). Each `kind` opens a
   // small frameless/transparent/always-on-top BrowserWindow loading its own
