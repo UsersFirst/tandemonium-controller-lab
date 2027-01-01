@@ -145,6 +145,15 @@ mgr.on('controller-refused', ({ controller, reason }) => …);           // 'no-
 | `team.withinTeamLimit`, `player.withinPlayerLimit` | False for a team past `maxTeams` / a player past `maxPlayersPerTeam` after a limit was lowered. Worked out, not stored. |
 | `'player-added-to-team'`, `'player-removed-from-team'`, `'controller-refused'`, `'teams-configured'` | Team events, heard with `mgr.on`. |
 
+### Changed in 0.17.1
+
+Fix: **frozen motion** (Tandemonium #822). Steam can take over a controller's motion sensor while its reports keep arriving over WebHID: the buttons work and the six motion values stop changing. The last lean then held forever, and a calibration during it learned the frozen value as the stillest zero ever seen.
+
+- `slot.motionFrozen` (and the entry's): true after 250 ms of reports in which no motion value changed. Don't steer by `slot.fusion` meanwhile. A sensor at rest never reads as frozen, because its noise still changes the values.
+- Frozen samples are not fed to the fusion, and a calibration under way starts again when motion returns.
+- `SensorFusion.resumeFrom(ax, ay, az, accelScale)`: when motion returns, down is taken from the accelerometer at once.
+- Both moments are logged as warnings ("Motion froze", "Motion is back after … ms").
+
 ### Changed in 0.17.0
 
 Additive: **the Steam Input check** (`src/steam-input.js`). Under Steam a DualSense, DualShock 4 or Switch Pro that Steam Input holds reaches the page only as Steam's virtual XInput pad: no motion sensors, and a pad id that says "Xbox 360". A playtester's DualSense showed up as "Xbox Wireless (BT)" with gyro steering "not available" for exactly this reason.
