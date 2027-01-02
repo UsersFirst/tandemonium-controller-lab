@@ -58,7 +58,8 @@ export class UfSignin extends IdentityElement {
     uf-signin[block] .uf-id-provider { min-width: 0; width: 100%; padding-left: .75em; padding-right: .75em; }
     uf-signin .uf-id-provider[data-provider="house"] { background: #0a0a0f; border-color: #2ef33c; }
     uf-signin .uf-id-provider[data-provider="house"]:hover { background: #16321a; }
-    uf-signin .uf-id-provider .uf-id-icon[data-mark="house"] { width: 2em; height: 1.25em; }
+    uf-signin .uf-id-provider[data-provider="house"] { padding-left: .9em; padding-right: .9em; }
+    uf-signin .uf-id-provider .uf-id-icon[data-mark="house"] { width: 3em; height: 1.02em; }
     uf-signin .uf-id-provider[data-provider="discord"] { background: #5865f2; }
     uf-signin .uf-id-provider[data-provider="discord"]:hover { background: #4752c4; }
     uf-signin .uf-id-provider[data-provider="steam"] { background: #171a21; border-color: #66c0f4; }
