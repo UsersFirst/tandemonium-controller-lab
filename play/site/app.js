@@ -66,8 +66,11 @@ const full = FULL_GAMES.map((g) => {
   const html = `<span class="art"><img src="images/${g.id}.jpg" alt=""></span>${words(g, `<span class="${g.soon ? 'soon' : 'action'}">${g.soon || g.action}</span>`)}`;
   return g.soon ? el('div', 'tile wide closed', html) : tile(g, 'wide', html);
 });
+// On a phone the Workshop is a card of its own under the party: it's made for the phone in your hand (Pete, 2027-01-02).
+const workshopCard = tile(WORKSHOP, 'workshop-phone', `${PENCIL}${words(WORKSHOP, '<span class="note">Right here on your phone</span>')}<span class="go" aria-hidden="true">›</span>`);
 grid.append(
   partyBox,
+  workshopCard,
   group('carnival', 'Tandem Carnival', `Play here, or with friends as <b>${DISCORD}Discord Activities</b>`, carnival),
   group('full', 'Full games', `Coming to <b>${STEAM}Steam</b> and <b>${ITCH}itch.io</b>`, full),
 );
