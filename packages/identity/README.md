@@ -1,6 +1,6 @@
 # @usersfirst/identity
 
-House Tandem sign-in for any game or site. One account, several logins (Discord, Steam,
+House Tandem sign-in for any game or site. One account, several logins (Discord, Steam, itch.io,
 Google); this is the client for the account system every House Tandem game shares. The
 server half lives in Tandemonium's API (`worker/accounts/`, see its `docs/logins.md`).
 

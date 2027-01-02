@@ -3,7 +3,7 @@
 // IdentityClient — a House Tandem session, in any game or site
 // ============================================================
 //
-// One account, several logins (Discord, Steam, Google). This is the client half
+// One account, several logins (Discord, Steam, itch.io, Google). This is the client half
 // of the account system every House Tandem game shares (the server half lives in
 // Tandemonium's API, worker/accounts/). It has no DOM and no game in it: a game
 // gives it an API address and somewhere to keep the session, and gets
@@ -125,12 +125,12 @@ export function takeRedirect(loc = globalThis.location, hist = globalThis.histor
   return out.result || out.link ? out : null;
 }
 
-/** The logins to picture, left to right: Discord, then Steam, then anything else. */
+/** The logins to picture, left to right: Discord, then Steam, then itch.io. */
 export function loginPictures(user) {
   if (!user) return [];
   const ids = user.identities || {};
   const out = [];
-  for (const p of ['discord', 'steam']) {
+  for (const p of ['discord', 'steam', 'itch']) {
     if (ids[p] && ids[p].avatar) out.push({ provider: p, avatar: ids[p].avatar, name: ids[p].name });
   }
   if (!out.length && user.avatar) out.push({ provider: user.provider || 'account', avatar: user.avatar, name: user.name });

@@ -4,7 +4,7 @@
 // plain words; a controller is "hooked up" and a phone is "paired", never "plugged in".
 
 /** @type {Record<string, string>} */
-export const PROVIDER_NAMES = { discord: 'Discord', steam: 'Steam', google: 'Google' };
+export const PROVIDER_NAMES = { discord: 'Discord', steam: 'Steam', itch: 'itch.io', google: 'Google' };
 
 export const providerName = (/** @type {string} */ p) => PROVIDER_NAMES[p] || 'sign-in';
 
