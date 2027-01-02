@@ -12,7 +12,8 @@ Build-free ESM, like `@usersfirst/ui`. The client and the wording have no DOM.
 |---|---|
 | `IdentityClient` | the session, sign-in (redirect or device code), linking, the combine question, notices with undo, the account's games, delete |
 | `TEXT`, `noticeText`, `summaryLines` | the flow's words, so every game says the same thing |
-| `<uf-signin>` | "Sign in with Discord" / "Sign in with Steam", for a browser on the same device |
+| `<uf-signin providers="house">` | "Sign in with House Tandem": what every game shows. Opens housetandem.com/signin, which offers every login |
+| `<uf-signin providers="discord steam itch">` | one button per login, for that page and the account pages |
 | `<uf-profile-card>` | the account's logins, one line each, with a **Link** button for a missing one |
 | `<uf-device-signin>` | a QR, three steps and the code, for a TV or a desktop build |
 | `<uf-account-notice>` | "The Discord account … was linked", with **Not me, remove it** / **OK, that was me** |
@@ -21,6 +22,20 @@ Build-free ESM, like `@usersfirst/ui`. The client and the wording have no DOM.
 The elements are plain custom elements in the light DOM, styled with `@usersfirst/ui`'s
 tokens (`--uf-*`). They import nothing from the UI kit. `<uf-device-signin>` draws its QR
 with `<uf-qr>` when the host has registered it.
+
+## Sign in with House Tandem (0.8)
+
+A game shows one button and never lists the logins itself, so a new login needs no change in any game:
+
+```html
+<uf-signin providers="house"></uf-signin>
+```
+```js
+button.addEventListener('uf-signin', (e) => identity.signInRedirect(e.detail.provider));   // 'house'
+await identity.resume();                                                                    // on the way back
+```
+
+`housetandem.com/signin` names the game, offers Discord, Steam and itch.io (or "Continue as …" within an hour of signing in there) and comes back to `returnTo`. The game's address must be one of the API's allowed sites. `startDevice()` uses the same page: a TV's QR opens it, any login works, and the phone asks for the screen's 4-letter code.
 
 ## Coming from a site with its own sign-in code (0.4)
 
@@ -58,7 +73,7 @@ const identity = new IdentityClient({
 identity.onChange((user, reason) => renderProfile(user));
 
 // A browser on the same device:
-await identity.signInRedirect('discord');   // leaves the page…
+await identity.signInRedirect('house');     // leaves the page…
 await identity.resume();                    // …and on the way back, signs in
 
 // A TV or a desktop build:
