@@ -107,11 +107,12 @@ export function decodeFrame(buf, offset = 0) {
 export const CONTROL_FRAME = 0x62;
 export const CONTROL_BYTES = 2;
 // join/leave: the player's slot. up…ok/back: the phone's Menu moving the TV's focus.
+// earned: the phone's player unlocked an achievement (the screen says so to everyone).
 // games: back to House Tandem Games (only when the TV came from the games hub).
-const CONTROL_OPS = { join: 1, leave: 2, up: 3, down: 4, left: 5, right: 6, ok: 7, back: 8, games: 9 };
+const CONTROL_OPS = { join: 1, leave: 2, up: 3, down: 4, left: 5, right: 6, ok: 7, back: 8, games: 9, earned: 10 };
 export const MENU_OPS = ['up', 'down', 'left', 'right', 'ok', 'back', 'games'];
 
-/** A control frame from the phone. @param {'join'|'leave'|'up'|'down'|'left'|'right'|'ok'|'back'|'games'} op */
+/** A control frame from the phone. @param {'join'|'leave'|'up'|'down'|'left'|'right'|'ok'|'back'|'games'|'earned'} op */
 export function encodeControl(op) {
   if (!CONTROL_OPS[op]) throw new Error(`Unknown control: ${op}`);
   return new Uint8Array([CONTROL_FRAME, CONTROL_OPS[op]]);

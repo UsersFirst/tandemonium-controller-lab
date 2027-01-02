@@ -50,6 +50,7 @@ test('the overlay gets the packages from packages/, not from a local generated c
     ['overlay/lib/controller-core/index.js', 'packages/core/src/index.js'],
     ['overlay/lib/controller-visualizer/index.js', 'packages/visualizer/src/index.js'],
     ['overlay/lib/ui/index.js', 'packages/ui/src/index.js'],
+    ['overlay/lib/identity/client.js', 'packages/identity/src/client.js'],
   ]) assert.deepEqual(fs.readFileSync(path.join(out, built)), fs.readFileSync(path.join(REPO, source)), built);
 });
 
@@ -97,7 +98,7 @@ test('the build version is stamped into the built pages only', () => {
 test('another checkout is only read: generated copies, dotfiles and links in it are not published', () => {
   const root = temp();
   for (const dir of ['web', 'apps/overlay/src', 'packages/core/src', 'packages/visualizer/src', 'packages/visualizer/assets',
-    'packages/ui/src', 'packages/ui/gallery.html', 'design/inventory', 'apps/strudel/web', 'apps/strudel/days',
+    'packages/ui/src', 'packages/identity/src', 'packages/ui/gallery.html', 'design/inventory', 'apps/strudel/web', 'apps/strudel/days',
     'apps/strudel/lib']) {
     fs.cpSync(path.join(REPO, dir), path.join(root, dir), { recursive: true, filter: (p) => !/[\\/]src[\\/]lib$/.test(p) });
   }

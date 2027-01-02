@@ -19,6 +19,7 @@ const targets = [
   { label: '@usersfirst/controller-core', src: 'packages/core/src', dest: 'apps/overlay/src/lib/controller-core' },
   { label: '@usersfirst/controller-visualizer', src: 'packages/visualizer/src', dest: 'apps/overlay/src/lib/controller-visualizer' },
   { label: '@usersfirst/ui', src: 'packages/ui/src', dest: 'apps/overlay/src/lib/ui' },
+  { label: '@usersfirst/identity', src: 'packages/identity/src', dest: 'apps/overlay/src/lib/identity' },
   { label: 'visualizer GLB assets', src: 'packages/visualizer/assets/controllers', dest: 'apps/overlay/src/assets/controllers' },
 ];
 
