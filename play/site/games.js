@@ -6,14 +6,15 @@
 // handoff true when the game takes the hub's phone controllers (handoff.js): the TV opens it with the room in the
 //         fragment and the game sends each phone its page. 'stay' (none now): the game takes the room, and the phones
 //         stay on the hub's phone page. dice, roulette and coins are one phone per TV player: the first phone goes to
-//         the game, the others stay. Otherwise phones are told to follow the TV, where the game connects its own.
+//         the game, the others stay. 'always': Tandem TV Party, which takes every phone, and gets the room even
+//         before one is here, so that the phones it has by the end can all come back. Otherwise phones are told to follow the TV, where the game connects its own.
 // qr      not a game to start here: a TV shows this address as a QR code, a phone just opens it
 // soon    nothing to open yet
 const PARTY_URL = 'https://party.housetandem.com/?src=play';
-const party = (slug, name, glyph, blurb) => ({ id: `party-${slug}`, name: `Tandem ${name}`, label: name, kind: slug, url: `${PARTY_URL}&game=${slug}`, glyph, blurb });
+const party = (slug, name, glyph, blurb) => ({ id: `party-${slug}`, name: `Tandem ${name}`, label: name, kind: slug, url: `${PARTY_URL}&game=${slug}`, handoff: 'always', glyph, blurb });
 const STEAM = 'https://store.steampowered.com/app/4482940/Tandemonium/?utm_source=housetandem&utm_medium=play_site&utm_campaign=';
 
-export const PARTY = { id: 'party', name: 'Tandem TV Party', url: PARTY_URL, blurb: 'Scan once, play all four. 1 to 8 players.' };
+export const PARTY = { id: 'party', name: 'Tandem TV Party', url: PARTY_URL, handoff: 'always', blurb: 'Scan once, play all four. 1 to 8 players.' };
 export const PARTY_GAMES = [
   party('who', 'Who?', '🤖', 'Robots hide among your answers.'),
   party('know', 'Know Me?', '💞', 'Guess the order they picked.'),

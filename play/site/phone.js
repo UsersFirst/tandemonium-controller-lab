@@ -10,6 +10,8 @@ const ui = { status: $('status'), who: $('who'), focus: $('focus'), msg: $('msg'
 const url = new URL(location.href);
 const code = (url.searchParams.get('code') || '').toUpperCase();
 const shared = (/(?:^#|&)k=([0-9a-f]{32})/.exec(location.hash) || [])[1] || null;
+/** A game sends its phones back together, each with a number to try first. */
+const first = Number((/&n=([1-8])(?:&|$)/.exec(location.hash) || [])[1]) || 1;
 const store = `play.pad.${code}`;
 const S = { ws: null, n: 0, retry: 0, hostHere: false, stopped: false };
 
@@ -27,7 +29,7 @@ function attempts() {
   const list = [];
   const own = ownKey();
   if (own) list.push(own);
-  if (shared) for (const n of PHONE_NUMBERS) list.push({ n, key: shared });
+  if (shared) for (const n of [...PHONE_NUMBERS.slice(first - 1), ...PHONE_NUMBERS.slice(0, first - 1)]) list.push({ n, key: shared });
   return list;
 }
 
@@ -44,7 +46,7 @@ function tryNext(list, i) {
   if (S.stopped) return;
   if (i >= list.length) {
     setStatus('Not connected', 'bad');
-    ui.msg.textContent = 'The TV did not let this phone in. Four phones may be connected already, or the QR changed: scan it again.';
+    ui.msg.textContent = 'The TV did not let this phone in. Eight phones may be connected already, or the QR changed: scan it again.';
     S.retry++;
     setTimeout(connect, Math.min(15000, 1000 * 2 ** Math.min(S.retry, 4)));
     return;

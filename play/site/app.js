@@ -212,7 +212,7 @@ function openGame(g, input) {
   storeClick(g);
   opening = true;
   const phones = host.connected();
-  const handoff = !!g.handoff && phones.length > 0;
+  const handoff = g.handoff === 'always' || (!!g.handoff && phones.length > 0);
   track('game_open', { game_id: g.id, input: input || null, phones: phones.length, handoff });
   host.send(0, { type: 'opening', name: g.name, handoff, stays: handoff && g.handoff === 'stay' });
   const go = () => {
