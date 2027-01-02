@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { GAMES } from '../play/site/games.js';
+import { GAMES, PARTY_GAMES, CARNIVAL, FULL_GAMES } from '../play/site/games.js';
 import { nextTile, keyAction, padActions } from '../play/site/nav.js';
 import {
   handoffFragment, parseHandoff, withHandoff, takeHandoff, backToGamesUrl, hubPhoneUrl, isAllowedPhoneUrl,
@@ -23,7 +23,8 @@ test('the build publishes the hub, its icons and headers, nothing else', () => {
   const { files } = build({ out: temp() });
   assert.deepEqual(files, [
     '_headers', 'app.js', 'brand/apple-touch-icon.png', 'brand/favicon-64.png', 'brand/favicon.svg',
-    'brand/housetandem-mark.svg', 'games.js', 'handoff.js', 'hub-net.js', 'hub.css', 'index.html',
+    'brand/housetandem-mark.svg', 'games.js', 'handoff.js', 'hub-net.js', 'hub.css', 'icons.js',
+    ...['mabry', 'robo-pete', 'tandemonium', 'timber', 'tsuki', 'victoria', 'winston'].map((n) => `images/${n}.jpg`), 'index.html',
     'js/ht-analytics.js', 'js/ht-config.js', 'js/vendor/posthog-array.js', 'nav.js',
     'phone.css', 'phone.html', 'phone.js', 'tv-focus.js', 'vendor/qrcode-generator.js',
   ]);
@@ -49,16 +50,20 @@ test('the security policy lets the hub reach only itself, the phone-pad relay an
   assert.match(h, /script-src 'self';/);
 });
 
-test('the hub lists its games and leaves out Tandemonium, SandHands, Carnival Wheel and Timber Tandem', () => {
-  const ids = GAMES.map((g) => g.id);
-  assert.deepEqual(ids, ['dice', 'roulette', 'coins', 'blade', 'strudel']);
-  assert.deepEqual(GAMES.filter((g) => g.handoff).map((g) => g.id), ['dice', 'roulette', 'coins', 'blade', 'strudel']);
-  assert.equal(new Set(ids).size, ids.length);
+test('the hub lists Tandem TV Party, Tandem Carnival and the full games', () => {
+  const ids = (xs) => xs.map((g) => g.id);
+  assert.deepEqual(ids(PARTY_GAMES), ['party-who', 'party-know', 'party-sketch', 'party-duh']);
+  assert.deepEqual(ids(CARNIVAL), ['dice', 'roulette', 'coins', 'blade']);
+  assert.deepEqual(FULL_GAMES.map((g) => [g.id, g.soon || g.action]), [['tandemonium', 'Wishlist on Steam'], ['tsuki', 'Coming soon'], ['timber', 'Coming later']]);
+  assert.deepEqual(ids(GAMES), ['party', ...ids(PARTY_GAMES), 'workshop', ...ids(CARNIVAL), 'tandemonium']);
+  assert.deepEqual(ids(GAMES.filter((g) => g.handoff)), ids(CARNIVAL), 'the others connect phones their own way');
   for (const g of GAMES) {
-    assert.match(g.url, /^https:\/\/[a-z]+\.housetandem\.com\//, g.id);
-    assert.doesNotMatch(g.url + g.name, /tandemonium\.housetandem|sandhands|wheel|timber/i, g.id);
-    assert.ok(g.name && g.blurb && g.plays.length, g.id);
+    assert.match(g.url, /^https:\/\/([a-z]+\.housetandem\.com|store\.steampowered\.com)\//, g.id);
+    assert.ok(g.name && g.blurb, g.id);
+    if (g.qr) assert.equal(new URL(g.qr.url).host, new URL(g.url).host, g.id);
   }
+  for (const g of FULL_GAMES) assert.equal(!!g.url, !g.soon, `${g.id}: nothing opens before it is out`);
+  for (const g of PARTY_GAMES) assert.match(g.url, /\?src=play&game=(who|know|sketch|duh)$/);
 });
 
 test('arrows move within a 3-column grid', () => {
