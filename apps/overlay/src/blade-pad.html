@@ -74,6 +74,18 @@
   .dpad button.held, #menu .row button.held { background: var(--uf-color-accent-soft); }
   #menu-btn.on { background: var(--uf-color-accent-soft); }
   #msg { font-size: var(--uf-size-sm); color: var(--uf-color-fg-muted); text-align: center; min-height: 1.3em; }
+  /* House Tandem account, the analytics question, and achievements (blade-account.js, carnival-usage.js) */
+  #account, #usage { display: flex; flex-wrap: wrap; align-items: center; gap: var(--uf-space-2); font-size: var(--uf-size-sm); color: var(--uf-color-fg-muted); }
+  #account[hidden], #usage[hidden] { display: none; }
+  #account img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
+  #account > span:not(.why) { color: var(--uf-color-fg); }
+  #toasts { position: fixed; left: 50%; top: max(var(--uf-space-5), env(safe-area-inset-top)); transform: translateX(-50%); display: grid; gap: var(--uf-space-2); justify-items: center; z-index: calc(var(--uf-z-hud) + 5); pointer-events: none; }
+  .toast { display: flex; align-items: center; gap: var(--uf-space-3); padding: 10px 18px; max-width: 90vw; background: rgba(18, 21, 30, .96); border: 1px solid var(--uf-color-accent-line); border-radius: var(--uf-radius-pill); box-shadow: var(--uf-shadow-card); }
+  .toast-icon { font-size: var(--uf-size-xl); }
+  .toast-title { font-size: var(--uf-size-xs); color: var(--uf-color-fg-muted); }
+  .toast-name { font-weight: 650; color: var(--uf-color-fg); }
+  #account.away { display: none; }
+  #account .chip { padding: 6px 12px; }
 </style>
 </head>
 <body>
@@ -114,7 +126,9 @@
   </div>
   <div id="dot" hidden></div>
 </div>
+<div id="account" hidden></div>
 <div id="msg"></div>
+<div id="toasts" aria-live="polite"></div>
 <script type="module" src="js/blade-pad.js"></script>
 </body>
 </html>

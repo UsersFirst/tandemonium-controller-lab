@@ -74,6 +74,10 @@ import { moveFocus, focusLabel } from './tv-focus.js';
 import { PlayerTable } from './blade-players.js';
 import { takeHandoff, hubFromReferrer, hubPhoneUrl, backToGamesUrl } from './play-handoff.js';
 import { phoneQuat, motionAim, pointerAim, aimRotation } from './blade-motion.js';
+import { createAccount, toast } from './blade-account.js';
+import { RunLog, reportFor } from './blade-runs.js';
+import { startUsage } from './carnival-usage.js';
+import '../lib/identity/elements/uf-device-signin.js';
 import '../lib/ui/elements/uf-qr.js';
 import { confirmLabelFor } from '../lib/ui/elements/uf-host-prompt.js';
 
@@ -189,6 +193,7 @@ const S = {
   hits: 0,
   misses: 0,
   runPlayers: 1,
+  log: null,            // the run being counted (RunLog)
   recording: null,
   // mouse fallback
   mouse: { x: 0.5, y: 0.55, down: false, inside: false, touch: false },
@@ -872,11 +877,12 @@ function fromHub() { try { return !!sessionStorage.getItem('blade.hub'); } catch
 function menuNav(phoneControllerNumber, op) {
   if (op === 'games') { if (ui.games && !ui.games.hidden) ui.games.click(); return; }
   if (op === 'back') {
-    if (!ui.join.hidden) closeJoin();
+    if (!tvSignIn.box.hidden) closeTvSignIn();
+    else if (!ui.join.hidden) closeJoin();
     else { document.activeElement?.blur?.(); document.body.classList.remove('tv-nav'); }
   } else {
     document.body.classList.add('tv-nav');
-    moveFocus(op, ui.join.hidden ? { root: document.querySelector('.bar'), first: ui.view } : { root: ui.join });
+    moveFocus(op, !tvSignIn.box.hidden ? { root: tvSignIn.box } : ui.join.hidden ? { root: document.querySelector('.bar'), first: ui.view } : { root: ui.join });
   }
   const focused = document.body.classList.contains('tv-nav') ? focusLabel(document.activeElement) : '';
   phoneHost.send(phoneControllerNumber, { type: 'menu-focus', label: focused });
@@ -932,6 +938,10 @@ const phoneHost = new PhoneHost({
       ph.pending = [];
       ph.lit = false;
       flashHint(`Player ${p.number} joined with a phone controller.`);   // layoutPlayers sent it its welcome
+    } else if (op === 'earned') {
+      // Their phone shows which one; the screen lets everyone know.
+      const p = table.playerOf(ph);
+      if (p) toast('🏅', `Player ${p.number}`, 'Achievement unlocked');
     } else if (op === 'leave') {
       const p = table.playerOf(ph);
       if (p) {
@@ -998,6 +1008,45 @@ if (hubUrl && ui.games) {
     }
   });
 }
+
+// ── House Tandem account, achievements and analytics ──
+
+const tvSignIn = { box: $('tv-signin'), steps: $('tv-signin-steps') };
+const account = createAccount({
+  box: $('account'),
+  busy: () => S.running,
+  onChange: () => usage.recheck(),
+  // A TV opened from House Tandem Games has no keyboard: sign in on a phone, and type the code there.
+  signIn: (client) => (hubUrl ? openTvSignIn(client) : client.signInRedirect('house')),
+});
+$('tv-signin-close').addEventListener('click', closeTvSignIn);
+async function openTvSignIn(client) {
+  const { box, steps } = tvSignIn;
+  const dev = await client.startDevice({
+    onStatus: (s) => { steps.status = s === 'confirming' ? 'confirming' : 'waiting'; },
+    onDone: (user, info) => { if (user) closeTvSignIn(); else steps.status = info?.error === 'expired' ? 'expired' : 'cancelled'; },
+  });
+  steps.url = dev.url;
+  steps.code = dev.code;
+  steps.status = 'waiting';
+  closeJoin();
+  box.hidden = false;
+}
+function closeTvSignIn() { account.client.cancelDevice(); tvSignIn.box.hidden = true; }
+
+const usage = startUsage({ game: 'saber', place: hubUrl ? 'hub' : 'web', auth: () => ({ token: account.token() }), url: 'https://api.housetandem.com/carnival', box: $('usage') });
+
+/** A run is over: every phone gets its player's numbers, and the screen reports for whoever plays from it. */
+function endRun(now) {
+  const log = S.log;
+  S.log = null;
+  const run = log && log.end({ now, score: S.score, hits: S.hits, misses: S.misses, perPlayer: players.map((p) => p.hits) });
+  if (!run) return;
+  for (const p of players) if (p.phone && p.hits) phoneHost.send(p.phone.phoneControllerNumber, { type: 'run', ...reportFor(run, p.hits, true) });
+  const here = players.find((p) => !p.phone && p.hits);
+  if (here) account.report(reportFor(run, here.hits, false)).then((earned) => { for (const a of earned) toast(a.icon, 'Achievement unlocked', a.name); });
+}
+addEventListener('pagehide', () => { if (S.running && MODES[S.modeIdx].id === 'endless') endRun(performance.now()); });
 
 function openJoin() {
   phoneHost.connect();
@@ -1164,6 +1213,7 @@ function onHit(p, t, qA, qB) {
   S.combo++;
   S.hits++;
   p.hits++;
+  S.log?.hit(t.kind, S.combo);
   S.score += 10 * (1 + Math.floor(S.combo / 5));
   audio.hit();
   // Feedback goes to the player's controllers that can do it.
@@ -1489,13 +1539,21 @@ function startRun() {
   S.runPlayers = playerCount();
   const now = performance.now();
   S.countdownUntil = now + 3000;
+  S.log = new RunLog(MODES[S.modeIdx].id, S.countdownUntil);
+  document.body.classList.add('running');
+  usage.see('playing', S.runPlayers);
   S.runStartedAt = S.countdownUntil;
   S.runEndsAt = MODES[S.modeIdx].id === 'training' ? S.countdownUntil + TRAINING_SECONDS * 1000 : Infinity;
   S.nextSpawnAt = S.countdownUntil + 300;
   S._lastCount = null;
 }
 function stopRun() {
+  // Endless ends when it's stopped; a training that's stopped isn't finished.
+  if (S.running && S.log?.mode === 'endless') endRun(performance.now());
+  S.log = null;
   S.running = false;
+  document.body.classList.remove('running');
+  usage.see('lobby', playerCount());
   S.countdownUntil = 0;
   ui.countdown.hidden = true;
   clearTargets();
@@ -1511,6 +1569,7 @@ function updateRun(now) {
   }
   ui.countdown.hidden = true;
   const t = (now - S.runStartedAt) / 1000;
+  S.log?.team(playerCount());
   const difficulty = Math.min(1, t / (MODES[S.modeIdx].id === 'training' ? TRAINING_SECONDS : 120));
   if (now >= S.nextSpawnAt && S.flow === 'play') {
     const count = difficulty > 0.55 && Math.random() < difficulty * 0.6 ? 2 : 1;
@@ -1524,6 +1583,9 @@ function updateRun(now) {
     const k = bestKey();
     if (S.score > Number(localStorage.getItem(k) || 0)) localStorage.setItem(k, String(S.score));
     S.flow = 'results';
+    document.body.classList.remove('running');
+    usage.see('over', playerCount());
+    endRun(now);
   }
   ui.timer.textContent = Number.isFinite(S.runEndsAt) ? `${Math.max(0, Math.ceil((S.runEndsAt - now) / 1000))} s` : '';
 }
@@ -2071,6 +2133,7 @@ function motionRotation() {
 // ============================================================
 
 async function boot() {
+  account.start();
   table.start();   // with no controller yet, the page itself is the one player
   setView(0);
   setShowHilt(S.showHilt);

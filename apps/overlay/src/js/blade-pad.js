@@ -23,6 +23,8 @@ import {
 } from './blade-net.js';
 import { phoneQuat, motionAim, pointerAim } from './blade-motion.js';
 import { isAllowedPhoneUrl } from './play-handoff.js';
+import { createAccount, toast } from './blade-account.js';
+import { readReport } from './blade-runs.js';
 
 const $ = (id) => document.getElementById(id);
 const ui = {
@@ -35,6 +37,13 @@ const JOIN_RETRY_MS = 2000;
 
 const link = parsePadLink(location.href);
 const store = link ? `blade.pad.${link.code}` : '';
+// Signing in leaves this page and comes back without the QR's key: keep it for this tab.
+if (link) {
+  try {
+    if (link.secret) sessionStorage.setItem(`${store}.qr`, link.secret);
+    else if (isSecret(sessionStorage.getItem(`${store}.qr`))) link.secret = sessionStorage.getItem(`${store}.qr`);
+  } catch { /* private mode */ }
+}
 const S = {
   ws: null,
   phoneControllerNumber: 0,         // the relay's phone controller number for this phone's connection
@@ -62,6 +71,8 @@ const S = {
   menu: false,          // the Menu D-pad is showing instead of Join / the play pad
   hub: false,           // the game screen came from House Tandem Games: offer "← Games"
 };
+
+const account = createAccount({ box: $('account'), busy: () => S.slot === 'slotted' && S.lit });
 
 function setStatus(text, kind = '') {
   ui.status.textContent = text;
@@ -185,7 +196,16 @@ function onMessage(data) {
     case 'menu-focus':
       ui.menuFocus.textContent = typeof m.label === 'string' && m.label ? m.label.slice(0, 40) : 'Press an arrow';
       break;
+    case 'run': {
+      const run = readReport(m);
+      if (run) account.report(run).then((earned) => {
+        for (const a of earned) toast(a.icon, 'Achievement unlocked', a.name);
+        if (earned.length) sendControl('earned');
+      });
+      break;
+    }
     case 'hit':
+      account.playing();
       try { navigator.vibrate?.(25); } catch { /* not allowed */ }
       break;
     case 'go':
@@ -275,6 +295,7 @@ function render() {
   ui.pad.hidden = !slotted || S.menu;
   ui.join.hidden = slotted || S.menu;
   ui.leave.hidden = !slotted;
+  $('account').classList.toggle('away', slotted || S.menu);   // room for the pad while playing
   ui.ahead.hidden = !(slotted && motion);
   let big, small = '', can = false;
   if (S.stopped || !S.ws) { big = S.stopped ? 'Not connected' : 'Connecting…'; }
@@ -444,6 +465,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && S.
 
 // ── Boot ──
 
+account.start();
 setColor(0);
 if (S.mode === 'motion') {
   // Android needs no permission; iOS asks again from a tap on Motion.
