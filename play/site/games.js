@@ -1,6 +1,6 @@
 // What play.housetandem.com lists, in the order it appears (Pete, 2027-01-01): Tandem TV Party, Tandem Carnival, and
 // the full games. This site starts games; housetandem.com tells about them. SandHands has its own front door, Carnival
-// Wheel is out for now, and Advent of Strudel moved to housetandem.com and usersfirst.com.
+// Wheel is out for now, and Advent of Strudel moved to usersfirst.com.
 //
 // url     where the game starts
 // handoff true when the game takes the hub's phone controllers (handoff.js): the TV opens it with the room in the
