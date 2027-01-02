@@ -1,4 +1,5 @@
-import { GAMES } from './games.js';
+import { PARTY, PARTY_GAMES, WORKSHOP, CARNIVAL, FULL_GAMES, GAMES } from './games.js';
+import { DISCORD, STEAM, ITCH, PENCIL, TV_PARTY } from './icons.js';
 import { nextTile, keyAction, padActions } from './nav.js';
 import { HubHost, loadRoom, COLORS } from './hub-net.js';
 import { takeHandoff, withHandoff } from './handoff.js';
@@ -23,37 +24,62 @@ const ui = {
   state: document.getElementById('phone-state'),
 };
 
-for (const g of GAMES) {
-  const a = document.createElement('a');
-  a.className = 'tile';
+// A phone (or a narrow window) opens an address; a TV or a laptop shows it as a QR code.
+const small = matchMedia('(max-width: 600px)');
+
+const el = (tag, cls, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
+/** A tile that opens something. The words are ours (games.js), never anything from outside. */
+function tile(g, cls, html) {
+  const a = el('a', `tile ${cls}`, html);
   a.href = g.url;
   a.dataset.game = g.id;
-  a.style.setProperty('--hue', g.hue);
-  a.innerHTML = `
-    <span class="art" aria-hidden="true"><span class="glyph"></span></span>
-    <span class="body">
-      <span class="name"></span>
-      <span class="blurb"></span>
-      <span class="plays"></span>
-    </span>`;
-  a.querySelector('.glyph').textContent = g.glyph;
-  a.querySelector('.name').textContent = g.name;
-  a.querySelector('.blurb').textContent = g.blurb;
-  const plays = a.querySelector('.plays');
-  for (const p of g.plays) {
-    const s = document.createElement('span');
-    s.className = 'chip';
-    s.textContent = p;
-    plays.appendChild(s);
-  }
   a.addEventListener('click', (e) => { e.preventDefault(); noteInput('pointer'); openGame(g, 'pointer'); });
   a.addEventListener('focus', () => tellPhonesFocus());
-  grid.appendChild(a);
+  return a;
+}
+const words = (g, extra = '') => `<span class="body"><span class="name">${g.label || g.name}</span><span class="blurb">${g.blurb}</span>${extra}</span>`;
+function group(id, title, sub, list) {
+  const s = el('section', 'group', `<div class="head"><h2 id="${id}-title">${title}</h2><p>${sub}</p></div>`);
+  s.setAttribute('aria-labelledby', `${id}-title`);
+  const row = el('div', `row ${id}`);
+  row.append(...list);
+  s.append(row);
+  return s;
 }
 
-const tiles = [...grid.querySelectorAll('.tile')];
+const cast = ['winston', 'victoria', 'robo-pete', 'mabry'].map((n) => `<img src="images/${n}.jpg" alt="" width="220" height="220">`).join('');
+const partyBox = el('section', 'party');
+partyBox.setAttribute('aria-label', PARTY.name);
+partyBox.append(
+  tile(PARTY, 'party-main', `<span class="cast">${cast}</span><span class="body">${TV_PARTY}<span class="blurb">${PARTY.blurb}</span></span>`),
+  ...PARTY_GAMES.map((g) => tile(g, `pgame ${g.kind}`, `<span class="glyph" aria-hidden="true">${g.glyph}</span>${words(g)}`)),
+  tile(PARTY, 'send', 'Send to your TV'),
+  tile(WORKSHOP, 'workshop', `${PENCIL}${words(WORKSHOP)}`),
+);
+
+const carnival = CARNIVAL.map((g) => {
+  const a = tile(g, 'wide', `<span class="art" aria-hidden="true">${g.glyph}</span>${words(g, g.note ? `<span class="note">${g.note}</span>` : '')}`);
+  a.style.setProperty('--hue', g.hue);
+  return a;
+});
+const full = FULL_GAMES.map((g) => {
+  const html = `<span class="art"><img src="images/${g.id}.jpg" alt=""></span>${words(g, `<span class="${g.soon ? 'soon' : 'action'}">${g.soon || g.action}</span>`)}`;
+  return g.soon ? el('div', 'tile wide closed', html) : tile(g, 'wide', html);
+});
+grid.append(
+  partyBox,
+  group('carnival', 'Tandem Carnival', `Play here, or with friends as <b>${DISCORD}Discord Activities</b>`, carnival),
+  group('full', 'Full games', `Coming to <b>${STEAM}Steam</b> and <b>${ITCH}itch.io</b>`, full),
+);
+
+// Only what shows: Send to your TV is for phones.
+const allTiles = [...grid.querySelectorAll('a.tile')];
+let tiles = [];
+const findTiles = () => { tiles = allTiles.filter((t) => t.offsetParent !== null); };
+findTiles();
+addEventListener('resize', findTiles);
 const current = () => Math.max(0, tiles.indexOf(document.activeElement));
-const focusedGame = () => GAMES[current()];
+const focusedGame = () => GAMES.find((g) => g.id === tiles[current()]?.dataset.game);
 const rects = () => tiles.map((t) => {
   const r = t.getBoundingClientRect();
   return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height };
@@ -62,6 +88,7 @@ const rects = () => tiles.map((t) => {
 function act(action, input) {
   if (!tiles.length) return;
   noteInput(input);
+  if (qr.open) { actInQr(action); return; }
   if (!tiles.includes(document.activeElement)) { tiles[0].focus(); return; }
   if (action === 'ok') { openGame(focusedGame(), input); return; }
   if (action === 'back') return; // the hub is the top level: nothing to go back to
@@ -135,16 +162,54 @@ function renderPhones(list) {
 
 function renderQr() {
   const link = host.phoneLink(location.href);
-  const qr = qrcode(0, 'M');
-  qr.addData(link);
-  qr.make();
-  ui.qr.src = qr.createDataURL(6, 2);
+  const q = qrcode(0, 'M');
+  q.addData(link);
+  q.make();
+  ui.qr.src = q.createDataURL(6, 2);
   ui.code.textContent = `${location.host}/phone · ${room.code}`;
 }
+
+// ── An address as a QR code: the Workshop and the store ──
+const qr = document.getElementById('qr');
+const qrOpen = document.getElementById('qr-open');
+const qrClose = document.getElementById('qr-close');
+let qrGame = null;
+function qrImage(link, cell) {
+  const q = qrcode(0, 'M');
+  q.addData(link);
+  q.make();
+  return q.createDataURL(cell, cell * 2);
+}
+function showQr(g, input) {
+  qrGame = g;
+  document.getElementById('qr-code').src = qrImage(g.qr.url, 8);
+  document.getElementById('qr-code').alt = `QR code: ${g.qr.title}`;
+  document.getElementById('qr-title').textContent = g.qr.title;
+  document.getElementById('qr-text').textContent = g.qr.text;
+  document.getElementById('qr-how').textContent = `Scan with your phone's camera${g.qr.address ? `, or go to ${g.qr.address}` : ''}.`;
+  qrOpen.href = g.url;
+  track('qr', { game_id: g.id, input: input || null });
+  qr.showModal();
+  qrClose.focus();
+  host.send(0, { type: 'opening', name: g.name, handoff: true, stays: true });
+}
+function actInQr(action) {
+  if (action === 'back') qr.close();
+  else if (action === 'ok') (document.activeElement === qrOpen ? qrOpen : qrClose).click();
+  else if (action === 'right' || action === 'down') qrOpen.focus();
+  else qrClose.focus();
+}
+qrClose.onclick = () => qr.close();
+qrOpen.addEventListener('click', () => storeClick(qrGame));
+qr.addEventListener('close', () => { tiles.find((t) => t.dataset.game === qrGame?.id)?.focus(); tellPhonesFocus(); });
+/** A press that goes to the store counts with the websites' other wishlist clicks. */
+const storeClick = (g) => { if (g?.store) window.HT?.track('wishlist_click', { placement: 'play_site', target: g.store }); };
 
 /** Open a game on this screen; phones follow if the game takes the hand-off. */
 function openGame(g, input) {
   if (!g || opening) return;
+  if (g.qr && !small.matches) { showQr(g, input); return; }
+  storeClick(g);
   opening = true;
   const phones = host.connected();
   const handoff = !!g.handoff && phones.length > 0;
@@ -187,5 +252,5 @@ function wireOptOut() {
   show();
 }
 
-// Start with the first game focused, so a remote or pad works without a click.
-tiles[0]?.focus({ preventScroll: true });
+// Start with the first game focused, so a remote or pad works without a click. (A phone is touched.)
+if (!small.matches) tiles[0]?.focus({ preventScroll: true });

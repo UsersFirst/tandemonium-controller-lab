@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>House Tandem Games</title>
-  <meta name="description" content="Party games from House Tandem: play on a TV or a laptop, with your phone as the controller.">
+  <meta name="description" content="Games from House Tandem: Tandem TV Party and Tandem Carnival, on a TV or a laptop with your phone as the controller.">
   <link rel="icon" href="brand/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="brand/favicon-64.png" sizes="64x64" type="image/png">
   <link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
@@ -15,7 +15,7 @@
     <img class="mark" src="brand/housetandem-mark.svg" alt="" width="1378" height="476">
     <div>
       <h1>House Tandem</h1>
-      <p class="sub">Pick a game. Play it on this screen with your phone as the controller. Move together. Play together.</p>
+      <p class="sub">Move together. Play together.</p>
     </div>
     <aside id="phone-panel" aria-label="Phone as controller">
       <img id="phone-qr" alt="QR code: scan it to use your phone as controller" width="132" height="132">
@@ -31,7 +31,18 @@
 
   <main>
     <nav id="games" aria-label="Games"></nav>
+    <noscript>This page needs JavaScript to start games. Read about them at <a href="https://housetandem.com/">housetandem.com</a>.</noscript>
   </main>
+
+  <dialog id="qr" aria-labelledby="qr-title">
+    <img id="qr-code" alt="" width="260" height="260">
+    <div>
+      <h2 id="qr-title"></h2>
+      <p id="qr-text"></p>
+      <p id="qr-how"></p>
+      <div class="qr-buttons"><button type="button" id="qr-close">Back to the games</button><a id="qr-open">Open it on this screen</a></div>
+    </div>
+  </dialog>
 
   <footer>
     <p class="hint">
