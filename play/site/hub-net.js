@@ -2,7 +2,7 @@
 // HUB-NET.JS: phones as controllers for the games hub (lab #174)
 // ============================================================
 //
-// The TV holds a room on the House Tandem phone-pad relay; up to four phones connect to it
+// The TV holds a room on the House Tandem phone-pad relay; up to eight phones connect to it
 // by scanning the QR (play.housetandem.com/phone). How a phone gets in is the same as
 // Energy Blade's (apps/overlay/src/js/blade-net.js): the QR's secret opens every free
 // phone controller number, and a phone that takes one gets a private key of its own so a
@@ -19,9 +19,9 @@
 
 import { PAD_RELAY, isHubRoom } from './handoff.js';
 
-export const PHONE_NUMBERS = [1, 2, 3, 4];
+export const PHONE_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8];
 export const NAV_ACTIONS = ['up', 'down', 'left', 'right', 'ok', 'back'];
-export const COLORS = ['#4a9df8', '#f87171', '#facc15', '#4ade80'];
+export const COLORS = ['#4a9df8', '#f87171', '#facc15', '#4ade80', '#c084fc', '#fb923c', '#22d3ee', '#f472b6'];
 const GONE_AFTER_MS = 60000;       // a phone away this long gives its number back to the QR
 const STORE = 'play.room';
 

@@ -13,7 +13,7 @@ import {
   hubFromReferrer, sendPhonesTo, PLAY_HUB,
 } from '../play/site/handoff.js';
 import { nearestInDirection, focusLabel } from '../play/site/tv-focus.js';
-import { parsePhoneMsg, loadRoom, socketUrl } from '../play/site/hub-net.js';
+import { parsePhoneMsg, loadRoom, socketUrl, PHONE_NUMBERS, COLORS } from '../play/site/hub-net.js';
 
 const require = createRequire(import.meta.url);
 const { build } = require('../scripts/build-play.js');
@@ -56,7 +56,8 @@ test('the hub lists Tandem TV Party, Tandem Carnival and the full games', () => 
   assert.deepEqual(ids(CARNIVAL), ['dice', 'roulette', 'coins', 'blade']);
   assert.deepEqual(FULL_GAMES.map((g) => [g.id, g.soon || g.action]), [['tandemonium', 'Wishlist on Steam'], ['tsuki', 'Coming soon'], ['timber', 'Coming later']]);
   assert.deepEqual(ids(GAMES), ['party', ...ids(PARTY_GAMES), 'workshop', ...ids(CARNIVAL), 'tandemonium']);
-  assert.deepEqual(ids(GAMES.filter((g) => g.handoff)), ids(CARNIVAL), 'the others connect phones their own way');
+  assert.deepEqual(ids(GAMES.filter((g) => g.handoff)), ['party', ...ids(PARTY_GAMES), ...ids(CARNIVAL)], 'all that start here take the phones');
+  assert.equal(PHONE_NUMBERS.length, COLORS.length);
   for (const g of GAMES) {
     assert.match(g.url, /^https:\/\/([a-z]+\.housetandem\.com|store\.steampowered\.com)\//, g.id);
     assert.ok(g.name && g.blurb, g.id);
@@ -200,7 +201,7 @@ test('sendPhonesTo sends each phone its page, then closes the hub QR', async () 
   assert.match(ws.url, /role=host&k=a{32}$/);
   assert.deepEqual(ws.sent[0], { type: 'to-phone-controller', phoneController: 3, msg: { type: 'go', url: 'https://timber.housetandem.com/phone/#p=3' } });
   const keys = ws.sent.filter((m) => m.type === 'phone-controller-key');
-  assert.deepEqual(keys.map((k) => k.phoneController), [1, 2, 3, 4]);
+  assert.deepEqual(keys.map((k) => k.phoneController), [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.ok(keys.every((k) => /^[0-9a-f]{64}$/.test(k.qrKeyHash) && k.phoneControllerKeyHash === null));
 });
 

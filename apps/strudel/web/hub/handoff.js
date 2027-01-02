@@ -3,7 +3,7 @@
 // ============================================================
 //
 // The hub (play.housetandem.com) holds a room on the House Tandem phone-pad relay
-// (one host and phone controllers 1..4, see apps/overlay/src/js/blade-net.js). Phones
+// (one host and phone controllers 1..8, see apps/overlay/src/js/blade-net.js). Phones
 // that scanned the hub's QR are connected to it and move between games.
 //
 // When the TV opens a game that takes the hand-off, the hub goes to the game's page
@@ -28,6 +28,8 @@ export const PAD_RELAY = 'wss://tandemonium-remote.housetandem.com';
 const CODE_RE = /^[A-Z2-9]{4,10}$/;
 const SECRET_RE = /^[0-9a-f]{32}$/;
 const PARAM = 'play';
+/** As many phones as Tandem TV Party has players. */
+const PHONES = [1, 2, 3, 4, 5, 6, 7, 8];
 
 /** @typedef {{code: string, hostKey: string, shared: string}} HubRoom */
 
@@ -147,7 +149,7 @@ export function sendPhonesTo(room, phoneUrl, { relay = PAD_RELAY, settleMs = 500
       try { m = JSON.parse(e.data); } catch { return; }
       if (m.type === 'phone-controller-joined') {
         const n = Number(m.phoneController);
-        if (n >= 1 && n <= 4 && !phones.includes(n)) phones.push(n);
+        if (PHONES.includes(n) && !phones.includes(n)) phones.push(n);
       } else if (m.type === 'relay') {
         // The relay names the phones already here right after this.
         setTimeout(async () => {
@@ -159,7 +161,7 @@ export function sendPhonesTo(room, phoneUrl, { relay = PAD_RELAY, settleMs = 500
             sent.push(n);
           }
           // The hub's QR and the phones' own keys no longer open this room.
-          for (const n of [1, 2, 3, 4]) {
+          for (const n of PHONES) {
             const qrKeyHash = await sha256hex(randomSecret());
             ws.send(JSON.stringify({ type: 'phone-controller-key', phoneController: n, qrKeyHash, phoneControllerKeyHash: null }));
           }
