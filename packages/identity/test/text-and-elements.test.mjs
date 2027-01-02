@@ -116,3 +116,21 @@ test('<uf-profile-card> one line per login: linked ones by name, the missing one
   assert.ok(!html.includes('data-act="link"'), 'nothing left to link');
   assert.match(html, /uf-id-note"[^>]*>Both sign-ins open this account./);
 });
+
+test('itch.io: offered only where the page asks, named in full, with its own mark', () => {
+  const el = new UfSignin();
+  el.getAttribute = () => null;
+  assert.ok(!el.render().includes('itch'), 'not in the default buttons');
+  el.getAttribute = (n) => (n === 'providers' ? 'discord steam itch' : null);
+  const html = el.render();
+  assert.match(html, /data-part="signin-itch"[^>]*data-provider="itch"[^>]*><svg[\s\S]*Sign in with itch\.io/);
+  const card = new UfProfileCard();
+  card._user = { id: 1, name: 'Pete', identities: { discord: { name: 'Pete' } } };
+  card.getAttribute = () => null;
+  assert.ok(!card.render().includes('itch'), 'a card that did not ask keeps its two lines');
+  card.getAttribute = (n) => (n === 'providers' ? 'discord steam itch' : null);
+  assert.match(card.render(), /data-act="link" data-provider="itch">Link itch\.io<\/button>/);
+  card._user.identities.itch = { name: 'pete_itch', avatar: 'https://img.itch.zone/x.png' };
+  assert.match(card.render(), /data-provider="itch" data-linked="true"[\s\S]*pete_itch/);
+  assert.match(noticeText({ id: 1, kind: 'link', provider: 'itch', login_name: 'pete_itch', created_at: 1, undo_until: 2 }, { locale: 'en-US' }).text, /The itch\.io account/);
+});
