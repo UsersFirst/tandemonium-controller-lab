@@ -31,7 +31,7 @@ export const CARNIVAL = [
   { id: 'dice', name: '7, 11, Doubles', url: 'https://dice.housetandem.com/', handoff: true, hue: 18, glyph: '⚂', blurb: 'Shake your phone to throw the dice.' },
   { id: 'roulette', name: 'Roulette', url: 'https://roulette.housetandem.com/', handoff: true, hue: 350, glyph: '◎', blurb: 'Twist to spin, flick to launch. Play chips only.' },
   { id: 'coins', name: 'Carnival Dozer', url: 'https://coins.housetandem.com/', handoff: true, hue: 45, glyph: '◉', blurb: 'Flick to drop coins and topple the prize tower.' },
-  { id: 'blade', name: 'Energy Blade', url: 'https://lab.housetandem.com/overlay/blade', handoff: true, hue: 200, glyph: '⚔', blurb: 'Swing your phone as a blade. Co-op for up to 4.', note: 'Coming to Discord' },
+  { id: 'blade', name: 'Carnival Saber', url: 'https://lab.housetandem.com/overlay/blade', handoff: true, hue: 200, glyph: '⚔', blurb: 'Swing your phone as a blade. Co-op for up to 4.', note: 'Coming to Discord' },
 ];
 
 export const FULL_GAMES = [

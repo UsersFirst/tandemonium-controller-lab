@@ -454,7 +454,7 @@ renderMode();
 if (!link) {
   S.stopped = true;
   setStatus('Not connected', 'bad');
-  ui.msg.textContent = 'Open this page from the QR on the Energy Blade screen.';
+  ui.msg.textContent = 'Open this page from the QR on the Carnival Saber screen.';
   render();
 } else {
   connect();
