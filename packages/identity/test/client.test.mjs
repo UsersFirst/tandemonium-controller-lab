@@ -30,7 +30,7 @@ function fakeApi(state = {}) {
     const body = init.body ? JSON.parse(init.body) : {};
     const authed = !!(init.headers && init.headers.Authorization);
     s.calls.push({ path, body, authed });
-    if (path === '/auth/discord/begin' || path === '/auth/steam/begin') {
+    if (path === '/auth/discord/begin' || path === '/auth/steam/begin' || path === '/auth/house/begin') {
       if (authed && !s.fresh) return json(401, { error: 'For your safety, sign in again before linking another account.', code: 'fresh_signin' });
       return json(200, { id: 'req1', secret: 'tab-secret', code: body.mode === 'device' ? 'K7QF' : null, url: 'https://api.test/auth/go?r=req1', expires_in: 600 });
     }
@@ -342,4 +342,38 @@ test('the account’s games, server membership, hand-off code and delete', async
   assert.deepEqual(await c.deleteAccount('DELETE'), { deleted: true });
   assert.equal(c.isSignedIn(), false);
   assert.equal(c.me, null);
+});
+
+test('Sign in with House Tandem: one page for every login, and back in any tab of this browser', async () => {
+  const api = fakeApi({ exchangeToken: jwt({ sub: 7, lid: 3, via: 'itch:900' }) });
+  const shared = store(), here = loc('https://game.test/play?room=ABCD');
+  let went = '';
+  const c = new IdentityClient({ apiBase: 'https://api.test/', fetch: api.fetch, storage: shared, tabStorage: store(), location: { ...here.l, assign: (u) => { went = u; } }, history: here.hist });
+  await c.signInRedirect('house');
+  const { path, authed, body } = api.s.calls[0];
+  assert.equal(path, '/auth/house/begin');
+  assert.equal(authed, false);
+  assert.equal(body.mode, 'redirect');
+  assert.equal(body.return_to, 'https://game.test/play?room=ABCD');
+  assert.equal(body.nonce_hash.length, 43);
+  assert.equal(went, 'https://api.test/auth/go?r=req1');
+
+  const back = loc('https://game.test/play?room=ABCD#ht_result=req1.code');   // a new tab: only the shared storage is the same
+  const c2 = new IdentityClient({ apiBase: 'https://api.test/', fetch: api.fetch, storage: shared, tabStorage: store(), location: back.l, history: back.hist });
+  assert.equal((await c2.resume()).signedIn, true);
+  assert.equal(c2.user.provider, 'itch', 'the login they picked there');
+  assert.equal(shared.getItem('ht_signin_pending'), null, 'used once');
+});
+
+test('a screen’s sign-in goes to the same page, and keeps which login it was', async () => {
+  const api = fakeApi({ pollAnswer: () => ({ status: 'done', token: jwt({ sub: 7, lid: 3, via: 'steam:76' }), user: { id: 7, name: 'Pete', identities: {} } }) });
+  const { c } = client(api);
+  const t = timers();
+  try {
+    await c.startDevice({});
+    assert.equal(api.s.calls[0].path, '/auth/house/begin');
+    assert.equal(api.s.calls[0].body.mode, 'device');
+    await t.run();
+    assert.equal(c.user.provider, 'steam');
+  } finally { t.restore(); }
 });

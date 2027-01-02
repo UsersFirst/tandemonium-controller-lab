@@ -134,3 +134,11 @@ test('itch.io: offered only where the page asks, named in full, with its own mar
   assert.match(card.render(), /data-provider="itch" data-linked="true"[\s\S]*pete_itch/);
   assert.match(noticeText({ id: 1, kind: 'link', provider: 'itch', login_name: 'pete_itch', created_at: 1, undo_until: 2 }, { locale: 'en-US' }).text, /The itch\.io account/);
 });
+
+test('<uf-signin providers="house"> is one button with our own mark', () => {
+  const el = new UfSignin();
+  el.getAttribute = (n) => (n === 'providers' ? 'house' : null);
+  const html = el.render();
+  assert.equal(html.match(/<button/g).length, 1);
+  assert.match(html, /data-part="signin-house"[\s\S]*data-mark="house"[\s\S]*Sign in with House Tandem/);
+});

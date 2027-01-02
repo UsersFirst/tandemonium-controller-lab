@@ -1,9 +1,13 @@
 // @ts-check
 // ============================================================
-// <uf-signin> — "Sign in with Discord", "Sign in with Steam"
+// <uf-signin> — "Sign in with House Tandem", or one button per login
 // ============================================================
 //
-//   <uf-signin providers="discord steam"></uf-signin>
+//   <uf-signin providers="house"></uf-signin>
+// "Sign in with House Tandem" (0.8): what a game shows. One button; the page it opens
+// (housetandem.com/signin) offers every login, so a new one never needs a change in a game.
+//
+//   <uf-signin providers="discord steam"></uf-signin>   one button per login: that page, and the account pages
 //   el.addEventListener('uf-signin', (e) => client.signInRedirect(e.detail.provider));
 //
 // itch.io is offered only where the host asks for it: providers="discord steam itch".
@@ -25,7 +29,7 @@
 //   style="font-size: …"   any other size
 //   block                  the buttons fill the width of the element (a narrow popup, a phone)
 //
-// Parts (stable names; el.named(name), or el.button(provider)): signin-discord, signin-steam, signin-itch, error.
+// Parts (stable names; el.named(name), or el.button(provider)): signin-house, signin-discord, signin-steam, signin-itch, error.
 // el.buttons() lists the buttons top to bottom for a host that keeps its own focus list.
 // Setting busy, error or links keeps the same button nodes, so focus stays where it was.
 
@@ -33,7 +37,7 @@ import { IdentityElement, esc } from './base.js';
 import { TEXT } from '../text.js';
 import { providerIcon } from './icons.js';
 
-const KNOWN = ['discord', 'steam', 'itch'];
+const KNOWN = ['house', 'discord', 'steam', 'itch'];
 const DEFAULT = ['discord', 'steam'];
 
 export class UfSignin extends IdentityElement {
@@ -52,6 +56,10 @@ export class UfSignin extends IdentityElement {
     uf-signin[block] { align-items: stretch; }
     /* (less side padding: in a narrow box the words must stay on one line) */
     uf-signin[block] .uf-id-provider { min-width: 0; width: 100%; padding-left: .75em; padding-right: .75em; }
+    uf-signin .uf-id-provider[data-provider="house"] { background: #0a0a0f; border-color: #2ef33c; }
+    uf-signin .uf-id-provider[data-provider="house"]:hover { background: #16321a; }
+    uf-signin .uf-id-provider[data-provider="house"] { padding-left: .9em; padding-right: .9em; }
+    uf-signin .uf-id-provider .uf-id-icon[data-mark="house"] { width: 3em; height: 1.02em; }
     uf-signin .uf-id-provider[data-provider="discord"] { background: #5865f2; }
     uf-signin .uf-id-provider[data-provider="discord"]:hover { background: #4752c4; }
     uf-signin .uf-id-provider[data-provider="steam"] { background: #171a21; border-color: #66c0f4; }

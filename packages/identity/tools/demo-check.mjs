@@ -54,10 +54,12 @@ check(s.combineCards.length === 2 && /Old Steam Pete Steam 210 rides · 89 badge
 check(s.combineBtns.join('|') === 'Cancel|Combine', 'Cancel first, then Combine');
 const first = await page.evaluate(() => ({
   signin: [...document.querySelectorAll('#signin .uf-id-provider')].map((b) => b.tagName + ':' + b.textContent.trim()),
+  house: [...document.querySelectorAll('#signin-house .uf-id-provider')].map((b) => b.tagName + ':' + b.textContent.trim()),
   rows: [...document.querySelectorAll('#profile li')].map((li) => li.dataset.provider + ':' + li.dataset.linked + ':' + li.textContent.trim()),
   out: !!document.querySelector('#profile button[data-act="signout"]'),
 }));
-check(first.signin.join('|') === 'A:Sign in with Discord|BUTTON:Sign in with Steam', 'sign-in: Discord is its own link, Steam a button', first.signin.join('|'));
+check(first.house.join('|') === 'BUTTON:Sign in with House Tandem', 'in a game: one button', first.house.join('|'));
+check(first.signin.join('|') === 'A:Sign in with Discord|BUTTON:Sign in with Steam|BUTTON:Sign in with itch.io', 'sign-in: Discord is its own link, the others buttons', first.signin.join('|'));
 check(first.rows.join('|') === 'discord:true:petegordon|steam:false:Link Steam', 'profile: Discord by name, Steam as a Link button', first.rows.join('|'));
 check(first.out, 'profile: Sign out is offered when asked for');
 await page.screenshot({ path: path.join(outDir, 'identity-desktop.png'), fullPage: true });

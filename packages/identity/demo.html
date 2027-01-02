@@ -31,7 +31,10 @@
 
 <section id="s-signin">
   <h2>Sign in on this device · &lt;uf-signin&gt;</h2>
-  <uf-signin id="signin"></uf-signin>
+  <p>In a game:</p>
+  <uf-signin id="signin-house" providers="house"></uf-signin>
+  <p>On the sign-in page:</p>
+  <uf-signin id="signin" providers="discord steam itch"></uf-signin>
   <div class="log" id="signin-log"></div>
 </section>
 
@@ -81,7 +84,7 @@
   const fakeFetch = async (url, init = {}) => {
     const path = new URL(url).pathname;
     const body = init.body ? JSON.parse(init.body) : {};
-    if (path === '/auth/discord/begin') { state.polls = 0; return json(200, { id: 'demo', secret: 's', code: 'K7QF', url: 'https://api.housetandem.com/auth/discord/go?r=demo', expires_in: 600 }); }
+    if (path === '/auth/discord/begin' || path === '/auth/house/begin') { state.polls = 0; return json(200, { id: 'demo', secret: 's', code: 'K7QF', url: 'https://housetandem.com/signin?r=demo', expires_in: 600 }); }
     if (path === '/auth/poll') { state.polls++; return json(200, state.polls < 3 ? { status: 'pending' } : state.polls < 6 ? { status: 'confirming' } : { status: 'done', token: jwt({ sub: 7, lid: 2 }), user, linked: true, merged: false }); }
     if (path === '/me') return json(200, { user: { id: 7, display_name: user.name, avatar_url: null, identities: user.identities } });
     if (path === '/me/notices') return json(200, { notices: state.notices });
